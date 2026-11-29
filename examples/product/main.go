@@ -34,6 +34,7 @@ func main() {
 
 		// One assistant and nothing else: it opens straight into the
 		// conversation, and the conversation offers a handful of commands.
+		Commands:     []string{"continue", "config", "doctor", "models", "paths", "persona"},
 		ChatOnly:     true,
 		ChatCommands: []string{"/clear", "/mute", "/unmute", "/copy"},
 

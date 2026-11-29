@@ -1,6 +1,11 @@
 package cmd
 
-import "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
 
 // applyProduct names the command tree after the running product. The tree is
 // built at package initialization, before a program can have said which
@@ -13,6 +18,15 @@ func applyProduct() {
 		return
 	}
 	running := config.CurrentProduct()
+	if len(running.Commands) > 0 {
+		for _, command := range rootCmd.Commands() {
+			if !keptCommand(command.Name(), running.Commands) {
+				rootCmd.RemoveCommand(command)
+			}
+		}
+		// Cobra adds completion itself at Execute unless told not to.
+		rootCmd.CompletionOptions.DisableDefaultCmd = !slices.Contains(running.Commands, "completion")
+	}
 	rootCmd.Use = running.Command
 	rootCmd.Short = running.Tagline
 	rootCmd.Long = running.Name
@@ -21,4 +35,25 @@ func applyProduct() {
 	} else {
 		rootCmd.Short = running.Name
 	}
+}
+
+// keptCommand reports whether a product that keeps the commands in kept has
+// the one called name. help is not a product's to leave out.
+func keptCommand(name string, kept []string) bool {
+	return name == "help" || slices.Contains(kept, name)
+}
+
+// CheckCommands reports the first name in names that is not a subcommand of
+// the application, so a product's list cannot quietly name nothing.
+func CheckCommands(names []string) error {
+	for _, name := range names {
+		found := name == "completion" || name == "help"
+		for _, command := range rootCmd.Commands() {
+			found = found || command.Name() == name
+		}
+		if !found {
+			return fmt.Errorf("%q is not a command of the application", name)
+		}
+	}
+	return nil
 }
