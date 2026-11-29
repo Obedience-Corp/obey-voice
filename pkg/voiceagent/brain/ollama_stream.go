@@ -274,6 +274,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			err = output.FlushFilters(err)
 			chatText, err := single.settle(output, o.cfg.AgentName, err)
 			toolCalls = output.ToolCalls
+			if err == nil && len(toolCalls) == 0 && !single.deciding {
+				err = output.AppendText(unshownPictures(sess.pictures, output.RawText()))
+			}
 			hostCall := o.hostTool(toolCalls)
 			controlCalled := hostCall != ""
 			missingRoute := err == nil && routing && len(toolCalls) == 0 && !chatText
