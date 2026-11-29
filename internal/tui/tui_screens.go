@@ -366,6 +366,10 @@ func (a App) onSessionDeleted(msg sessionDeletedMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a App) onReturnToMenu(msg returnToMenuMsg) (tea.Model, tea.Cmd) {
+	if msg.sessions && !a.returnToMenu {
+		a.sessionsAfterDrain = true
+		a.leftSessionID = a.conversation.sessionID
+	}
 	return a.beginMenuTransition()
 }
 

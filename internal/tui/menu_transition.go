@@ -26,6 +26,14 @@ func (a App) beginMenuTransition() (tea.Model, tea.Cmd) {
 	a.returnToMenu = true
 	a.screen = screenLauncher
 	a.launcher = a.launcher.withBanner("Saving conversation…", false)
+	if a.sessionsAfterDrain {
+		// Not the launcher, even for the moment the save takes: a product
+		// that opens straight into the conversation has no menu to show.
+		a.screen = screenSessions
+		a.sessions = a.sessions.enter(a.width, a.height)
+		a.sessions.sessions = nil
+		a.sessions.message, a.sessions.messageErr = "Saving conversation…", false
+	}
 	a.menuDone = make(chan struct{})
 	old := a
 	var captureErr error
@@ -64,5 +72,15 @@ func (a App) onMenuReady(msg menuReadyMsg) (tea.Model, tea.Cmd) {
 	next.progress = newEventBridge(16)
 	next.slot, next.meetingSlot = newConversationSlot(), newMeetingSlot()
 	next, resize := next.onWindowSize(tea.WindowSizeMsg{Width: a.width, Height: a.height})
+	if a.sessionsAfterDrain {
+		model, enter := next.Update(switchScreenMsg(screenSessions))
+		next = model.(App)
+		next.sessions.fromConversation = true
+		next.sessions.leftSessionID = a.leftSessionID
+		if msg.captureErr != nil {
+			next.sessions.message, next.sessions.messageErr = msg.captureErr.Error(), true
+		}
+		return next, tea.Batch(resize, enter, next.conversation.capturePollCmd())
+	}
 	return next, tea.Batch(resize, next.conversation.capturePollCmd())
 }
