@@ -77,7 +77,11 @@ func archiveMarkerFiles(dir, id string) (files []string, present bool) {
 	return marker.Files, true
 }
 
-func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []string) bool {
+// archiveInstallMarkerValid reports whether dir holds a verified install of
+// the archive: a marker for this id and URL, recording sha256Hex or one of
+// priorSHA256 (earlier digests of the same contents), and check files that
+// still hash to what the marker recorded at install.
+func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []string, priorSHA256 ...string) bool {
 	data, err := os.ReadFile(archiveInstallMarkerPath(dir, id))
 	if err != nil {
 		return false
@@ -86,7 +90,14 @@ func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []stri
 	if err := json.Unmarshal(data, &marker); err != nil {
 		return false
 	}
-	if marker.ID != id || marker.URL != url || !strings.EqualFold(marker.SHA256, sha256Hex) {
+	if marker.ID != id || marker.URL != url {
+		return false
+	}
+	known := strings.EqualFold(marker.SHA256, sha256Hex)
+	for _, prior := range priorSHA256 {
+		known = known || (prior != "" && strings.EqualFold(marker.SHA256, prior))
+	}
+	if !known {
 		return false
 	}
 	wantHashes, err := archiveCheckHashes(dir, checkFiles)

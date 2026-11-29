@@ -164,7 +164,7 @@ func ensureManifestProgress(ctx context.Context, manifest AssetManifest, dir str
 			targetDir = a.TargetDir
 		}
 
-		installed, err := ensureArchiveInstalled(targetDir, a.ID, a.URL, a.SHA256, a.CheckFiles)
+		installed, err := ensureArchiveInstalled(targetDir, a.ID, a.URL, a.SHA256, a.CheckFiles, a.PriorSHA256...)
 		if err != nil {
 			return err
 		}
@@ -199,14 +199,14 @@ func EnsureModels(ctx context.Context, cfg *Config, onProgress func(name string,
 	return EnsureRuntimeAssets(ctx, cfg, DefaultAssetRequest(cfg), onProgress)
 }
 
-func ensureArchiveInstalled(dir, id, url, sha256Hex string, checkFiles []string) (bool, error) {
+func ensureArchiveInstalled(dir, id, url, sha256Hex string, checkFiles []string, priorSHA256 ...string) (bool, error) {
 	if !archiveExtracted(dir, checkFiles) {
 		return false, nil
 	}
 	if sha256Hex == "" {
 		return true, nil
 	}
-	if archiveInstallMarkerValid(dir, id, url, sha256Hex, checkFiles) {
+	if archiveInstallMarkerValid(dir, id, url, sha256Hex, checkFiles, priorSHA256...) {
 		return true, nil
 	}
 	if archiveInstallMarkerExists(dir, id) {

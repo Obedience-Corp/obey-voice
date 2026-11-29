@@ -14,12 +14,15 @@ type ModelFile struct {
 
 // ModelArchive describes a tar.bz2 archive to download and extract.
 type ModelArchive struct {
-	ID         string   // stable manifest asset id
-	Name       string   // display name for progress
-	URL        string   // tar.bz2 URL
-	SHA256     string   // expected hex checksum of compressed archive (empty = skip check)
-	TargetDir  string   // extraction target directory (defaults to ModelsDir)
-	CheckFiles []string // paths relative to TargetDir to verify extraction
+	ID     string // stable manifest asset id
+	Name   string // display name for progress
+	URL    string // tar.bz2 URL
+	SHA256 string // expected hex checksum of compressed archive (empty = skip check)
+	// PriorSHA256 are earlier checksums of the same URL with identical
+	// contents; see AssetArchive.PriorSHA256.
+	PriorSHA256 []string
+	TargetDir   string   // extraction target directory (defaults to ModelsDir)
+	CheckFiles  []string // paths relative to TargetDir to verify extraction
 }
 
 // AssetRequest describes which runtime assets are needed for a command.
