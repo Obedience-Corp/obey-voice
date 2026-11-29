@@ -717,6 +717,7 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 	}
 	// Both plain CLI and native desktop/terminal now use the same prepared
 	// binding, restore, selector and persistence boundary.
+	rt.Pipeline.StartTimers()
 	return app.Run(ctx, rt.Pipeline, os.Stdin, textMode, noVoice)
 }
 

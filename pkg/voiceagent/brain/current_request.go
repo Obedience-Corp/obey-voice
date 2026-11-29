@@ -2,9 +2,14 @@ package brain
 
 import (
 	"strings"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/prompts"
 )
+
+// requestClock dates the local-time line; tests replace it.
+var requestClock = time.Now
 
 // currentRequestContext belongs only to a new human conversational request.
 // History is shared across personas, but selecting one does not assign it the
@@ -18,10 +23,26 @@ func currentRequestContext(cfg *config.Config, opts StreamOptions) string {
 }
 
 func currentRequestReminder(cfg *config.Config, opts StreamOptions) string {
-	if !hasCurrentRequest(cfg, opts) {
+	reminder := ""
+	if hasCurrentRequest(cfg, opts) {
+		reminder = "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)})
+	}
+	return reminder + localTimeLine(cfg, opts)
+}
+
+// localTimeLine states the local date and time on a turn the host keeps
+// timers for, so "at 3" can be understood. It sits beside the newest input,
+// not in the system prompt, so the prompt prefix stays the same from minute
+// to minute.
+func localTimeLine(cfg *config.Config, opts StreamOptions) string {
+	if cfg == nil || !cfg.VoiceTimers || !opts.Timers {
 		return ""
 	}
-	return "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)})
+	now := requestClock()
+	if cfg.RuntimeEnvLocation != nil {
+		now = now.In(cfg.RuntimeEnvLocation)
+	}
+	return "\n\n" + systemPrompt(cfg, "local-time", map[string]string{"local_time": now.Format(prompts.DateLayout + ", 3:04 PM MST")})
 }
 
 func hasCurrentRequest(cfg *config.Config, opts StreamOptions) bool {

@@ -13,6 +13,7 @@ func TestEventTypeExposesWireNames(t *testing.T) {
 		want  string
 	}{
 		{UserInput{}, "user_input"},
+		{TimerFired{}, "timer_fired"},
 		{ResponseReady{}, "response_ready"},
 		{TurnMetrics{}, "turn_metrics"},
 		{SpeechDiagnostic{}, "speech_diagnostic"},

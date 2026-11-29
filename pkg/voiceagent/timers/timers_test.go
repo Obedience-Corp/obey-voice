@@ -1,0 +1,292 @@
+package timers
+
+import (
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeClock runs AfterFunc callbacks only when the test advances it.
+type fakeClock struct {
+	mu      sync.Mutex
+	now     time.Time
+	pending []*fakeWake
+}
+
+type fakeWake struct {
+	clock *fakeClock
+	at    time.Time
+	f     func()
+	done  bool
+}
+
+func (w *fakeWake) Stop() bool {
+	w.clock.mu.Lock()
+	defer w.clock.mu.Unlock()
+	was := !w.done
+	w.done = true
+	return was
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) AfterFunc(d time.Duration, f func()) Stopper {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	w := &fakeWake{clock: c, at: c.now.Add(d), f: f}
+	c.pending = append(c.pending, w)
+	return w
+}
+
+// advance moves the clock forward in steps no longer than the scheduler's
+// longest wait, running each wake that comes due.
+func (c *fakeClock) advance(d time.Duration) {
+	end := c.Now().Add(d)
+	for {
+		c.mu.Lock()
+		var next *fakeWake
+		for _, w := range c.pending {
+			if !w.done && !w.at.After(end) && (next == nil || w.at.Before(next.at)) {
+				next = w
+			}
+		}
+		if next == nil {
+			c.now = end
+			c.mu.Unlock()
+			return
+		}
+		next.done = true
+		if next.at.After(c.now) {
+			c.now = next.at
+		}
+		c.mu.Unlock()
+		next.f()
+	}
+}
+
+type firings struct {
+	mu  sync.Mutex
+	got []Fired
+}
+
+func (f *firings) fire(x Fired) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, x)
+}
+
+func (f *firings) all() []Fired {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Fired(nil), f.got...)
+}
+
+var start = time.Date(2026, 11, 28, 16, 0, 0, 0, time.UTC)
+
+func open(t *testing.T, path string, clock Clock) *Scheduler {
+	t.Helper()
+	s, err := Open(path, clock, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestTimerFiresOnceAtItsTime(t *testing.T) {
+	clock := &fakeClock{now: start}
+	path := filepath.Join(t.TempDir(), "timers.json")
+	s := open(t, path, clock)
+	var fired firings
+	s.Start(fired.fire, func(err error) { t.Error(err) })
+	if _, err := s.Set(start.Add(10*time.Minute), "tea", 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	clock.advance(10*time.Minute - time.Second)
+	if n := len(fired.all()); n != 0 {
+		t.Fatalf("fired %d times before it was due", n)
+	}
+	clock.advance(time.Second)
+	got := fired.all()
+	if len(got) != 1 || got[0].Label != "tea" || got[0].Late != 0 || !got[0].DueAt.Equal(start.Add(10*time.Minute)) {
+		t.Fatalf("fired = %+v, want tea once, on time", got)
+	}
+	clock.advance(time.Hour)
+	if n := len(fired.all()); n != 1 {
+		t.Fatalf("fired %d times, want once", n)
+	}
+	if left := s.List(); len(left) != 0 {
+		t.Fatalf("pending after firing = %+v", left)
+	}
+	reopened := open(t, path, clock)
+	if left := reopened.List(); len(left) != 0 {
+		t.Fatalf("the file still holds %+v after firing", left)
+	}
+}
+
+func TestCancelledTimerNeverFires(t *testing.T) {
+	clock := &fakeClock{now: start}
+	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
+	var fired firings
+	s.Start(fired.fire, nil)
+	tea, _ := s.Set(start.Add(5*time.Minute), "tea", 5*time.Minute)
+	if _, err := s.Set(start.Add(20*time.Minute), "call the vet", 0); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, _, err := s.Cancel(tea.ID)
+	if err != nil || cancelled == nil || cancelled.ID != tea.ID {
+		t.Fatalf("Cancel(%q) = %+v, %v", tea.ID, cancelled, err)
+	}
+	clock.advance(time.Hour)
+	got := fired.all()
+	if len(got) != 1 || got[0].Label != "call the vet" {
+		t.Fatalf("fired = %+v, want only the vet reminder", got)
+	}
+}
+
+func TestCancelMatchesOneTimer(t *testing.T) {
+	clock := &fakeClock{now: start}
+	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
+	first, _ := s.Set(start.Add(5*time.Minute), "tea", 5*time.Minute)
+	s.Set(start.Add(9*time.Minute), "tea", 9*time.Minute)
+	s.Set(start.Add(20*time.Minute), "call the vet", 0)
+
+	cancelled, matches, err := s.Cancel("tea")
+	if err != nil || cancelled != nil || len(matches) != 2 {
+		t.Fatalf("an ambiguous label cancelled %+v, matches %+v, err %v", cancelled, matches, err)
+	}
+	if n := len(s.List()); n != 3 {
+		t.Fatalf("an ambiguous cancel left %d timers, want 3", n)
+	}
+	if cancelled, _, _ = s.Cancel("vet"); cancelled == nil || cancelled.Label != "call the vet" {
+		t.Fatalf("a label part naming one timer cancelled %+v", cancelled)
+	}
+	if cancelled, _, _ = s.Cancel("timer " + first.ID); cancelled == nil || cancelled.ID != first.ID {
+		t.Fatalf("cancel by number cancelled %+v", cancelled)
+	}
+	if cancelled, matches, _ = s.Cancel("bread"); cancelled != nil || len(matches) != 0 {
+		t.Fatalf("an unknown label cancelled %+v, matches %+v", cancelled, matches)
+	}
+	if cancelled, _, _ = s.Cancel(""); cancelled == nil || cancelled.Label != "tea" {
+		t.Fatalf("an empty ref with one timer left cancelled %+v", cancelled)
+	}
+}
+
+func TestListIsSoonestFirst(t *testing.T) {
+	clock := &fakeClock{now: start}
+	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
+	s.Set(start.Add(time.Hour), "later", 0)
+	s.Set(start.Add(time.Minute), "sooner", time.Minute)
+	list := s.List()
+	if len(list) != 2 || list[0].Label != "sooner" || list[1].Label != "later" {
+		t.Fatalf("List = %+v", list)
+	}
+}
+
+// A timer that fell due while the app was closed fires once, late, when the
+// next run starts; the run after that does not fire it again.
+func TestDueWhileClosedFiresOnceLate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timers.json")
+	clock := &fakeClock{now: start}
+	before := open(t, path, clock)
+	if _, err := before.Set(start.Add(15*time.Minute), "stretch", 0); err != nil {
+		t.Fatal(err)
+	}
+	before.Close()
+
+	clock.now = start.Add(2 * time.Hour)
+	next := open(t, path, clock)
+	var fired firings
+	next.Start(fired.fire, func(err error) { t.Error(err) })
+	got := fired.all()
+	if len(got) != 1 || got[0].Label != "stretch" || got[0].Late != time.Hour+45*time.Minute {
+		t.Fatalf("on start fired %+v, want stretch once, 1h45m late", got)
+	}
+	next.Close()
+
+	again := open(t, path, clock)
+	var refired firings
+	again.Start(refired.fire, nil)
+	clock.advance(time.Hour)
+	if n := len(refired.all()); n != 0 {
+		t.Fatalf("a restart fired %d timers again", n)
+	}
+}
+
+// Nothing fires before Start, so a host can subscribe to the notice first.
+func TestNothingFiresBeforeStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timers.json")
+	clock := &fakeClock{now: start}
+	s := open(t, path, clock)
+	s.Set(start.Add(time.Minute), "early", time.Minute)
+	clock.advance(time.Hour)
+	if len(clock.pending) != 0 {
+		t.Fatal("an unstarted scheduler armed a wake")
+	}
+	var fired firings
+	s.Start(fired.fire, nil)
+	if got := fired.all(); len(got) != 1 || got[0].Late != 59*time.Minute {
+		t.Fatalf("Start fired %+v", got)
+	}
+}
+
+func TestFileRoundTripsAndIDsRestartWhenEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timers.json")
+	clock := &fakeClock{now: start}
+	s := open(t, path, clock)
+	a, _ := s.Set(start.Add(time.Minute), "a", time.Minute)
+	b, _ := s.Set(start.Add(2*time.Minute), "b", 2*time.Minute)
+	if a.ID != "1" || b.ID != "2" {
+		t.Fatalf("ids = %q, %q", a.ID, b.ID)
+	}
+	reopened := open(t, path, clock)
+	list := reopened.List()
+	if len(list) != 2 || list[1].Label != "b" || list[1].Length != 2*time.Minute || !list[1].DueAt.Equal(b.DueAt) {
+		t.Fatalf("reopened = %+v", list)
+	}
+	if c, _ := reopened.Set(start.Add(3*time.Minute), "c", 0); c.ID != "3" {
+		t.Fatalf("next id after reopening = %q, want 3", c.ID)
+	}
+	for _, id := range []string{"1", "2", "3"} {
+		reopened.Cancel(id)
+	}
+	if d, _ := reopened.Set(start.Add(time.Minute), "d", 0); d.ID != "1" {
+		t.Fatalf("id after the list emptied = %q, want 1", d.ID)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	if len(entries) != 1 {
+		t.Fatalf("the directory holds %d files, want only timers.json", len(entries))
+	}
+}
+
+func TestUnreadableFileStartsEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timers.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, &fakeClock{now: start}, time.UTC)
+	if err == nil || s == nil || len(s.List()) != 0 {
+		t.Fatalf("Open = %v, %v", s, err)
+	}
+}
+
+// A computer that sleeps stops Go's timers, so the scheduler never waits
+// longer than maxWait before it reads the wall clock again.
+func TestWaitIsCapped(t *testing.T) {
+	clock := &fakeClock{now: start}
+	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
+	s.Start(func(Fired) {}, nil)
+	s.Set(start.Add(3*time.Hour), "late", 0)
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	last := clock.pending[len(clock.pending)-1]
+	if wait := last.at.Sub(start); wait != maxWait {
+		t.Fatalf("armed for %v, want %v", wait, maxWait)
+	}
+}

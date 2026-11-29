@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -78,5 +79,22 @@ func (m settingsModel) toolRows() []settingRow {
 			run:  func(m *settingsModel) tea.Cmd { return m.beginTalkComboEdit() },
 		},
 	}
+	rows = append(rows, settingRow{
+		key: "voice_timers", name: "Timers and reminders", kind: rowToggle,
+		value: onOff(cfg.VoiceTimers), applies: appliesNextConversation,
+		help: "Let an Ollama persona set, list and cancel timers and reminders.",
+		run:  func(m *settingsModel) tea.Cmd { return m.toggleTimers() },
+	})
 	return append(rows, m.imageRows()...)
+}
+
+func (m *settingsModel) toggleTimers() tea.Cmd {
+	value := !m.cfg.VoiceTimers
+	if err := m.save("voice_timers", value); err != nil {
+		m.message = fmt.Sprintf("Failed to save timers: %v", err)
+		return nil
+	}
+	m.cfg.VoiceTimers = value
+	m.message = fmt.Sprintf("Timers and reminders %s; applies to the next conversation", enabledLabel(value))
+	return nil
 }

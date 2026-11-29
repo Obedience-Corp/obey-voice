@@ -764,12 +764,15 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 				// repair, which stopped that speech; the host speaks it then.
 				metrics.jobControl, metrics.controlSpoken = result.JobControl, repair == nil || !repair.spawn
 			}
+			if result.Timer != nil {
+				metrics.timerCall, metrics.controlSpoken = result.Timer, repair == nil || !repair.spawn
+			}
 			if repair != nil && result.Route != "" {
 				metrics.route.Tier, metrics.route.ReasonCode = result.RouteTier, result.RouteReasonCode
 				repair.applyBrainRoute(result.Route)
 				// What the persona said before a job control was spoken as it
 				// streamed and finishes; the host's line follows it.
-				if kind, _, ok := repair.routedKind(); ok && kind != RouteJobControl && p.Player != nil {
+				if kind, _, ok := repair.routedKind(); ok && kind != RouteJobControl && kind != RouteTimer && p.Player != nil {
 					p.Player.Stop()
 				}
 			}
@@ -1026,7 +1029,7 @@ func (p *Pipeline) collectTextStream(ctx context.Context, cancel context.CancelF
 	select {
 	case res := <-stream.Done:
 		metrics.route.Tier, metrics.route.ReasonCode = res.RouteTier, res.RouteReasonCode
-		metrics.jobControl = res.JobControl
+		metrics.jobControl, metrics.timerCall = res.JobControl, res.Timer
 		if err := ctx.Err(); err != nil {
 			// The turn stopped this request, so what it read was cut short
 			// whatever the provider reports with the stop.

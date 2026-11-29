@@ -238,6 +238,8 @@ func encodeEvent(e events.Event) (record, bool) {
 		return record{Type: "error", Stage: x.Stage, Message: x.Message}, true
 	case events.Info:
 		return record{Type: "info", Message: x.Message}, true
+	case events.TimerFired:
+		return record{Type: "timer", ID: x.ID, Name: x.Label, Message: x.Message}, true
 	case events.SpeechDiagnostic:
 		return record{
 			Type: "speech_diagnostic", Message: x.Message, Symptom: x.Symptom,

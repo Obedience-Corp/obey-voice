@@ -56,6 +56,10 @@ type StreamOptions struct {
 	// live turn answering a person. An Ollama brain whose configuration turns
 	// voice_job_control on then offers the job_control tool on a direct turn.
 	JobControl bool
+	// Timers says the host keeps timers for this turn: a live turn answering
+	// a person. An Ollama brain whose configuration turns voice_timers on
+	// then offers the timer tool on a direct turn.
+	Timers bool
 	// WorkerFacts are the host's record of existing jobs, supplied so a reply
 	// can speak about them truthfully. They contain no provider data.
 	WorkerFacts []WorkerFact
@@ -197,6 +201,10 @@ type StreamResult struct {
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.
 	JobControl *JobControl
+	// Timer is set, with Route TimerRoute, when the turn ended at a timer
+	// call: the decoded request, or why it was refused. Nothing in that batch
+	// ran.
+	Timer *TimerCall
 }
 
 // WorkerTierAvailability is the only worker policy exposed to the live
