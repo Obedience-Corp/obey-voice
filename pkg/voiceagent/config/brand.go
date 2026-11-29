@@ -59,6 +59,16 @@ type Product struct {
 	// named and written like pkg/voiceagent/prompts/defaults. See
 	// prompts.SetProductDocuments for how they combine with the built-in ones.
 	Prompts fs.FS
+	// ChatOnly opens the application straight into the conversation. There
+	// is no launcher menu: no meeting recorder, library, audiobooks or
+	// persona browser to choose from, and leaving the conversation leaves
+	// the program. For a product that is one assistant and nothing else.
+	ChatOnly bool
+	// ChatCommands are the slash commands the conversation offers, written
+	// with their slash ("/clear", "/mute"). Empty offers all of them. /help
+	// and /quit are always offered.
+	ChatCommands []string
+
 	// Defaults are the product's own default settings, by config key. They
 	// sit above Obey Voice's built-in defaults and below what the user sets
 	// in the config file or environment, so a product arrives configured and

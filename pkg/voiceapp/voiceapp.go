@@ -58,6 +58,10 @@ func Run(p Product) int {
 			return 1
 		}
 	}
+	if err := cmd.CheckChatCommands(p.ChatCommands); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", p.Name, err)
+		return 1
+	}
 	if err := config.SetProduct(p); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
