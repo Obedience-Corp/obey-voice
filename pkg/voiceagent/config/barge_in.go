@@ -1,10 +1,6 @@
 package config
 
-import (
-	"time"
-
-	"github.com/spf13/viper"
-)
+import "time"
 
 // Barge-in tuning (S2, workflow/design/obey-voice-barge-in). Both values
 // gate the same interruptController the barge-in VAD feeds: how confident it
@@ -56,14 +52,11 @@ func BargeInVADThresholdOf(cfg *Config) float64 {
 // resolveBargeInVADThresholdMigration applies the webrtc 0.6 default when the
 // user did not set barge_in_vad_threshold. Viper's schema default is still
 // 0.85 (nlms/off), and IsSet cannot distinguish that from an explicit value.
-func resolveBargeInVADThresholdMigration(vp *viper.Viper, cfg *Config) {
+func resolveBargeInVADThresholdMigration(declared func(key string) bool, cfg *Config) {
 	if VoiceFrontendOf(cfg) != VoiceFrontendWebRTC {
 		return
 	}
-	if vp.InConfig("barge_in_vad_threshold") {
-		return
-	}
-	if _, _, ok := envValueFor("barge_in_vad_threshold"); ok {
+	if declared("barge_in_vad_threshold") {
 		return
 	}
 	cfg.BargeInVADThreshold = WebRTCBargeInVADThreshold
