@@ -179,10 +179,10 @@ func TestNameSummonOffInstallsNothing(t *testing.T) {
 	}
 }
 
-// A session with persona selection answers everything it hears once a persona
-// is selected, unless name summon stands in front of the selector. It used to
-// be skipped there, which made the setting do nothing in an ordinary chat.
-func TestNameSummonGatesASessionWithPersonaSelection(t *testing.T) {
+// A product built on Obey Voice that answers only to its name puts name
+// summon in front of its persona selector, which otherwise answers everything.
+func TestNameSummonGatesAProductSessionWithPersonaSelection(t *testing.T) {
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
 	orig := listCast
 	listCast = func() ([]*persona.Profile, error) {
 		return []*persona.Profile{
@@ -227,6 +227,26 @@ func TestNameSummonGatesASessionWithPersonaSelection(t *testing.T) {
 	detail, ok := activityDetail(app.conversation, "name summon")
 	if !ok || !strings.Contains(detail, "obey") || !strings.Contains(detail, "jarvis") || strings.Contains(detail, "retired") {
 		t.Errorf("activity detail = %q, want the cast's names", detail)
+	}
+	if len(*infos) != 0 {
+		t.Fatalf("unexpected warning: %v", *infos)
+	}
+}
+
+// In Obey Voice's own conversation the persona selector routes speech: a
+// spoken name switches persona and nameless speech goes to the one already
+// talking. Name summon must not drop that nameless follow-up.
+func TestObeyVoicePersonaSelectionKeepsNamelessFollowUps(t *testing.T) {
+	rt, infos := nameSummonRuntime(t, &config.Config{NameSummonEnabled: true, VoiceFrontend: config.VoiceFrontendNLMS})
+	rt.Pipeline.AdmitInput = func(context.Context, string, bool) (pipeline.ResponseAdmission, error) {
+		return pipeline.ResponseAdmission{}, nil
+	}
+	app := startSession(t, rt)
+	if gate := rt.Pipeline.AddressGate; gate != nil {
+		t.Fatalf("a gate stands in front of the selector and vetoes a follow-up: %q", gate(unaddressedUtterance))
+	}
+	if _, ok := activityDetail(app.conversation, "name summon"); ok {
+		t.Error("the activity panel names wake words that gate nothing")
 	}
 	if len(*infos) != 0 {
 		t.Fatalf("unexpected warning: %v", *infos)

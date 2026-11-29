@@ -131,13 +131,17 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 		return
 	}
 	// A session with persona selection routes what it hears through the
-	// selector, which decides who answers. It does not decide whether anyone
-	// was spoken to: with one persona selected it answers everything. Name
-	// summon is that decision, so it stands in front of the selector, and
-	// there it has to know the whole cast: "Jarvis, ..." is addressed even
-	// while Samantha is the one talking, and the selector then switches.
+	// selector, which switches persona on a spoken name and sends nameless
+	// speech to the persona already talking. Obey Voice keeps that routing
+	// and installs no gate in front of it. A product built on Obey Voice
+	// (an assistant that answers only to its name) gets the gate, which then
+	// has to know the whole cast: "Jarvis, ..." is addressed even while
+	// Samantha is the one talking, and the selector then switches.
 	var cast []string
 	if rt.Pipeline.AdmitInput != nil {
+		if config.IsObeyVoice() {
+			return
+		}
 		cast = a.conversation.castNames()
 	}
 	gate := a.conversation.addressGate(cfg, cast...)

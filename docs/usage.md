@@ -466,11 +466,12 @@ or `yo`. So "Obey, what's the time?" and "hey obey what's the time" both open a
 turn, while "what's for dinner?" and "I told Obey earlier" are dropped, with a
 line in the conversation naming what was ignored.
 
-With several personas, any of their names addresses the conversation:
-"Jarvis, take over" is let through while Samantha is the one talking, and the
-conversation switches to Jarvis. So are the other ways of picking a persona,
-such as "switch to Jarvis". Speech that names nobody is dropped, including a
-follow-up to the persona you were just talking to.
+Obey Voice's own conversation routes speech through its persona selector
+instead: "Jarvis, take over" switches to Jarvis, and speech that names nobody
+goes to the persona you were already talking to. A product built on Obey Voice
+gets the gate in front of its selector, where any persona's name, or another
+way of picking one such as "switch to Jarvis", addresses the conversation and
+speech that names nobody is dropped.
 
 The talk key always bypasses the gate: pressing it *is* addressing the agent, so
 a held key answers whatever you say, name or no name. `Ctrl+G` mute keeps the
