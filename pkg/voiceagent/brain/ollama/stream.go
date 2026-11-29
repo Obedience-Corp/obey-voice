@@ -201,6 +201,17 @@ func (r *Round) endsRound(msg api.Message) bool {
 	return false
 }
 
+// AppendText adds text the host writes into this round's reply, as if the
+// model had ended on it. It skips the label and marker filters, which are for
+// the model's own words, and is held or sent like the rest of the round.
+func (r *Round) AppendText(text string) error {
+	if text == "" {
+		return nil
+	}
+	r.raw.WriteString(text)
+	return r.emitText(text)
+}
+
 // FlushFilters drains each text filter and preserves the first failure.
 func (r *Round) FlushFilters(err error) error {
 	record := func(next error) {

@@ -250,6 +250,9 @@ func (o *OllamaBrain) ThinkFull(ctx context.Context, input string, opts StreamOp
 			return "", fmt.Errorf("ollama error: %w", err)
 		}
 
+		if len(response.ToolCalls) == 0 {
+			response.Content += unshownPictures(sess.pictures, response.Content)
+		}
 		var thoughtFilter textclean.ThinkFilter
 		speakable, _ := thoughtFilter.FeedSplit(response.Content)
 		tail, _ := thoughtFilter.FlushSplit()

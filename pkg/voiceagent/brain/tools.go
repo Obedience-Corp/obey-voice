@@ -63,6 +63,9 @@ type toolSession struct {
 	viewed bool
 	// imageGen runs generate_image; nil where no picture maker is configured.
 	imageGen imagegen.Generator
+	// pictures are what generate_image made this turn, which the reply
+	// must show.
+	pictures []madePicture
 	// jobControl offers job_control. The stream loop handles the call; it
 	// never runs here.
 	jobControl bool
@@ -250,7 +253,10 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 			observed = failedToolOutcome(started.Summary, "generate_image is not available in this turn")
 			return "error: generate_image is not available in this turn"
 		}
-		text, end := generateImage(ctx, s.imageGen, workDir, call.Function.Arguments.ToMap())
+		text, picture, end := generateImage(ctx, s.imageGen, workDir, call.Function.Arguments.ToMap())
+		if picture.path != "" {
+			s.pictures = append(s.pictures, picture)
+		}
 		observed = end.outcome(call, text)
 		return text
 	case todoToolName:

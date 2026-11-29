@@ -70,7 +70,7 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 	if o.offersTodo(opts) {
 		s.todos = opts.Todos
 	}
-	s.imageGen = imageGenerator(o.cfg)
+	s.imageGen = newImageGenerator(o.cfg)
 	return s
 }
 
