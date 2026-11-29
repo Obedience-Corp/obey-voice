@@ -643,6 +643,19 @@ type Info struct {
 
 func (e Info) eventType() string { return "info" }
 
+// TimerFired reports a timer or reminder coming due. Late is how long after
+// DueAt it fired, as when it fell due while the app was closed. Message is
+// the notice the user is shown.
+type TimerFired struct {
+	ID      string
+	Label   string
+	DueAt   time.Time
+	Late    time.Duration
+	Message string
+}
+
+func (e TimerFired) eventType() string { return "timer_fired" }
+
 // ToolCallStarted signals the brain is invoking a tool (Ollama function call).
 // Name is the tool id (list_files, read_file, write_file, run_command, read_skill).
 // Summary is a short, non-sensitive arg preview for status UI.

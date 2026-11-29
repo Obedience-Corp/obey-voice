@@ -255,9 +255,18 @@ impl VoiceApp {
                         });
                     }
                     if !self.state.thinking.is_empty() {
-                        ui.collapsing("Thinking…", |ui| {
-                            ui.label(RichText::new(&self.state.thinking).color(muted(ui)));
-                        });
+                        if self.show_think {
+                            egui::CollapsingHeader::new("Thinking…")
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    ui.label(RichText::new(&self.state.thinking).color(muted(ui)));
+                                });
+                        } else if self.state.response.is_empty() {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(RichText::new("Thinking…").color(muted(ui)));
+                            });
+                        }
                     }
                     if !self.state.response.is_empty() {
                         card(ui, |ui| {

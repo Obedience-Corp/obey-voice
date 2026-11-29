@@ -516,8 +516,8 @@ func (m conversationModel) pictureHit(x, y int) (pictureSpot, bool) {
 			total += h
 		}
 	}
-	if m.streamingThink != "" || m.streamingAgent != "" {
-		total += lipgloss.Height(wrap.Render(renderAgentBubble(m.agentName, m.streamingThink, m.streamingAgent, m.streamingThink != "")))
+	if live := m.liveBubble(); live != "" {
+		total += lipgloss.Height(wrap.Render(live))
 	}
 	// A transcript that changed since it was drawn cannot say what is where.
 	if !found || total != m.viewport.TotalLineCount() {

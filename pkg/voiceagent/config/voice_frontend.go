@@ -3,8 +3,6 @@ package config
 import (
 	"fmt"
 	"strings"
-
-	"github.com/spf13/viper"
 )
 
 // Voice front-end backends selectable via voice_frontend. webrtc wraps the
@@ -79,15 +77,12 @@ func ValidateVoiceFrontend(cfg *Config) error {
 // preserving pre-migration behavior (true -> nlms, false/absent -> off).
 //
 // "Explicit" is checked against the config file and environment directly
-// (InConfig / envValueFor) rather than vp.IsSet, which also reports true for
-// a key that only has a viper default — and voice_frontend needs one of
-// those for `config schema` to advertise it, which would make IsSet always
-// true and the migration undetectable.
-func resolveVoiceFrontendMigration(vp *viper.Viper, cfg *Config) {
-	if vp.InConfig("voice_frontend") {
-		return
-	}
-	if _, _, ok := envValueFor("voice_frontend"); ok {
+// (declared is InConfig or envValueFor; see finishLoad) rather than viper's
+// IsSet, which also reports true for a key that only has a viper default —
+// and voice_frontend needs one of those for `config schema` to advertise it,
+// which would make IsSet always true and the migration undetectable.
+func resolveVoiceFrontendMigration(declared func(key string) bool, cfg *Config) {
+	if declared("voice_frontend") {
 		return
 	}
 	if cfg.VoiceFrontendEnabled {

@@ -213,6 +213,7 @@ func TestConversationClearsStaleStreamOnNewTurn(t *testing.T) {
 func TestConversationPaintsThinkingDeltaDim(t *testing.T) {
 	m := sizedConversation(t, 80, 24)
 	m.ready = true
+	m.showThink = true
 
 	m.handleEvent(events.ThinkingStarted{})
 	m.handleEvent(events.ThinkingDelta{Text: "The user said hi."})

@@ -77,8 +77,23 @@ func archiveMarkerFiles(dir, id string) (files []string, present bool) {
 	return marker.Files, true
 }
 
-func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []string) bool {
-	data, err := os.ReadFile(archiveInstallMarkerPath(dir, id))
+// archiveSource is what identifies an archive when deciding whether an
+// existing install came from it: its id, every URL its bytes may have been
+// downloaded from, and every digest those bytes may have had.
+type archiveSource struct {
+	ID           string
+	URL          string
+	FallbackURLs []string
+	SHA256       string
+	PriorSHA256  []string
+}
+
+// installedIn reports whether dir holds a verified install of the archive: a
+// marker for this id, recording one of the archive's URLs and one of its
+// digests, and check files that still hash to what the marker recorded at
+// install.
+func (a archiveSource) installedIn(dir string, checkFiles []string) bool {
+	data, err := os.ReadFile(archiveInstallMarkerPath(dir, a.ID))
 	if err != nil {
 		return false
 	}
@@ -86,7 +101,18 @@ func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []stri
 	if err := json.Unmarshal(data, &marker); err != nil {
 		return false
 	}
-	if marker.ID != id || marker.URL != url || !strings.EqualFold(marker.SHA256, sha256Hex) {
+	if marker.ID != a.ID {
+		return false
+	}
+	fromHere := marker.URL == a.URL
+	for _, url := range a.FallbackURLs {
+		fromHere = fromHere || (url != "" && marker.URL == url)
+	}
+	known := strings.EqualFold(marker.SHA256, a.SHA256)
+	for _, prior := range a.PriorSHA256 {
+		known = known || (prior != "" && strings.EqualFold(marker.SHA256, prior))
+	}
+	if !fromHere || !known {
 		return false
 	}
 	wantHashes, err := archiveCheckHashes(dir, checkFiles)
@@ -102,6 +128,11 @@ func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []stri
 		}
 	}
 	return true
+}
+
+// archiveInstallMarkerValid is installedIn for an archive with one URL.
+func archiveInstallMarkerValid(dir, id, url, sha256Hex string, checkFiles []string, priorSHA256 ...string) bool {
+	return archiveSource{ID: id, URL: url, SHA256: sha256Hex, PriorSHA256: priorSHA256}.installedIn(dir, checkFiles)
 }
 
 func writeArchiveInstallMarker(dir, id, url, sha256Hex string, checkFiles []string) error {

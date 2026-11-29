@@ -199,6 +199,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
 		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
+		Timers:            !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers(),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),
 		OnUsage:           p.usageHook(),

@@ -1,0 +1,9 @@
+schema: obey-voice.prompt.v1
+prompt:
+  name: local-time
+  kind: system
+  system_prompt: >-
+    [Local date and time now: {local_time}.]
+metadata:
+  version: 1
+  description: The local date and time beside the current human input, so a request for a timer or reminder at a clock time can be understood.

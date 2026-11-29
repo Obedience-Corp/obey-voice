@@ -97,15 +97,70 @@ func loadLocked() (*Config, error) {
 			return nil, fmt.Errorf("parsing voice_workers: %w", err)
 		}
 	}
-	applyOllamaDefaults(&cfg, v, ollamaChosen(v))
-	_, _, speechURLEnv := envValueFor("openai_speech_url")
-	_, _, speechModelEnv := envValueFor("openai_speech_model")
-	cfg.OpenAISpeechExternal = v.InConfig("openai_speech_url") || v.InConfig("openai_speech_model") || speechURLEnv || speechModelEnv
+	finishLoad(&cfg, v, ollamaChosen(v), func(key string) bool {
+		if v.InConfig(key) {
+			return true
+		}
+		_, _, fromEnv := envValueFor(key)
+		return fromEnv
+	})
+	return &cfg, nil
+}
+
+// finishLoad is everything a load does to cfg after unmarshalling: provider
+// defaults, derived fields, clamps and the voice front-end migrations. Load
+// and Defaults both end here, so the two cannot drift apart.
+//
+// declared reports whether a key was named in the config file or in a bound
+// environment variable. chosen is ollamaChosen's answer; vp is only consulted
+// when chosen is true.
+func finishLoad(cfg *Config, vp *viper.Viper, chosen bool, declared func(key string) bool) {
+	applyOllamaDefaults(cfg, vp, chosen)
+	cfg.OpenAISpeechExternal = declared("openai_speech_url") || declared("openai_speech_model")
 	cfg.ToolCommandTimeout = ClampToolCommandTimeout(cfg.ToolCommandTimeout)
 	cfg.OllamaNumBatch = ClampOllamaNumBatch(cfg.OllamaNumBatch, cfg.OllamaNumCtx)
-	_, _, numBatchEnv := envValueFor("ollama_num_batch")
-	cfg.OllamaNumBatchExplicit = v.InConfig("ollama_num_batch") || numBatchEnv
-	resolveVoiceFrontendMigration(v, &cfg)
-	resolveBargeInVADThresholdMigration(v, &cfg)
-	return &cfg, nil
+	cfg.OllamaNumBatchExplicit = declared("ollama_num_batch")
+	resolveVoiceFrontendMigration(declared, cfg)
+	resolveBargeInVADThresholdMigration(declared, cfg)
+}
+
+// Defaults returns a new Config holding Obey Voice's built-in defaults and
+// nothing else. It is the starting point for a program that embeds the agent
+// and states its own settings in code:
+//
+//	cfg := config.Defaults()
+//	cfg.OllamaModel = "..."
+//
+// The result is what LoadWithoutHooks returns on a machine with no config file
+// and none of the environment variables a load honours set.
+//
+// It does not read the config file, apply any environment variable that sets a
+// config key, run the after-load hook (so no persona is overlaid), or touch
+// the state Load, Get and Set share. It may be called from several goroutines
+// at once, and every call returns a value of its own.
+//
+// Two defaults are paths under the user's home directory, so they follow the
+// machine and its HOME: ModelsDir and WhisperCPPModelPath, both below
+// DefaultModelsDir. Nothing is created or read there.
+//
+// Everything else in this package that reports a location (ConfigDir,
+// PromptsDir, SkillsDir and the rest) still answers for the install on this
+// machine; Defaults does not change that.
+//
+// Defaults panics if the built-in defaults do not fit Config, which is a bug
+// in this package and not something a caller can cause.
+func Defaults() *Config {
+	vp := viper.New()
+	setDefaults(vp)
+	var cfg Config
+	if err := vp.Unmarshal(&cfg); err != nil {
+		panic(fmt.Sprintf("config: built-in defaults do not fit Config: %v", err))
+	}
+	if cfg.VoiceWorkers != nil {
+		if err := cfg.VoiceWorkers.Validate(); err != nil {
+			panic(fmt.Sprintf("config: built-in voice_workers default is invalid: %v", err))
+		}
+	}
+	finishLoad(&cfg, vp, false, func(string) bool { return false })
+	return &cfg
 }

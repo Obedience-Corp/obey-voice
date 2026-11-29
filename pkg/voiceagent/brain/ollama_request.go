@@ -66,6 +66,7 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 		s.viewImage = o.viewImage
 	}
 	s.jobControl = o.offersJobControl(opts)
+	s.timer = o.offersTimer(opts)
 	s.imageGen = imageGenerator(o.cfg)
 	return s
 }
@@ -189,7 +190,7 @@ func (o *OllamaBrain) chat(ctx context.Context, req *api.ChatRequest, fn api.Cha
 				input, output = resp.Metrics.PromptEvalCount, resp.Metrics.EvalCount
 			}
 			delivered = delivered || resp.Message.Content != "" || resp.Message.Thinking != "" || len(resp.Message.ToolCalls) > 0 || resp.Done
-			deliveredControl = deliveredControl || callsTool(resp.Message.ToolCalls, jobControlToolName)
+			deliveredControl = deliveredControl || callsTool(resp.Message.ToolCalls, jobControlToolName) || callsTool(resp.Message.ToolCalls, timerToolName)
 			callbackErr = fn(resp)
 			return callbackErr
 		})
@@ -239,7 +240,7 @@ func (o *OllamaBrain) chat(ctx context.Context, req *api.ChatRequest, fn api.Cha
 			}
 			parseRetried, retrying = true, true
 			repaired := *req
-			repaired.Tools = withoutJobControl(req.Tools)
+			repaired.Tools = withoutHostTools(req.Tools)
 			repaired.Messages = append(append([]api.Message(nil), req.Messages...), api.Message{Role: "user", Content: toolParseRetryInstruction})
 			if budgetErr := o.messagesBudgetError(repaired.Messages, repaired.Tools); budgetErr != nil {
 				return budgetErr
@@ -251,7 +252,8 @@ func (o *OllamaBrain) chat(ctx context.Context, req *api.ChatRequest, fn api.Cha
 			parseRetryPending = true
 			continue
 		}
-		// A retry cannot finish a job_control call the failed attempt sent.
+		// A retry cannot finish a job_control or timer call the failed attempt
+		// sent.
 		rejectedTools := err != nil && req.Tools != nil && modelRejectedTools(err) && !deliveredControl
 		rejectedThink := err != nil && thinkEnabled(req.Think) && modelRejectedThink(err) && !deliveredControl
 		if !rejectedTools && !rejectedThink {

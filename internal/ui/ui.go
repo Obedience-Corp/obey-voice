@@ -106,6 +106,7 @@ func newUI(bus *events.Bus, agentName string, out io.Writer, plain bool) *UI {
 	events.Subscribe(bus, u.onCleared)
 	events.Subscribe(bus, u.onError)
 	events.Subscribe(bus, u.onInfo)
+	events.Subscribe(bus, u.onTimerFired)
 	events.Subscribe(bus, u.onSpeechDiagnostic)
 	events.Subscribe(bus, u.onToolCallStarted)
 	events.Subscribe(bus, u.onToolCallFinished)
@@ -459,6 +460,10 @@ func (u *UI) onError(e events.Error) {
 
 func (u *UI) onInfo(e events.Info) {
 	fmt.Fprintf(u.out, "  %s\n", dimStyle.Render(e.Message))
+}
+
+func (u *UI) onTimerFired(e events.TimerFired) {
+	fmt.Fprintf(u.out, "  ⏰ %s\n", e.Message)
 }
 
 // onSpeechDiagnostic keeps measurements and uncertainty out of ordinary CLI

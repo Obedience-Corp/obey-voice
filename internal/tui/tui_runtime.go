@@ -255,6 +255,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		ctx:                 a.runCtx,
 		wg:                  a.wg,
 	})
+	msg.rt.Pipeline.StartTimers()
 	// Seed the visible projection from durable/live coordinator state. This
 	// is display-only; restored results remain held and are never spoken or
 	// acknowledged merely because the TUI started.

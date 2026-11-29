@@ -1,10 +1,11 @@
-# Conversation TUI — toggle thinking blocks in the thread.
+# Conversation TUI — thinking text follows the Ctrl+K toggle.
 #
 # Story:
-#   1. Live thinking streams as a dim block
-#   2. ResponseReady hides it (speakable-only default)
-#   3. Ctrl+K reveals the thinking block above the reply
-#   4. Ctrl+K hides it again
+#   1. Toggle off: the model thinks, the presence box animates, no thinking text
+#   2. The reply arrives on its own
+#   3. Ctrl+K reveals the finished turn's thinking above the reply
+#   4. Toggle on: the next turn's thinking streams live as a dim block
+#   5. Ctrl+K hides thinking again
 #
 # OBEY_VOICE_DEMO_THINK=1 scripts the bus events (no live mic/model).
 # From repo root after `just build`:
@@ -29,8 +30,8 @@ Type "unset NO_COLOR; unset CLICOLOR; export CLICOLOR_FORCE=1 FORCE_COLOR=1" Ent
 Type "export TERM=xterm-256color COLORFGBG=15\;0" Enter
 Type "export OBEY_VOICE_COLOR_PROFILE=ansi OBEY_VOICE_DEMO_THINK=1" Enter
 Type "export PATH=$PWD/bin:$PATH" Enter
-Type "export HOME=/tmp/obey-voice-think-demo-$$" Enter
-Type "rm -rf $HOME && mkdir -p $HOME/.obey/agents/voice/obey-voice/sessions $HOME/.obey/agents/voice/obey-voice/personas/samantha" Enter
+Type "export HOME=$(mktemp -d)" Enter
+Type "mkdir -p $HOME/.obey/agents/voice/obey-voice/sessions $HOME/.obey/agents/voice/obey-voice/personas/samantha" Enter
 Type "cat > $HOME/.obey/agents/voice/obey-voice/config.yaml <<'EOF'" Enter
 Type "brain_provider: ollama" Enter
 Type "ollama_host: http://localhost:11434" Enter
@@ -66,13 +67,15 @@ Sleep 2s
 Enter
 Sleep 1200ms
 Enter
-# Runtime prepare, then scripted think → reply (~6s) and hold (~8s).
-Sleep 18s
+# The first scripted turn ends about 5s in, with the toggle off; the second
+# starts 9s after that.
+Sleep 10s
 Ctrl+K
-Sleep 4s
+# The second turn streams its thinking live.
+Sleep 13500ms
 Ctrl+K
-Sleep 2s
-Type "q"
-Sleep 400ms
-Type "q"
-Sleep 300ms
+Sleep 2500ms
+Hide
+Type "/quit"
+Enter
+Sleep 500ms

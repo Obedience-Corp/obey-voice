@@ -964,6 +964,30 @@ a persona on another provider; there, as with the option off, a model that
 calls `job_control` anyway gets nothing run. What the host checks before
 acting, and what it says, is in [A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs).
 
+### Timers and reminders (`voice_timers`)
+
+`voice_timers: true`, the default, offers a speaking Ollama persona on the
+direct router a `timer` tool. With it the persona can set a timer ("in 10
+minutes"), a reminder ("at 3pm", "tomorrow 9am"), read out the pending ones,
+or cancel one by its number or label. Obey Voice, not the model, reads the
+time, so the model never works out a date. The turn ends at the call and Obey
+Voice says what happened in one fixed line, such as "Timer set for 10
+minutes." or "Reminder set for 3:00 PM tomorrow: call the vet." Turns that
+offer the tool carry the local date and time beside your message.
+
+Pending timers are kept in `timers.json` in the config directory, so they
+survive a restart. When one comes due, a notice shows in the chat at once, and
+the persona's voice says it at the next pause, the way a finished job is
+reported; it never talks over you. One that fell due while the app was closed
+is announced once when the app starts, with the time it was due ("Reminder
+from 3:00 PM: call the vet."). With speech muted or unavailable, only the
+notice shows.
+
+`obey-voice config set voice_timers false` stops offering the tool, and
+`VOICE_TIMERS` sets it from the environment. Timers already set still fire.
+The tool is never offered under `route_only`, `json_route`, `single_call` or
+tiered routing, to a worker, or to a persona on another provider.
+
 ## STT schema migration
 
 The preferred STT schema is `stt_provider` + `stt_mode` (e.g. `stt_provider: sherpa` with `stt_mode: streaming`). The legacy compound aliases (`sherpa-streaming`, `sherpa-offline`) still work with `stt_mode` unset and are never rewritten; combining a compound alias with a conflicting `stt_mode` is a config error.
@@ -1092,4 +1116,6 @@ In Settings → Brain → Thinking, select `false` to disable model thinking or
 `high`, and `max` levels are available for models that support those values.
 The selection saves `ollama_think` and applies to the next conversation.
 This controls generation; Ctrl+K and `/think` only show or hide thinking text
-in the conversation history.
+in the conversation. With it hidden, a reply that is still thinking shows the
+thinking animation and no text; with it shown, the thinking streams in as it
+is written.

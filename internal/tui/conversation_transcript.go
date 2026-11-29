@@ -206,13 +206,23 @@ func (m *conversationModel) refreshContent() {
 	}
 	m.transcript = parts
 	m.workResultRows = rows
-	// Render the in-progress turn live beneath the finalized transcript so
-	// thinking and speakable stream in before ResponseReady lands.
-	live := ""
-	if m.streamingThink != "" || m.streamingAgent != "" {
-		live = renderAgentBubble(m.agentName, m.streamingThink, m.streamingAgent, m.streamingThink != "")
+	// Render the in-progress turn live beneath the finalized transcript so it
+	// streams in before ResponseReady lands.
+	m.showTranscript(parts, pieces, m.liveBubble())
+}
+
+// liveBubble is the in-progress turn as drawn beneath the transcript. Its
+// thinking text is drawn only while showThink is on; with it off the stage
+// panel and the header say the model is thinking.
+func (m *conversationModel) liveBubble() string {
+	think := ""
+	if m.showThink {
+		think = m.streamingThink
 	}
-	m.showTranscript(parts, pieces, live)
+	if think == "" && m.streamingAgent == "" {
+		return ""
+	}
+	return renderAgentBubble(m.agentName, think, m.streamingAgent, think != "")
 }
 
 // appendStreamingDelta grows the in-progress agent turn and re-renders,
@@ -228,6 +238,9 @@ func (m *conversationModel) appendStreamingThink(text string) {
 	m.streamingThink += text
 	if first {
 		m.appendActivity("model", "thinking", 0)
+	}
+	if !m.showThink {
+		return
 	}
 	m.refreshContent()
 	m.applyFollow()

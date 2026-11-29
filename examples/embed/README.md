@@ -56,6 +56,54 @@ Re-run this after any change to config resolution, provider construction or path
 lookups. A failure here is a global reach-in, and the failure message will point
 at the directory it wanted.
 
+## Config, prompts and echo cancellation
+
+What a program that builds its own config needs to know first.
+
+| You need | Use |
+|---|---|
+| The built-in defaults, then your own settings in code | `config.Defaults()`. No config file, no environment variables that set a config key, no persona overlay. Two defaults are paths under the home directory (`ModelsDir`, `WhisperCPPModelPath`); nothing is read or created there by the call |
+| What the user set up with the `obey-voice` CLI on this machine | `config.LoadWithoutHooks()`. Reads the config file and the environment like `config.Load()`, without the after-load hook that overlays the active persona |
+| Your own persona prompt | `Options.PromptsDir` and `Config.Persona`, laid out as below |
+| Echo cancellation in a plain `go build` | `VoiceFrontend: config.VoiceFrontendNLMS`. `webrtc` needs a tagged build, see below |
+
+A bare `&config.Config{...}` literal is neither: every key you leave out is the
+zero value, not its default. Start from `config.Defaults()` and assign.
+
+```go
+cfg := config.Defaults()
+cfg.AgentName = "Nora"
+cfg.Persona = "nora"
+cfg.OllamaModel = "..." // the default brain is ollama, with no model chosen
+
+agent, cleanup, err := voiceagent.New(ctx, voiceagent.Options{
+    Config:     cfg,
+    PromptsDir: "/path/to/prompts",
+})
+```
+
+**Prompts directory.** A document is read from `<dir>/<kind>/<name>.yaml`, then
+`.yml`, then `.md`. `Config.Persona = "nora"` reads
+`<dir>/persona/nora.yaml`. A file at `<dir>/persona.nora.yaml` is not found:
+that flat naming is only how the shipped documents are stored inside the
+library. With no file for the name and no shipped persona called that, building
+the brain fails with `resolving persona prompt "nora": no persona prompt named
+"nora"`; the default persona is not substituted. For the YAML format, copy
+[`persona.jarvis.yaml`](../../pkg/voiceagent/prompts/defaults/persona.jarvis.yaml);
+`prompt.kind` must be `persona`. A `.md` file is used whole as the prompt text.
+`Options.PromptsDir` is rejected together with an injected `Options.Brain`.
+
+**Echo cancellation.** `voice_frontend` is `off` by default. `webrtc` is
+compiled only into a binary built with `-tags apm` against the
+webrtc-audio-processing library
+([`scripts/build-webrtc-apm.sh`](../../scripts/build-webrtc-apm.sh) finds or
+builds it). In a binary built without the tag, `New` returns
+`init voice front-end: voice_frontend=webrtc requires a build with the apm tag
+...` when it opens the microphone itself, that is, without `Options.TextOnly`
+and without an injected `Options.Capture`. It does not fall back. `nlms` needs
+no tag; with `barge_in_enabled` off, `New` reports through
+`Options.Logf` that its noise suppressor makes speech recognition start late.
+
 ## Name summon
 
 An agent with a name that answers only what is said to it, the way a

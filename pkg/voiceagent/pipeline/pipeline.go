@@ -14,6 +14,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/decision"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/stt"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
@@ -190,7 +191,9 @@ type Pipeline struct {
 	// ManagedWorkActive reports whether an Obey-managed task is live.
 	ManagedWorkActive func() bool
 	// Agency handles spawn/abort/status routes and async worker jobs.
-	Agency      *Agency
+	Agency *Agency
+	// Timers keeps the user's timers and reminders; nil offers no timer tool.
+	Timers      *timers.Scheduler
 	activeTurns atomic.Int32
 	// speechAdviceMu protects the bounded provider-configuration comparison
 	// windows used by speech diagnostics. It is separate from turn metrics so

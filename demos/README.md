@@ -127,14 +127,15 @@ home, text mode, no microphone, playback, downloaded models, or credentials.
 Full Bubble Tea conversation UI with a scripted thinking turn (no live model):
 
 1. **Ask** — `Why is the sky blue?`
-2. **Live thinking** — dim `thinking` block streams in
-3. **Reply** — the thinking block leaves; only the spoken answer stays
-4. **Ctrl+K** — thinking returns above the reply as a thinking block
-5. **Ctrl+K** — hide it again
+2. **Thinking, hidden** — the presence box animates; no thinking text is drawn
+3. **Reply** — only the spoken answer appears
+4. **Ctrl+K** — the finished turn's thinking appears above its reply
+5. **Ask again** — with thinking shown, the dim `thinking` block streams in live
+6. **Ctrl+K** — hide thinking again
 
 `OBEY_VOICE_DEMO_THINK=1` emits the same `ThinkingDelta` / `ResponseReady`
-events production turns use. Default remains speakable-only; the shortcut
-is a session toggle (`/think` is the slash-command twin).
+events production turns use. Thinking text is hidden by default, live or
+finished; the shortcut is a session toggle (`/think` is the slash-command twin).
 
 ```bash
 just demo-think-blocks
