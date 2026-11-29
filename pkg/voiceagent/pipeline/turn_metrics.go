@@ -74,6 +74,10 @@ type turnMetrics struct {
 	// routedNote is saved with the routed reply as its host note, for the
 	// model only; it is never spoken or shown.
 	routedNote string
+	// routedTool is the host-handled tool call a routed reply settled. It is
+	// saved before the reply as the model's call and its result, so later
+	// turns read the action as a tool call, not as words to repeat.
+	routedTool *routedToolCall
 	// controlTurn is what a live turn froze for a job_control call, and
 	// jobControl is the call or refusal its model request ended at.
 	controlTurn *controlTurn

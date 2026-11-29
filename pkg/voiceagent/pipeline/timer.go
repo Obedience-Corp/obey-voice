@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -44,7 +45,7 @@ func (p *Pipeline) timerFired(f timers.Fired) {
 	if primary, _ := p.ttsProviders(); !p.canSpeak(primary) {
 		return
 	}
-	a.enqueueSummary("timer:"+f.ID, message)
+	a.enqueueAnnouncement("timer:"+f.ID, message)
 	go a.tryFlushPending()
 }
 
@@ -67,15 +68,20 @@ func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics
 		p.emit(events.Info{Message: timerNotLiveNotice})
 		return
 	}
-	line, note := p.settleTimer(call)
-	metrics.routedNote = note
+	line, result := p.settleTimer(call)
+	if call != nil && call.Request != nil {
+		if result == "" {
+			result = line
+		}
+		metrics.routedTool = &routedToolCall{call: timerTurnCall(call.Request, metrics.response.ResponseID), result: result}
+	}
 	if err := p.speakStandalone(ctx, turn, metrics, line); err != nil {
 		p.emit(events.Info{Message: fmt.Sprintf("timer speech failed: %v", err)})
 	}
 }
 
 // settleTimer carries out a timer call and returns the line the user hears,
-// and a note kept with it for the model.
+// and the tool result kept for the model when it says more than that line.
 func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
 	if call == nil || call.Request == nil || p.Timers == nil {
 		if call != nil && call.Refusal == brain.TimerMalformed {
@@ -139,7 +145,7 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time) (line, note 
 		p.emit(events.Error{Stage: "timers", Message: err.Error()})
 		return "I couldn't save that timer.", ""
 	}
-	note = fmt.Sprintf("[Timer %s is set, due %s.]", t.ID, timers.SpokenClock(t.DueAt, now))
+	note = fmt.Sprintf("Timer %s is set, due %s.", t.ID, timers.SpokenClock(t.DueAt, now))
 	if length > 0 {
 		line = "Timer set for " + timers.SpokenLength(length)
 	} else {
@@ -205,3 +211,19 @@ func timerName(t timers.Timer, now time.Time) string {
 var singularUnits = strings.NewReplacer("hours", "hour", "minutes", "minute", "seconds", "second")
 
 func adjectiveLength(d time.Duration) string { return singularUnits.Replace(timers.SpokenLength(d)) }
+
+// timerTurnCall is a timer request as the model's tool call, for history.
+func timerTurnCall(req *brain.TimerRequest, responseID string) brain.TurnToolCall {
+	args := map[string]string{"action": string(req.Action)}
+	for key, value := range map[string]string{"in": req.In, "at": req.At, "label": req.Label, "id": req.ID} {
+		if value != "" {
+			args[key] = value
+		}
+	}
+	encoded, _ := json.Marshal(args)
+	id := "timer"
+	if responseID != "" {
+		id += "-" + responseID
+	}
+	return brain.TurnToolCall{ID: id, Name: "timer", Arguments: string(encoded)}
+}

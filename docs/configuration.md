@@ -972,13 +972,16 @@ minutes"), a reminder ("at 3pm", "tomorrow 9am"), read out the pending ones,
 or cancel one by its number or label. Obey Voice, not the model, reads the
 time, so the model never works out a date. The turn ends at the call and Obey
 Voice says what happened in one fixed line, such as "Timer set for 10
-minutes." or "Reminder set for 3:00 PM tomorrow: call the vet." Turns that
+minutes." or "Reminder set for 3:00 PM tomorrow: call the vet." The
+conversation keeps the call and its result as a tool call, so the persona later
+reads that it used the tool, not a confirmation it could repeat. Turns that
 offer the tool carry the local date and time beside your message.
 
 Pending timers are kept in `timers.json` in the config directory, so they
 survive a restart. When one comes due, a notice shows in the chat at once, and
 the persona's voice says it at the next pause, the way a finished job is
-reported; it never talks over you. One that fell due while the app was closed
+reported: once nothing is being said or heard, without waiting for your next
+turn. It never talks over you. One that fell due while the app was closed
 is announced once when the app starts, with the time it was due ("Reminder
 from 3:00 PM: call the vet."). With speech muted or unavailable, only the
 notice shows.

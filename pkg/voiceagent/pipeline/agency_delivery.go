@@ -25,6 +25,10 @@ type pendingDelivery struct {
 	// result marks a job's answer, as opposed to a milestone line: starting
 	// or giving up on its speech delivers the held reply.
 	result *events.JobResultDelivered
+	// announcement marks a fired timer's line. Like a held answer, it makes
+	// the host's next idle point a background turn that speaks it, so it
+	// does not wait for the next conversation turn to end.
+	announcement bool
 }
 
 // queueResult queues a finished job's answer for history and idle speech and
@@ -82,17 +86,25 @@ func (a *Agency) deliverResult(d pendingDelivery, spoken bool) {
 	a.emitJobTrace(d.JobID, event)
 }
 
-// heldResultWaiting reports a held answer that an idle flush would speak now.
+// heldResultWaiting reports a held answer or a timer's line that an idle
+// flush would speak now.
 func (a *Agency) heldResultWaiting() bool {
 	if a == nil || a.workEnabled() {
 		return false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.canSpeakIdleSummary() && slices.ContainsFunc(a.pending, func(d pendingDelivery) bool { return d.result != nil })
+	return a.canSpeakIdleSummary() && slices.ContainsFunc(a.pending, func(d pendingDelivery) bool { return d.result != nil || d.announcement })
 }
 
 func (a *Agency) enqueueSummary(id, text string) { a.enqueueSpeech(id, text, nil) }
+
+// enqueueAnnouncement queues a timer's line for the next idle point.
+func (a *Agency) enqueueAnnouncement(id, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pending = append(a.pending, pendingDelivery{JobID: id, Text: strings.TrimSpace(text), announcement: true})
+}
 
 func (a *Agency) enqueueSpeech(id, text string, result *events.JobResultDelivered) {
 	text = strings.TrimSpace(text)
