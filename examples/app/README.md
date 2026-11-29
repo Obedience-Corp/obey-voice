@@ -55,6 +55,12 @@ A product can also bring its own cast and settings, as `examples/product` does:
 Under a product, the built-in prompt documents name the product wherever they
 named Obey Voice.
 
+A product whose assistant answers to its name sets `name_summon_enabled` in
+its `Defaults`, and `StayAwake` to make the name a wake word and not a
+password: once addressed, the assistant stays in the conversation without the
+name, and goes back to answering only to its name after that long with nothing
+going on.
+
 A product that is one assistant and nothing else sets `ChatOnly`: it opens
 straight into the conversation, with no launcher menu, and leaving the
 conversation leaves the program. `ChatCommands` names the slash commands the
