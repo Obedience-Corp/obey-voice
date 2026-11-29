@@ -2,11 +2,10 @@ package tui
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 	"sync/atomic"
 
-	"github.com/Obedience-Corp/obey-voice/internal/persona"
+	"github.com/Obedience-Corp/obey-voice/internal/namegate"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
@@ -55,12 +54,7 @@ func (g *summonGate) names() string {
 // others are further names that address the session: the rest of the cast in
 // a session where saying a persona's name selects it.
 func (m *conversationModel) addressGate(cfg *config.Config, others ...string) func(string) string {
-	// A product may make the name a wake word: see config.Product.StayAwake.
-	// The same window follows the name and follows each reply, so the
-	// assistant stays in the conversation for as long as it is going.
-	awake := config.CurrentProduct().StayAwake
-	gate, err := summon.NewGate(m.agentName, append(slices.Clone(cfg.NameSummonAliases), others...),
-		summon.WithWake(awake), summon.WithFollowUp(awake))
+	gate, err := namegate.New(m.agentName, cfg, others...)
 	if err != nil {
 		return nil
 	}
@@ -69,42 +63,6 @@ func (m *conversationModel) addressGate(cfg *config.Config, others ...string) fu
 	}
 	m.nameSummon = &summonGate{gate: gate, keyTurn: m.talkKeyTurn}
 	return m.nameSummon.veto
-}
-
-// keepAwake holds the gate open while a turn is in progress and starts the
-// quiet countdown when the reply ends. Without the first half, speaking over a
-// long reply ("stop") would need the name, because the window that the name
-// opened had run out while the assistant was still talking.
-func keepAwake(bus *events.Bus, gate *summon.Gate) (stop func()) {
-	return bus.SubscribeAll(func(e events.Event) {
-		switch e.(type) {
-		case events.ThinkingStarted, events.SpeakingStarted:
-			gate.Woke()
-		case events.SpeakingComplete, events.ResponseReady:
-			gate.ReplyEnded()
-		}
-	})
-}
-
-// listCast reads the personas on disk; tests replace it.
-var listCast = persona.List
-
-// castNames are the names and aliases of every persona that can be selected.
-// A persona that cannot be read is left out: it cannot answer either.
-func (m *conversationModel) castNames() []string {
-	profiles, err := listCast()
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, p := range profiles {
-		if p == nil || p.Inactive {
-			continue
-		}
-		names = append(names, p.DisplayName)
-		names = append(names, p.Aliases...)
-	}
-	return names
 }
 
 // keyOwnsTurn records whether the talk key opened the turn now in flight.
@@ -142,7 +100,7 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 		if config.IsObeyVoice() {
 			return
 		}
-		cast = a.conversation.castNames()
+		cast = namegate.CastNames()
 	}
 	gate := a.conversation.addressGate(cfg, cast...)
 	if gate == nil {
@@ -151,7 +109,7 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 	a.conversation.nameSummon.namesAnotherPersona = rt.Pipeline.NamesOtherPersona
 	rt.Pipeline.AddressGate = gate
 	if config.CurrentProduct().StayAwake > 0 && rt.Bus != nil {
-		stop := keepAwake(rt.Bus, a.conversation.nameSummon.gate)
+		stop := namegate.Follow(rt.Bus, a.conversation.nameSummon.gate)
 		cleanup := rt.Cleanup
 		rt.Cleanup = func() {
 			stop()
