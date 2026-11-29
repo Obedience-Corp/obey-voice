@@ -1092,4 +1092,6 @@ In Settings → Brain → Thinking, select `false` to disable model thinking or
 `high`, and `max` levels are available for models that support those values.
 The selection saves `ollama_think` and applies to the next conversation.
 This controls generation; Ctrl+K and `/think` only show or hide thinking text
-in the conversation history.
+in the conversation. With it hidden, a reply that is still thinking shows the
+thinking animation and no text; with it shown, the thinking streams in as it
+is written.

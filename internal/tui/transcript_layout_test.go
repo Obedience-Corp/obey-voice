@@ -40,8 +40,7 @@ func transcriptByFullRender(m conversationModel) (parts []string, content string
 		parts = append(parts, s)
 	}
 	content = strings.Join(parts, "\n")
-	if m.streamingThink != "" || m.streamingAgent != "" {
-		live := renderAgentBubble(m.agentName, m.streamingThink, m.streamingAgent, m.streamingThink != "")
+	if live := m.liveBubble(); live != "" {
 		if content != "" {
 			content += "\n" + live
 		} else {
