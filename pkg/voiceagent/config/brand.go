@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/spf13/viper"
 
@@ -75,6 +76,19 @@ type Product struct {
 	// with their slash ("/clear", "/mute"). Empty offers all of them. /help
 	// and /quit are always offered.
 	ChatCommands []string
+
+	// StayAwake turns name summon from "say the name every time" into a wake
+	// word. Once the assistant has been addressed by name it stays in the
+	// conversation: what is said next needs no name, and each exchange keeps
+	// it awake. After this long with nothing addressed to it and no reply in
+	// progress, it goes back to answering only to its name. The name said by
+	// itself wakes it without being sent to the model.
+	//
+	// Zero, the default, keeps name summon as documented: the name is needed
+	// on every request. It applies to the terminal app, and only when
+	// name_summon_enabled is on. While the assistant is awake it answers
+	// whatever it hears, whoever says it.
+	StayAwake time.Duration
 
 	// Defaults are the product's own default settings, by config key. They
 	// sit above Obey Voice's built-in defaults and below what the user sets
@@ -146,6 +160,9 @@ func (p Product) normalized() (Product, error) {
 	}
 	if strings.ContainsAny(p.Command, " \t\r\n/\\") {
 		return p, fmt.Errorf("config: product command %q must be one word", p.Command)
+	}
+	if p.StayAwake < 0 {
+		return p, errors.New("config: a product's StayAwake cannot be negative")
 	}
 	p.DefaultPersona = strings.TrimSpace(p.DefaultPersona)
 	if (p.Personas != nil) != (p.DefaultPersona != "") {

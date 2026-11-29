@@ -55,7 +55,12 @@ func (g *summonGate) names() string {
 // others are further names that address the session: the rest of the cast in
 // a session where saying a persona's name selects it.
 func (m *conversationModel) addressGate(cfg *config.Config, others ...string) func(string) string {
-	gate, err := summon.NewGate(m.agentName, append(slices.Clone(cfg.NameSummonAliases), others...))
+	// A product may make the name a wake word: see config.Product.StayAwake.
+	// The same window follows the name and follows each reply, so the
+	// assistant stays in the conversation for as long as it is going.
+	awake := config.CurrentProduct().StayAwake
+	gate, err := summon.NewGate(m.agentName, append(slices.Clone(cfg.NameSummonAliases), others...),
+		summon.WithWake(awake), summon.WithFollowUp(awake))
 	if err != nil {
 		return nil
 	}
@@ -64,6 +69,21 @@ func (m *conversationModel) addressGate(cfg *config.Config, others ...string) fu
 	}
 	m.nameSummon = &summonGate{gate: gate, keyTurn: m.talkKeyTurn}
 	return m.nameSummon.veto
+}
+
+// keepAwake holds the gate open while a turn is in progress and starts the
+// quiet countdown when the reply ends. Without the first half, speaking over a
+// long reply ("stop") would need the name, because the window that the name
+// opened had run out while the assistant was still talking.
+func keepAwake(bus *events.Bus, gate *summon.Gate) (stop func()) {
+	return bus.SubscribeAll(func(e events.Event) {
+		switch e.(type) {
+		case events.ThinkingStarted, events.SpeakingStarted:
+			gate.Woke()
+		case events.SpeakingComplete, events.ResponseReady:
+			gate.ReplyEnded()
+		}
+	})
 }
 
 // listCast reads the personas on disk; tests replace it.
@@ -126,5 +146,15 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 	}
 	a.conversation.nameSummon.namesAnotherPersona = rt.Pipeline.NamesOtherPersona
 	rt.Pipeline.AddressGate = gate
+	if config.CurrentProduct().StayAwake > 0 && rt.Bus != nil {
+		stop := keepAwake(rt.Bus, a.conversation.nameSummon.gate)
+		cleanup := rt.Cleanup
+		rt.Cleanup = func() {
+			stop()
+			if cleanup != nil {
+				cleanup()
+			}
+		}
+	}
 	a.conversation.appendActivity("name summon", a.conversation.nameSummon.names(), 0)
 }

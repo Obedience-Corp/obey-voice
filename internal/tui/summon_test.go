@@ -5,6 +5,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/talkhotkey"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -306,5 +307,93 @@ func TestSettingsToolsNameSummonAcceptsAJustEnabledFrontEnd(t *testing.T) {
 	m.selectCurrent()
 	if !cfg.NameSummonEnabled {
 		t.Fatalf("name summon refused right after the AEC row was turned on: %q", m.message)
+	}
+}
+
+// A product can make the name a wake word. Asleep, the assistant answers only
+// to its name. Addressed once, it stays in the conversation without the name
+// for as long as exchanges keep coming, and goes back to sleep after quiet.
+func TestStayAwakeMakesTheNameAWakeWord(t *testing.T) {
+	const window = 600 * time.Millisecond // wide enough for a loaded machine: the test sleeps two thirds of it
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", StayAwake: window})
+	rt, _ := nameSummonRuntime(t, &config.Config{NameSummonEnabled: true, VoiceFrontend: config.VoiceFrontendNLMS})
+	rt.AgentName = "Nora"
+	cleaned := false
+	rt.Cleanup = func() { cleaned = true }
+	startSession(t, rt)
+	gate := rt.Pipeline.AddressGate
+	if gate == nil {
+		t.Fatal("no gate")
+	}
+	asleep := func(when string) {
+		t.Helper()
+		if gate(unaddressedUtterance) == "" {
+			t.Fatalf("%s: speech without the name was answered", when)
+		}
+	}
+	awake := func(when string) {
+		t.Helper()
+		if reason := gate(unaddressedUtterance); reason != "" {
+			t.Fatalf("%s: speech without the name was ignored: %s", when, reason)
+		}
+	}
+
+	asleep("before anyone has said the name")
+	if reason := gate("Nora, what time is it?"); reason != "" {
+		t.Fatalf("the name with a request was vetoed: %s", reason)
+	}
+	// The turn that address opened is in progress, then answered.
+	rt.Bus.Emit(events.ThinkingStarted{})
+	awake("while Nora is working on the reply")
+	rt.Bus.Emit(events.SpeakingStarted{})
+	awake("while Nora is speaking")
+	rt.Bus.Emit(events.SpeakingComplete{})
+	awake("right after the reply")
+
+	// A long reply must not let the window run out underneath it.
+	rt.Bus.Emit(events.ThinkingStarted{})
+	time.Sleep(window * 2 / 3)
+	rt.Bus.Emit(events.SpeakingStarted{})
+	time.Sleep(window * 2 / 3)
+	awake("late in a reply longer than the window")
+	rt.Bus.Emit(events.ResponseReady{})
+
+	time.Sleep(window + 150*time.Millisecond)
+	asleep("after the conversation went quiet")
+
+	// The name by itself wakes it and is not sent to the model.
+	if reason := gate("Nora."); !strings.Contains(reason, "waiting for the request") {
+		t.Fatalf("the bare name: %q, want it held back as a wake", reason)
+	}
+	awake("after the bare name")
+	time.Sleep(window + 150*time.Millisecond)
+	asleep("after the bare name went unanswered")
+
+	// Leaving the conversation stops the listening and still cleans up.
+	rt.Cleanup()
+	if !cleaned {
+		t.Fatal("the session's own cleanup was lost")
+	}
+	rt.Bus.Emit(events.SpeakingComplete{})
+	asleep("after the session ended")
+}
+
+// Without a stay-awake window the name is needed every time, reply or not:
+// name summon as documented, and Obey Voice's own behaviour.
+func TestNameIsNeededEveryTimeWithoutAStayAwakeWindow(t *testing.T) {
+	rt, _ := nameSummonRuntime(t, &config.Config{NameSummonEnabled: true, VoiceFrontend: config.VoiceFrontendNLMS})
+	startSession(t, rt)
+	gate := rt.Pipeline.AddressGate
+	if gate("Obey, what time is it?") != "" {
+		t.Fatal("an addressed request was vetoed")
+	}
+	rt.Bus.Emit(events.ThinkingStarted{})
+	rt.Bus.Emit(events.SpeakingStarted{})
+	rt.Bus.Emit(events.SpeakingComplete{})
+	if gate(unaddressedUtterance) == "" {
+		t.Fatal("a nameless follow-up was answered with no stay-awake window")
+	}
+	if gate("Obey.") != "" {
+		t.Fatal("the bare name stopped being an addressed utterance")
 	}
 }
