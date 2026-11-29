@@ -58,8 +58,8 @@ type conversationModel struct {
 
 	transcript []string
 	items      []chatItem
-	// showThink keeps finalized thinking blocks in the thread. Live streaming
-	// still paints thinking regardless; this flag only rebuilds stored turns.
+	// showThink draws thinking text in the thread, for finished turns and for
+	// the turn still streaming.
 	showThink          bool
 	activity           []activityEntry
 	status             string
@@ -111,9 +111,9 @@ type conversationModel struct {
 	// rest arrives; see mouse_fragment.go.
 	mouseFragment string
 	// streamingThink accumulates ThinkingDelta text for the in-progress turn,
-	// painted dim and labeled "thinking". Copied into the matching chatItem
-	// on ResponseReady; hidden in the thread until showThink is on. Never
-	// copied into clipboard yank or model history.
+	// painted dim and labeled "thinking" while showThink is on. Copied into
+	// the matching chatItem on ResponseReady. Never copied into clipboard
+	// yank or model history.
 	streamingThink string
 	// streamingAgent accumulates ResponseDelta text for the in-progress agent
 	// turn, rendered live beneath the transcript until ResponseReady finalizes

@@ -36,37 +36,42 @@ func startDemoThink(bus *events.Bus) tea.Cmd {
 }
 
 func runDemoThink(bus *events.Bus) {
-	sleep := func(d time.Duration) { time.Sleep(d) }
-	emit := func(e events.Event) { bus.Emit(e) }
-
-	sleep(500 * time.Millisecond)
-	emit(events.UserInput{Text: "Why is the sky blue?"})
-	sleep(400 * time.Millisecond)
-
-	emit(events.ThinkingStarted{})
-	sleep(350 * time.Millisecond)
-
-	thinkChunks := []string{
+	time.Sleep(500 * time.Millisecond)
+	demoThinkTurn(bus, "Why is the sky blue?", []string{
 		"The user asked why the sky is blue. ",
 		"This is Rayleigh scattering: shorter wavelengths ",
 		"scatter more in air than longer ones. ",
 		"Blue is shorter than red, so the daytime sky looks blue.",
-	}
-	for _, chunk := range thinkChunks {
-		emit(events.ThinkingDelta{Text: chunk})
-		sleep(450 * time.Millisecond)
-	}
-	sleep(400 * time.Millisecond)
+	}, "The sky looks blue because air scatters short wavelengths more — Rayleigh scattering.")
+	// Hold the finished turn so the tape can press Ctrl+K before the next one.
+	time.Sleep(9 * time.Second)
+	demoThinkTurn(bus, "And why are sunsets red?", []string{
+		"A follow-up about sunsets. ",
+		"At sunset the light crosses far more air, ",
+		"so most of the blue is scattered out of the beam. ",
+		"What reaches the eye is the red and orange that is left.",
+	}, "At sunset the light travels through more air, which scatters the blue away and leaves the reds.")
+	time.Sleep(8 * time.Second)
+}
 
-	emit(events.ResponseStreamingStarted{})
-	spoken := "The sky looks blue because air scatters short wavelengths more — Rayleigh scattering."
-	for _, word := range strings.Fields(spoken) {
-		emit(events.ResponseDelta{Text: word + " "})
-		sleep(90 * time.Millisecond)
+func demoThinkTurn(bus *events.Bus, question string, thinking []string, spoken string) {
+	bus.Emit(events.UserInput{Text: question})
+	time.Sleep(400 * time.Millisecond)
+
+	bus.Emit(events.ThinkingStarted{})
+	time.Sleep(350 * time.Millisecond)
+	for _, chunk := range thinking {
+		bus.Emit(events.ThinkingDelta{Text: chunk})
+		time.Sleep(450 * time.Millisecond)
 	}
-	sleep(300 * time.Millisecond)
-	emit(events.ThinkingComplete{Elapsed: 2200 * time.Millisecond})
-	emit(events.ResponseReady{Response: spoken})
-	// Hold the finalized, speakable-only thread so the tape can press Ctrl+K.
-	sleep(8 * time.Second)
+	time.Sleep(400 * time.Millisecond)
+
+	bus.Emit(events.ResponseStreamingStarted{})
+	for _, word := range strings.Fields(spoken) {
+		bus.Emit(events.ResponseDelta{Text: word + " "})
+		time.Sleep(90 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond)
+	bus.Emit(events.ThinkingComplete{Elapsed: 2200 * time.Millisecond})
+	bus.Emit(events.ResponseReady{Response: spoken})
 }

@@ -156,7 +156,7 @@ func TestSeededThinkTagsHonorToggle(t *testing.T) {
 	}
 }
 
-func TestLiveThinkingStillStreamsWhenToggleOff(t *testing.T) {
+func TestLiveThinkingHiddenWhenToggleOff(t *testing.T) {
 	m := sizedConversation(t, 80, 24)
 	m.ready = true
 
@@ -164,8 +164,85 @@ func TestLiveThinkingStillStreamsWhenToggleOff(t *testing.T) {
 	m.handleEvent(events.ThinkingDelta{Text: "live scratchpad"})
 
 	view := stripANSI(m.View())
-	if !strings.Contains(view, "live scratchpad") {
-		t.Fatalf("live thinking missing while toggle off:\n%s", view)
+	if strings.Contains(view, "live scratchpad") {
+		t.Fatalf("live thinking text shown while toggle off:\n%s", view)
+	}
+	if strings.Contains(view, "● "+m.agentName) {
+		t.Fatalf("empty reply bubble drawn for hidden thinking:\n%s", view)
+	}
+	if !strings.Contains(view, m.agentName+" thinking") {
+		t.Fatalf("thinking state missing while its text is hidden:\n%s", view)
+	}
+
+	m.handleEvent(events.ResponseDelta{Text: "Hello there."})
+	view = stripANSI(m.View())
+	if strings.Contains(view, "live scratchpad") {
+		t.Fatalf("live thinking text shown beside the streaming reply:\n%s", view)
+	}
+	if !strings.Contains(view, "Hello there.") {
+		t.Fatalf("streaming reply missing:\n%s", view)
+	}
+}
+
+func TestLiveThinkingHiddenInShortTerminalStillSaysThinking(t *testing.T) {
+	m := sizedConversation(t, 80, 12)
+	m.ready = true
+
+	m.handleEvent(events.ThinkingStarted{})
+	m.handleEvent(events.ThinkingDelta{Text: "live scratchpad"})
+
+	view := stripANSI(m.View())
+	if strings.Contains(view, "live scratchpad") {
+		t.Fatalf("live thinking text shown while toggle off:\n%s", view)
+	}
+	if !strings.Contains(view, "thinking") {
+		t.Fatalf("no thinking state without the stage panel:\n%s", view)
+	}
+}
+
+func TestLiveThinkingStreamsWhenToggleOn(t *testing.T) {
+	m := sizedConversation(t, 80, 24)
+	m.ready = true
+	m.showThink = true
+
+	m.handleEvent(events.ThinkingStarted{})
+	m.handleEvent(events.ThinkingDelta{Text: "live scratchpad"})
+	m.handleEvent(events.ThinkingDelta{Text: " grows"})
+
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "live scratchpad grows") {
+		t.Fatalf("live thinking missing while toggle on:\n%s", view)
+	}
+}
+
+func TestToggleMidStreamShowsAndHidesLiveThinking(t *testing.T) {
+	m := sizedConversation(t, 80, 24)
+	m.ready = true
+
+	m.handleEvent(events.ThinkingStarted{})
+	m.handleEvent(events.ThinkingDelta{Text: "live scratchpad"})
+
+	m.toggleShowThink()
+	shown := stripANSI(m.View())
+	if !strings.Contains(shown, "live scratchpad") {
+		t.Fatalf("toggle on did not reveal thinking already streamed:\n%s", shown)
+	}
+	if strings.Contains(shown, "No thinking to show") {
+		t.Fatalf("toggle on reported no thinking during a thinking turn:\n%s", shown)
+	}
+
+	m.toggleShowThink()
+	m.handleEvent(events.ThinkingDelta{Text: " more"})
+	hidden := stripANSI(m.View())
+	if strings.Contains(hidden, "live scratchpad") {
+		t.Fatalf("toggle off left live thinking on screen:\n%s", hidden)
+	}
+
+	m.handleEvent(events.ResponseReady{Response: "Hello there."})
+	m.toggleShowThink()
+	final := stripANSI(m.View())
+	if !strings.Contains(final, "live scratchpad more") {
+		t.Fatalf("thinking streamed while hidden was not kept for the finished turn:\n%s", final)
 	}
 }
 

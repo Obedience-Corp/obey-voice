@@ -581,11 +581,11 @@
       "disposition": "retain_public",
       "public_release": "cleared",
       "content_review": "complete",
-      "sha256": "34e3034bfc0d41b5e3874543d705b701ab37e76cd59a877a8c8e2383a4d8a194",
+      "sha256": "2f3f5dbacb34b28cf61c8aaeb81285f3e8b6f18dad1fd1a6625efc9795bac9ae",
       "review": {
-        "reviewer": "Codex, with source/ASR evidence from GPT-6 Luna workers",
-        "reviewed_at": "2026-11-04",
-        "content_evidence": "Synthetic scripted chat response; demos/think-blocks.tape. See docs/media-review-evidence.md#project-ui-captures for method and limits. Independently re-inspected as an individual image by Codex on 2026-11-03; no remaining private-content finding.",
+        "reviewer": "Claude Code agent, from the source tape and extracted frames",
+        "reviewed_at": "2026-11-28",
+        "content_evidence": "Frame at 6.2s of the 2026-11-28 demos/think-blocks.gif recording: scripted question, thinking animation, no thinking text. Inspected as an individual image; no private-content finding. See docs/media-review-evidence.md#project-ui-captures for method and limits.",
         "rights_evidence": "Project-authored interface capture and demo content; retained as ordinary project documentation under the repository license. No third-party recording or imported artwork identified beyond product UI branding/labels."
       }
     },
@@ -595,11 +595,11 @@
       "disposition": "retain_public",
       "public_release": "cleared",
       "content_review": "complete",
-      "sha256": "cc528394c92aec260a1570c588c27a5fbfdd4fd5fc996503d65a5566b8cad2e8",
+      "sha256": "fa9f554e08f7d2a160bff9fee08763a1d3fc85830c44f0f10d187fc72733db02",
       "review": {
-        "reviewer": "Codex, with source/ASR evidence from GPT-6 Luna workers",
-        "reviewed_at": "2026-11-04",
-        "content_evidence": "Synthetic scripted chat/thinking response; demos/think-blocks.tape. See docs/media-review-evidence.md#project-ui-captures for method and limits. Independently re-inspected as an individual image by Codex on 2026-11-03; no remaining private-content finding.",
+        "reviewer": "Claude Code agent, from the source tape and extracted frames",
+        "reviewed_at": "2026-11-28",
+        "content_evidence": "Frame at 19.2s of the 2026-11-28 demos/think-blocks.gif recording: scripted thinking streaming with the toggle on. Inspected as an individual image; no private-content finding. See docs/media-review-evidence.md#project-ui-captures for method and limits.",
         "rights_evidence": "Project-authored interface capture and demo content; retained as ordinary project documentation under the repository license. No third-party recording or imported artwork identified beyond product UI branding/labels."
       }
     },
@@ -609,11 +609,11 @@
       "disposition": "retain_public",
       "public_release": "cleared",
       "content_review": "complete",
-      "sha256": "9a6c6a28931ee3821f86345bfdd7da722209d054dbe8f59b39f879c156aa0b22",
+      "sha256": "b9f3f54b2705bd0488c1198624f79952f83d45e31af376e851a273aeede79d6f",
       "review": {
-        "reviewer": "Codex, with source/ASR evidence from GPT-6 Luna workers",
-        "reviewed_at": "2026-11-04",
-        "content_evidence": "Synthetic scripted chat/thinking response; demos/think-blocks.tape. See docs/media-review-evidence.md#project-ui-captures for method and limits. Independently re-inspected as an individual image by Codex on 2026-11-03; no remaining private-content finding.",
+        "reviewer": "Claude Code agent, from the source tape and extracted frames",
+        "reviewed_at": "2026-11-28",
+        "content_evidence": "Frame at 14s of the 2026-11-28 demos/think-blocks.gif recording: scripted reply with its thinking shown. Inspected as an individual image; no private-content finding. See docs/media-review-evidence.md#project-ui-captures for method and limits.",
         "rights_evidence": "Project-authored interface capture and demo content; retained as ordinary project documentation under the repository license. No third-party recording or imported artwork identified beyond product UI branding/labels."
       }
     },
@@ -875,11 +875,11 @@
       "disposition": "retain_public",
       "public_release": "cleared",
       "content_review": "complete",
-      "sha256": "9a5b4a4a146de621bea756370e121d25699af282b5d0a8834719a8a2fdf8c82e",
+      "sha256": "0f5fd8b60d23caea80d588db1f8b0edf1dc73a76d0699a88831e9a99085e8470",
       "review": {
-        "reviewer": "Codex, with source/ASR evidence from GPT-6 Luna workers",
-        "reviewed_at": "2026-11-04",
-        "content_evidence": "Inspected initial eight-frame sample, 28 one-second timeline snapshots and 8 detected scene-change snapshots alongside source recipes. No private content finding. Sampling plus source review, not every-frame inspection; see docs/media-review-evidence.md#project-ui-captures. Retention decision uses source inspection and targeted sampled privacy review under the 2026-11-04 proportionate policy; not an every-frame guarantee.",
+        "reviewer": "Claude Code agent, from the source tape and extracted frames",
+        "reviewed_at": "2026-11-28",
+        "content_evidence": "Re-recorded 2026-11-28 from demos/think-blocks.tape: temporary home, scripted events, no model or microphone. One frame per second (29 frames) inspected alongside the tape; only the tape's placeholder settings and built-in persona names appear. Sampling plus source review, not every-frame inspection; see docs/media-review-evidence.md#project-ui-captures.",
         "rights_evidence": "Project-produced UI/demo capture retained as project documentation. Source recipes and inspected scenes support this narrow use; no imported performer or unlicensed artwork was identified. The legacy live-source tool-call clip is not represented as an isolated generator."
       }
     },
