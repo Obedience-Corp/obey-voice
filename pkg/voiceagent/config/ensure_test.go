@@ -225,3 +225,75 @@ func TestEnsureManifestArchiveChecksumMismatchLeavesMissing(t *testing.T) {
 		t.Fatal("a failed checksum must leave the archive asset missing")
 	}
 }
+
+// Upstream republishes an archive with the same files in a new tarball. An
+// install made from the earlier tarball must not be downloaded again, and
+// must still be refused if its files changed or its digest was never vetted.
+func TestEnsureManifestKeepsAnInstallFromAPriorDigestOfTheSameContents(t *testing.T) {
+	downloads := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		downloads++
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	current, prior, unknown := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+	manifest := func(priors ...string) AssetManifest {
+		return AssetManifest{Schema: AssetSchema, Assets: []Asset{{
+			ID: "tts.kokoro", Provider: "kokoro", Kind: AssetKindTTS, Name: "kokoro-tts",
+			Archive:    &AssetArchive{URL: srv.URL, SHA256: current, PriorSHA256: priors},
+			CheckFiles: []string{"model.onnx"},
+		}}}
+	}
+	installedFrom := func(t *testing.T, digest string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "model.onnx"), []byte("weights"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeArchiveInstallMarker(dir, "tts.kokoro", srv.URL, digest, []string{"model.onnx"}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	dir := installedFrom(t, prior)
+	if status := manifest(prior).Status(dir); !status[0].Installed {
+		t.Fatalf("an install from a vetted prior digest reads as missing: %v", status[0].Missing)
+	}
+	if err := ensureManifest(t.Context(), manifest(prior), dir, nil); err != nil || downloads != 0 {
+		t.Fatalf("ensureManifest = %v after %d downloads, want the existing install kept", err, downloads)
+	}
+
+	// The same install is not trusted by a manifest that never vetted that digest.
+	if status := manifest().Status(dir); status[0].Installed {
+		t.Fatal("an install from an unlisted digest reads as installed")
+	}
+	if err := ensureManifest(t.Context(), manifest(unknown), dir, nil); err == nil || downloads == 0 {
+		t.Fatalf("ensureManifest = %v after %d downloads, want a download attempt for an unvetted digest", err, downloads)
+	}
+
+	// A vetted digest does not excuse files that changed since the install.
+	dir = installedFrom(t, prior)
+	if err := os.WriteFile(filepath.Join(dir, "model.onnx"), []byte("tampered"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if status := manifest(prior).Status(dir); status[0].Installed {
+		t.Fatal("changed files under a prior-digest marker read as installed")
+	}
+	// An empty entry in the list must never match a marker with no digest.
+	dir = installedFrom(t, "")
+	if archiveInstallMarkerValid(dir, "tts.kokoro", srv.URL, current, []string{"model.onnx"}, "") {
+		t.Fatal("an empty prior digest matched a marker that records none")
+	}
+}
+
+func TestKokoroArchivePinKeepsThePreviousPublication(t *testing.T) {
+	archive := KokoroTTSAsset().Archive
+	if archive.SHA256 != kokoroArchiveSHA256 || len(archive.SHA256) != 64 {
+		t.Fatalf("pin = %q", archive.SHA256)
+	}
+	if len(archive.PriorSHA256) != 1 || archive.PriorSHA256[0] != kokoroArchivePriorSHA256 || archive.PriorSHA256[0] == archive.SHA256 {
+		t.Fatalf("prior digests = %q", archive.PriorSHA256)
+	}
+}
