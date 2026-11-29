@@ -78,6 +78,7 @@ func (b *eventBridge) attach(bus *events.Bus) {
 	forward[events.Error](b, bus)
 	forward[events.Info](b, bus)
 	forward[events.TimerFired](b, bus)
+	forward[events.TodoChanged](b, bus)
 	forward[events.SpeechDiagnostic](b, bus)
 	forward[events.WorkStateChanged](b, bus)
 	forward[events.RouteDecided](b, bus)
@@ -109,7 +110,7 @@ func isDurableBridgeMsg(msg tea.Msg) bool {
 		return false
 	}
 	switch be.event.(type) {
-	case events.UserInput, events.InputTranscriptUpdated, events.ReplyImagesReady, events.ResponseReady, events.PersonaSelection, events.ConversationCleared, events.Error, events.TimerFired,
+	case events.UserInput, events.InputTranscriptUpdated, events.ReplyImagesReady, events.ResponseReady, events.PersonaSelection, events.ConversationCleared, events.Error, events.TimerFired, events.TodoChanged,
 		events.ContinuityBudget, events.CompactionProgress,
 		events.ToolCallStarted, events.ToolCallFinished, events.WorkerSameOutput,
 		events.JobQueued, events.JobStarted, events.JobFinished, events.JobResultDelivered, events.JobFailed, events.JobAborted, events.JobExited, events.JobCorrection, events.JobReport:

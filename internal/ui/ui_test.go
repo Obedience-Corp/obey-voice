@@ -530,3 +530,13 @@ func TestTimerFiredPrintsItsNotice(t *testing.T) {
 		t.Fatalf("output = %q, want the notice once", got)
 	}
 }
+
+func TestTodoChangedPrintsTheList(t *testing.T) {
+	var buf bytes.Buffer
+	bus := events.NewBus()
+	newUI(bus, "Obey", &buf, true)
+	bus.Emit(events.TodoChanged{Persona: "first", Name: "First", Items: []events.TodoItem{{Text: "reply", Status: "in_progress"}}})
+	if got := buf.String(); !strings.Contains(got, "todo · First") || !strings.Contains(got, "[>] reply") {
+		t.Fatalf("output = %q", got)
+	}
+}

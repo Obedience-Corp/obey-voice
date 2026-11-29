@@ -107,6 +107,7 @@ func newUI(bus *events.Bus, agentName string, out io.Writer, plain bool) *UI {
 	events.Subscribe(bus, u.onError)
 	events.Subscribe(bus, u.onInfo)
 	events.Subscribe(bus, u.onTimerFired)
+	events.Subscribe(bus, u.onTodoChanged)
 	events.Subscribe(bus, u.onSpeechDiagnostic)
 	events.Subscribe(bus, u.onToolCallStarted)
 	events.Subscribe(bus, u.onToolCallFinished)
@@ -464,6 +465,25 @@ func (u *UI) onInfo(e events.Info) {
 
 func (u *UI) onTimerFired(e events.TimerFired) {
 	fmt.Fprintf(u.out, "  ⏰ %s\n", e.Message)
+}
+
+// onTodoChanged prints a persona's working list after it changed.
+func (u *UI) onTodoChanged(e events.TodoChanged) {
+	owner := e.Name
+	if owner == "" {
+		owner = e.Persona
+	}
+	fmt.Fprintf(u.out, "  %s\n", dimStyle.Render("todo · "+owner))
+	for _, item := range e.Items {
+		mark := "[ ]"
+		switch item.Status {
+		case "completed":
+			mark = "[x]"
+		case "in_progress":
+			mark = "[>]"
+		}
+		fmt.Fprintf(u.out, "    %s %s\n", mark, item.Text)
+	}
 }
 
 // onSpeechDiagnostic keeps measurements and uncertainty out of ordinary CLI

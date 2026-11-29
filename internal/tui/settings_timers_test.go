@@ -21,3 +21,18 @@ func TestTimersRowTogglesVoiceTimers(t *testing.T) {
 		t.Fatalf("row after toggle = %q", row.value)
 	}
 }
+
+func TestTodoRowTogglesVoiceTodos(t *testing.T) {
+	saved := map[string]any{}
+	m := talkSettings(t, &config.Config{VoiceTodos: true}, saved)
+	if row := toolRowNamed(t, &m, "Persona todo list"); row.key != "voice_todos" || row.value != onOff(true) {
+		t.Fatalf("todo row = %+v", row)
+	}
+	m = enter(m)
+	if saved["voice_todos"] != false || m.cfg.VoiceTodos || !strings.Contains(m.message, "Persona todo list OFF") {
+		t.Fatalf("saved %v cfg %v message %q", saved["voice_todos"], m.cfg.VoiceTodos, m.message)
+	}
+	if row := toolRowNamed(t, &m, "Persona todo list"); row.value != onOff(false) {
+		t.Fatalf("row after toggle = %q", row.value)
+	}
+}

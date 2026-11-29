@@ -85,7 +85,24 @@ func (m settingsModel) toolRows() []settingRow {
 		help: "Let an Ollama persona set, list and cancel timers and reminders.",
 		run:  func(m *settingsModel) tea.Cmd { return m.toggleTimers() },
 	})
+	rows = append(rows, settingRow{
+		key: "voice_todos", name: "Persona todo list", kind: rowToggle,
+		value: onOff(cfg.VoiceTodos), applies: appliesNextConversation,
+		help: "Let an Ollama persona keep a working checklist for the conversation.",
+		run:  func(m *settingsModel) tea.Cmd { return m.toggleTodos() },
+	})
 	return append(rows, m.imageRows()...)
+}
+
+func (m *settingsModel) toggleTodos() tea.Cmd {
+	value := !m.cfg.VoiceTodos
+	if err := m.save("voice_todos", value); err != nil {
+		m.message = fmt.Sprintf("Failed to save the todo list setting: %v", err)
+		return nil
+	}
+	m.cfg.VoiceTodos = value
+	m.message = fmt.Sprintf("Persona todo list %s; applies to the next conversation", enabledLabel(value))
+	return nil
 }
 
 func (m *settingsModel) toggleTimers() tea.Cmd {
