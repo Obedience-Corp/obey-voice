@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ollama/ollama/api"
@@ -187,5 +188,58 @@ func TestTodoOffLeavesTheCallToTheToolLoop(t *testing.T) {
 	turn := runRoutedTurn(t, o, "What's on my list?", liveTodo)
 	if turn.result.Route == TodoRoute || turn.result.Todo != nil || len(sent()) != 2 {
 		t.Fatalf("todo off ended the turn: %+v after %d requests", turn.result, len(sent()))
+	}
+}
+
+// With it on, the tool is the only difference, in the live request and in
+// the warm-up alike, and it sits after job_control.
+func TestTodoOnAddsOnlyTheTool(t *testing.T) {
+	got := liveDirectRequests(t, func(cfg *config.Config, opts *StreamOptions) {
+		cfg.VoiceTodos = true
+		opts.Todo = true
+	})
+	tool, err := json.Marshal(todoTool())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(got, string(tool)); n != 3 {
+		t.Fatalf("todo appears %d times, want in both live requests and the warm-up", n)
+	}
+	want, err := os.ReadFile(filepath.Join("testdata", "live_direct_requests.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stripped := strings.ReplaceAll(got, ","+string(tool), ""); stripped != string(want) {
+		t.Fatalf("todos on changed more than the tool list\n got: %s\nwant: %s", stripped, want)
+	}
+
+	o, _ := todoModel(t)
+	o.cfg.VoiceJobControl = true
+	opts := liveTodo
+	opts.JobControl = true
+	var names []string
+	for _, tool := range o.turnToolSession(t.Context(), opts).tools() {
+		names = append(names, tool.Function.Name)
+	}
+	if joined := strings.Join(names, " "); !strings.Contains(joined, "job_control todo") {
+		t.Fatalf("tools = %q, want todo right after job_control", joined)
+	}
+}
+
+// A failed response is a refusal: nothing in it ran and nothing is retried.
+func TestTodoInAFailedResponseIsRefused(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	o, sent := toolModel(t, true, func(w http.ResponseWriter, n int, req api.ChatRequest) {
+		_ = json.NewEncoder(w).Encode(api.ChatResponse{Message: api.Message{Role: "assistant", ToolCalls: []api.ToolCall{todoCall(map[string]any{"action": "add", "text": "buy milk"})}}})
+		_, _ = w.Write([]byte(`{"error":"runner crashed"}` + "\n"))
+	})
+	o.cfg.VoiceTodos = true
+	turn := runRoutedTurn(t, o, "Put milk on my list.", liveTodo)
+	got := turn.result.Todo
+	if turn.result.Route != TodoRoute || got == nil || got.Refusal != TodoIncomplete || turn.result.Err == nil || !turn.result.Recovered {
+		t.Fatalf("failed response: %+v todo=%+v", turn.result, got)
+	}
+	if len(sent()) != 1 || len(turn.tools) != 0 {
+		t.Fatalf("requests=%d tools=%+v", len(sent()), turn.tools)
 	}
 }

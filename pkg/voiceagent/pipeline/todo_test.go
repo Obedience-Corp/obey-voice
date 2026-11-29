@@ -1,14 +1,17 @@
 package pipeline
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ollama/ollama/api"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 )
@@ -229,5 +232,43 @@ func TestTodoHostLineFollowsWhatThePersonaSaid(t *testing.T) {
 			line := `Added "buy milk". You have 1 thing on your list.`
 			todoTurn(t, h, voice, "Put milk on my list.", round, []string{"Sure.", line}, "Sure. "+line)
 		})
+	}
+}
+
+func TestTodoAfterTheTurnStoppedChangesNothing(t *testing.T) {
+	h, path := newTodoHarness(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	call := &brain.Todo{Request: &brain.TodoRequest{Action: brain.TodoAdd, Text: "buy milk"}, Action: brain.TodoAdd}
+	out := h.a.decideTodo(ctx, newTurnMetrics(), call)
+	if out.Refusal != refusedNotLive || out.Line != "" || out.Notice != todoNotLiveNotice {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a stopped turn wrote the list: %v", err)
+	}
+}
+
+// The warm-up offers the tools the first turn does, so that turn's prompt is
+// already read.
+func TestTodoWarmupOffersTheTool(t *testing.T) {
+	h, _ := newTodoHarness(t, "")
+	h.p.StartWarmup(context.Background())
+	deadline := time.Now().Add(5 * time.Second)
+	var warm []string
+	for warm == nil {
+		h.mu.Lock()
+		if len(h.tools) > 0 {
+			warm = h.tools[0]
+		}
+		h.mu.Unlock()
+		if warm == nil && time.Now().After(deadline) {
+			t.Fatal("no warm-up request")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r := h.turn(false, "How is it going?", replies(says("Fine.")))
+	if r.err != nil || !hasTool(warm, "todo") || strings.Join(warm, " ") != strings.Join(r.tools[0], " ") {
+		t.Fatalf("warm-up tools %v, first turn %v (err %v)", warm, r.tools, r.err)
 	}
 }
