@@ -2,6 +2,7 @@ package brain
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -252,5 +253,69 @@ func TestTodoOnAddsOnlyTheTool(t *testing.T) {
 	}
 	if stripped := strings.ReplaceAll(got, ","+string(tool), ""); stripped != string(want) {
 		t.Fatalf("todos on changed more than the tool list\n got: %s\nwant: %s", stripped, want)
+	}
+}
+
+// A hand-off after a todo round keeps that round whole in history: the user
+// line, the todo call and its result.
+func TestHandOffAfterTodoKeepsTheExchange(t *testing.T) {
+	list := newBookList(t)
+	o, sent := todoModel(t,
+		calls(todoCall(map[string]any{"action": "add", "text": "search"})),
+		calls(named("web_search", map[string]any{"query": "dogs"})),
+	)
+	turn := runRoutedTurn(t, o, "Plan and search.", liveTodo(list))
+	if turn.result.Err != nil || turn.result.Route != "spawn" || len(sent()) != 2 {
+		t.Fatalf("turn = %+v after %d requests", turn.result, len(sent()))
+	}
+	history := o.History()
+	if len(history) != 3 || history[0].Role != "user" || history[1].Role != "assistant" || len(history[1].ToolCalls) != 1 ||
+		history[2].Role != "tool" || history[2].ToolName != todoToolName {
+		t.Fatalf("history = %+v", history)
+	}
+}
+
+// A model that keeps adding the same item is refused each time, so the
+// repeat guard ends the tool rounds.
+func TestRepeatedTodoAddIsStopped(t *testing.T) {
+	list := newBookList(t)
+	add := calls(todoCall(map[string]any{"action": "add", "text": "summarize"}))
+	o, sent := todoModel(t, add, add, add, add, says("Planned."))
+	turn := runRoutedTurn(t, o, "Plan the summary.", liveTodo(list))
+	reqs := sent()
+	if turn.result.Err != nil || len(reqs) != 5 || len(reqs[4].Tools) != 0 {
+		t.Fatalf("turn = %+v after %d requests", turn.result, len(reqs))
+	}
+	if got := todoResult(t, reqs[2]); !strings.HasPrefix(got, "error: that is already item 1") {
+		t.Fatalf("repeated add = %q", got)
+	}
+	if len(list.Items()) != 1 {
+		t.Fatalf("list = %+v", list.Items())
+	}
+}
+
+// The context fit counts the list beside the newest input, as the final
+// check does, so a full list trims old turns instead of refusing the turn.
+func TestContextFitCountsTheTodoList(t *testing.T) {
+	list := newBookList(t)
+	for i := range todos.MaxItems {
+		if _, err := list.Apply(todos.Add, fmt.Sprintf("%02d %s", i, strings.Repeat("step ", todos.MaxTextLen/5-1)), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, sent := todoModel(t, says("Okay."))
+	o.cfg.OllamaNumCtx, o.cfg.ContinuityNumCtxCeil, o.cfg.MaxHistory = 4096, 4096, 200
+	o.cfg.ContinuitySoftLimitRatio = 0
+	filler := strings.Repeat("words ", 70)
+	for i := 0; i < 15; i++ {
+		o.appendMessage(api.Message{Role: "user", Content: filler}, nil)
+		o.appendMessage(api.Message{Role: "assistant", Content: filler}, nil)
+	}
+	turn := runRoutedTurn(t, o, "What next?", liveTodo(list))
+	if turn.result.Err != nil || len(sent()) != 1 {
+		t.Fatalf("turn = %+v after %d requests", turn.result, len(sent()))
+	}
+	if !strings.Contains(newestUser(sent()[0]), "19 step") {
+		t.Fatal("the list was not shown beside the newest input")
 	}
 }

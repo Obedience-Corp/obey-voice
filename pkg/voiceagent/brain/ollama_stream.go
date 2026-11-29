@@ -73,8 +73,8 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 	baseSkillCtx := skillCtx
 	skillCtx += WorkResultsPrompt(opts.WorkResults)
 	skillCtx += WorkerFactsPrompt(o.cfg, opts.WorkerFacts)
-	o.ensureContextBudget(skillCtx)
-	o.maybeEmitContinuityBudget(skillCtx)
+	o.ensureContextBudget(skillCtx + todoListLine(o.cfg, opts))
+	o.maybeEmitContinuityBudget(skillCtx + todoListLine(o.cfg, opts))
 
 	out := make(chan string, 8)
 	thinking := make(chan string, 8)
@@ -120,6 +120,18 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			endAt = append(endAt, timerToolName)
 		}
 		inspectedLocally := false
+		// exchanged is set once a tool round is in history; a later hand-off
+		// must keep that exchange whole.
+		exchanged := false
+		// The first request offers tool schemas too; leave room for them as a
+		// later round's fit does, so the check before sending agrees.
+		if opts.ToolsEnabled {
+			first := sess.tools()
+			if workerAvailable {
+				first = withBackgroundWork(first)
+			}
+			o.fitContext(o.roundFitCtx(skillCtx, opts, workerAvailable), estimateMessageTokens(nil, first), 0)
+		}
 		for i := 0; ; i++ {
 			finalAnswer, finalInstruction := rounds.final(ctx, i)
 			handoff := workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
@@ -422,7 +434,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					}
 				}
 				if kind != "" {
-					done <- o.finishStreamRoute(sess, toolCalls, kind, jsonRouting, inspectedLocally)
+					done <- o.finishStreamRoute(sess, toolCalls, kind, jsonRouting, exchanged)
 					return
 				}
 				if sess.routerPolicy == RouterToolsRouteOnly && hasRouteCall(toolCalls) {
@@ -471,6 +483,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					}
 					o.appendProjectedToolResult(tc, result, opts.Identity)
 				}
+				exchanged = true
 				if err := ctx.Err(); err != nil {
 					done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err)}
 					return
@@ -482,7 +495,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// Re-budget after tools: a large result can push the user
 				// query out of num_ctx. qwen3.8 on Ollama 0.32.14 then 500s
 				// with "no user query found in messages" (ollama#17778).
-				o.fitAfterToolRound(skillCtx, sess.tools())
+				o.fitAfterToolRound(o.roundFitCtx(skillCtx, opts, workerAvailable), sess.tools())
 				continue // re-request with tool results
 			}
 
@@ -563,7 +576,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				}
 				continuation = "Continue the incomplete answer to the latest user request without repeating what was already spoken. The partial answer ended with: " + continuity.Clip(response, 800)
 				// Rebudget including the temporary continuation instruction.
-				o.ensureContextBudget(skillCtx + continuation)
+				o.ensureContextBudget(skillCtx + continuation + todoListLine(o.cfg, opts))
 				continue
 			}
 			o.appendMessage(api.Message{Role: "assistant", Content: recorded}, opts.Identity)

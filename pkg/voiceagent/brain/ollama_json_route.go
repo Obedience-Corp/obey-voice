@@ -148,7 +148,7 @@ func (s *toolSession) reportRoute(calls []api.ToolCall, rejected error, elapsed 
 	}})
 }
 
-func (o *OllamaBrain) finishStreamRoute(sess *toolSession, toolCalls []api.ToolCall, kind string, jsonRouting, inspectedLocally bool) StreamResult {
+func (o *OllamaBrain) finishStreamRoute(sess *toolSession, toolCalls []api.ToolCall, kind string, jsonRouting, exchanged bool) StreamResult {
 	tier, reason := routeMetadata(toolCalls)
 	if !jsonRouting && (sess.onStart != nil || sess.onEnd != nil) {
 		decision := sess.describe("route", kind, "")
@@ -164,9 +164,9 @@ func (o *OllamaBrain) finishStreamRoute(sess *toolSession, toolCalls []api.ToolC
 		}
 	}
 	// The routed history writer owns an untouched user line.
-	// After a local inspection, keep its user/tool exchange
+	// After a tool round, keep its user/tool exchange
 	// intact; the writer appends only the acknowledgment.
-	if n := len(o.history); n > 0 && !inspectedLocally {
+	if n := len(o.history); n > 0 && !exchanged {
 		if len(o.canonical) > 0 && len(o.working) > 0 {
 			o.stopped.routed = &ollamaRoutedLine{canonical: o.canonical[len(o.canonical)-1], working: o.working[len(o.working)-1], message: o.history[n-1]}
 		}
