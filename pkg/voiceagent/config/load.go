@@ -131,8 +131,8 @@ func finishLoad(cfg *Config, vp *viper.Viper, chosen bool, declared func(key str
 //	cfg := config.Defaults()
 //	cfg.OllamaModel = "..."
 //
-// The result is what Load returns on a machine with no config file and none of
-// the environment variables Load honours set.
+// The result is what LoadWithoutHooks returns on a machine with no config file
+// and none of the environment variables a load honours set.
 //
 // It does not read the config file, apply any environment variable that sets a
 // config key, run the after-load hook (so no persona is overlaid), or touch
