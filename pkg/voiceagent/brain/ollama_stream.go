@@ -110,14 +110,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 
 		rounds := newToolRounds(o.cfg, opts)
 		workerAvailable := opts.canHandOff()
-		// With job control or todos on, the call ends the turn wherever it
+		// With job control on, a job_control call ends the turn wherever it
 		// appears; the host decides what it does.
-		var endAt []string
-		if o.catchesJobControl() {
-			endAt = append(endAt, jobControlToolName)
-		}
-		if o.catchesTodo() {
-			endAt = append(endAt, todoToolName)
+		catchControl := o.catchesJobControl()
+		endAt := ""
+		if catchControl {
+			endAt = jobControlToolName
 		}
 		inspectedLocally := false
 		for i := 0; ; i++ {
@@ -130,7 +128,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					tools = withBackgroundWork(tools)
 				}
 				if imageRepair != "" || routeRetried {
-					tools = withoutHostTools(tools)
+					tools = withoutJobControl(tools)
 				}
 			}
 			if picking != nil {
@@ -232,7 +230,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				PreviousReply: prior,
 				Discussion:    opts.Discussion,
 				Hold:          checkImageResult || finalAnswer,
-				EndAtTools:    endAt,
+				EndAtTool:     endAt,
 			})
 			receive := output.Receiver(o.estimateTokens(skillCtx), responseLimit.observe, o.emitContinuityBudget)
 			chat := o.chat
@@ -248,7 +246,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				requestCtx, cancelRequest = rounds.answerContext(ctx)
 			}
 			requestCtx = withModelRequestPurpose(requestCtx, single.purpose(roundPurpose(routing, continuation != "")))
-			var offered api.Tools
+			offered := false
 			requestCtx = withOfferProbe(requestCtx, &offered)
 			roundStarted := time.Now()
 			err := chat(requestCtx, req, receive)
@@ -262,8 +260,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			err = output.FlushFilters(err)
 			chatText, err := single.settle(output, o.cfg.AgentName, err)
 			toolCalls = output.ToolCalls
-			hostCall := o.hostTool(toolCalls)
-			controlCalled := hostCall != ""
+			controlCalled := callsTool(toolCalls, jobControlToolName)
 			missingRoute := err == nil && routing && len(toolCalls) == 0 && !chatText
 			var invalidImage error
 			if checkImageResult && err == nil && len(toolCalls) == 0 && !single.deciding {
@@ -336,11 +333,6 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				repetitionAllowed = true
 			}
 			err = output.FinishSpeech(err)
-			if err != nil && ctx.Err() == nil && hostCall == todoToolName {
-				todo := Todo{Refusal: TodoIncomplete, Spoken: o.spokenBeforeControl(output)}
-				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: TodoRoute, Todo: &todo}
-				return
-			}
 			if err != nil && ctx.Err() == nil && controlCalled {
 				control := JobControl{Refusal: JobControlIncomplete, Spoken: o.spokenBeforeControl(output)}
 				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: JobControlRoute, JobControl: &control}
@@ -368,19 +360,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				done <- StreamResult{Err: fmt.Errorf("tools are disabled for group discussion"), Recovered: true}
 				return
 			}
-			// A batch with a job_control or todo call runs nothing: not the
-			// call, not its siblings, not a hand-off, and no retry is asked
-			// for. The turn ends at the call, refused unless this very request
-			// offered it; the host acts on a decoded call.
-			if hostCall == todoToolName {
-				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
-				todo := decodeTodo(toolCalls, offersTool(offered, todoToolName), complete, o.spokenBeforeControl(output))
-				done <- StreamResult{Route: TodoRoute, Todo: &todo}
-				return
-			}
+			// A batch with a job_control call runs nothing: not the control,
+			// not its siblings, not a hand-off, and no retry is asked for. The
+			// turn ends at the call, refused unless this very request offered it.
 			if controlCalled {
 				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
-				control := decodeJobControl(toolCalls, offersTool(offered, jobControlToolName), complete, o.spokenBeforeControl(output))
+				control := decodeJobControl(toolCalls, offered, complete, o.spokenBeforeControl(output))
 				done <- StreamResult{Route: JobControlRoute, JobControl: &control}
 				return
 			}

@@ -544,11 +544,6 @@ func toolKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
-			Key: "voice_todos", Type: TypeBool, Default: true,
-			Group: GroupTools, Title: "Todo list",
-			Help: "Lets the speaking Ollama persona add to, read, tick off and remove items on your todo list, on the direct router. The list is todo.md in the config directory.",
-		},
-		{
 			Key: "voice_work_narration", Type: TypeEnum, Default: "status_only", Enum: []string{"status_only", "milestones"},
 			Group: GroupTools, Title: "Work narration",
 			Help: "status_only stays quiet until you ask what's happening; milestones speaks a short line each time the worker moves from one kind of work to another.",

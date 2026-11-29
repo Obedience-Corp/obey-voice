@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -79,22 +78,5 @@ func (m settingsModel) toolRows() []settingRow {
 			run:  func(m *settingsModel) tea.Cmd { return m.beginTalkComboEdit() },
 		},
 	}
-	rows = append(rows, settingRow{
-		key: "voice_todos", name: "Todo list", kind: rowToggle,
-		value: onOff(cfg.VoiceTodos), applies: appliesNextConversation,
-		help: "Let an Ollama persona add to, read and tick off todo.md in the config folder.",
-		run:  func(m *settingsModel) tea.Cmd { return m.toggleTodos() },
-	})
 	return append(rows, m.imageRows()...)
-}
-
-func (m *settingsModel) toggleTodos() tea.Cmd {
-	value := !m.cfg.VoiceTodos
-	if err := m.save("voice_todos", value); err != nil {
-		m.message = fmt.Sprintf("Failed to save todo list: %v", err)
-		return nil
-	}
-	m.cfg.VoiceTodos = value
-	m.message = fmt.Sprintf("Todo list %s; applies to the next conversation", enabledLabel(value))
-	return nil
 }

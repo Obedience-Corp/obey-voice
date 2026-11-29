@@ -21,7 +21,6 @@ func (p *Pipeline) StartWarmup(ctx context.Context) {
 			BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 			InlineWork:        p.worksInline(),
 			JobControl:        p.Agency != nil,
-			Todo:              p.Agency != nil,
 		}
 		go b.WarmupTurn(ctx, opts)
 	case brain.Warmer:

@@ -116,11 +116,6 @@ func PersonasDir() string {
 	return filepath.Join(configDir, "personas")
 }
 
-// TodoFile returns <configDir>/todo.md, the todo tool's checklist.
-func TodoFile() string {
-	return filepath.Join(ConfigDir(), "todo.md")
-}
-
 // PromptsDir returns the user prompt-documents directory: the configured
 // prompts_dir when set, otherwise <config_dir>/prompts.
 func PromptsDir() string {

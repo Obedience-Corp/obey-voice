@@ -26,9 +26,6 @@ const (
 	// RouteJobControl is a live turn that ended at the persona's job_control
 	// call; the call itself travels in the turn's metrics.
 	RouteJobControl RouteKind = "job.control"
-	// RouteTodo is a live turn that ended at the persona's todo call; the
-	// call itself travels in the turn's metrics.
-	RouteTodo RouteKind = "todo"
 )
 
 // RouteContext supplies mode guards for Layer 1 phrase routing.
@@ -306,7 +303,7 @@ func routeKindSkipsBrain(kind RouteKind) bool {
 	switch kind {
 	case RouteSpawn, RouteNarrate,
 		RouteNarratePause, RouteNarrateResume, RouteNarrateSkip, RouteNarrateStop,
-		RouteJobAbort, RouteJobStatus, RouteJobControl, RouteTodo:
+		RouteJobAbort, RouteJobStatus, RouteJobControl:
 		return true
 	default:
 		return false
@@ -397,8 +394,6 @@ func routeKindFromBrain(route string) RouteKind {
 		return RouteNarrate
 	case brain.JobControlRoute:
 		return RouteJobControl
-	case brain.TodoRoute:
-		return RouteTodo
 	default:
 		return RouteChat
 	}

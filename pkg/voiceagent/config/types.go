@@ -335,9 +335,6 @@ type Config struct {
 	// one of its own background jobs. Off by default. A persona's
 	// brain.job_control overrides it.
 	VoiceJobControl bool `mapstructure:"voice_job_control"`
-	// VoiceTodos offers the speaking Ollama persona the todo tool on its
-	// direct live turns, over the checklist in TodoFile. On by default.
-	VoiceTodos bool `mapstructure:"voice_todos"`
 	// VoiceWorkNarration is how much a background worker narrates itself:
 	// status_only (default) speaks only when asked, milestones speaks one short
 	// line each time the worker moves from one kind of work to another.
