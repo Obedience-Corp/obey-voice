@@ -18,6 +18,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/discussion"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/todos"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
 )
@@ -363,9 +364,9 @@ func listIn(dir string) []Session {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		// Pre-compact backups sit beside their session; they are recovery
-		// artifacts, not sessions.
-		if strings.HasSuffix(e.Name(), ".pre-compact.json") {
+		// Pre-compact backups and persona todo lists sit beside their
+		// session; they are not sessions.
+		if strings.HasSuffix(e.Name(), ".pre-compact.json") || strings.HasSuffix(e.Name(), ".todos.json") {
 			continue
 		}
 
@@ -653,8 +654,9 @@ func (st *Store) Latest() *Session {
 	return &newest
 }
 
-// Delete removes the session file <id>.json and its pre-compact backup
-// (<id>.pre-compact.json, its absence is not an error), plus its owned media.
+// Delete removes the session file <id>.json, its pre-compact backup
+// (<id>.pre-compact.json) and its persona todo lists (<id>.todos.json), whose
+// absence is not an error, plus its owned media.
 // Media is removed before metadata; a partial failure retains metadata for retry.
 // Returns ErrSessionNotFound when no session with that id exists. id is
 // validated before any filesystem call: a path separator or a ".." segment
@@ -687,6 +689,11 @@ func (st *Store) Delete(id string) error {
 	backup := filepath.Join(st.dir, id+".pre-compact.json")
 	if err := os.Remove(backup); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("delete session %s backup: %w", id, err)
+	}
+	if lists, err := todos.File(st.dir, id); err == nil {
+		if err := os.Remove(lists); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("delete session %s todo lists: %w", id, err)
+		}
 	}
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("delete session %s: %w", id, err)
