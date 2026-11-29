@@ -339,6 +339,10 @@ type Config struct {
 	// direct live turns, for timers and reminders the host keeps and
 	// announces. On by default.
 	VoiceTimers bool `mapstructure:"voice_timers"`
+	// VoiceTodos offers the speaking Ollama persona the todo tool on its
+	// direct live turns: a working checklist it keeps for the conversation
+	// session. On by default.
+	VoiceTodos bool `mapstructure:"voice_todos"`
 	// VoiceWorkNarration is how much a background worker narrates itself:
 	// status_only (default) speaks only when asked, milestones speaks one short
 	// line each time the worker moves from one kind of work to another.

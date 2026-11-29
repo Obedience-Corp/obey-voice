@@ -408,12 +408,16 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// A worker has no view_image: a round that opens a picture, and
 				// every round after one was opened, is handed off only when the
 				// persona asks for background work itself.
-				if handoff {
-					if callsTool(toolCalls, viewImageToolName) || sess.viewed {
-						if callsTool(toolCalls, backgroundWorkTool) {
+				// A todo call changes only the persona's own list, so it decides
+				// no hand-off and a round of only todo calls keeps the turn as
+				// it was.
+				work := withoutTodoCalls(toolCalls)
+				if handoff && len(work) > 0 {
+					if callsTool(work, viewImageToolName) || sess.viewed {
+						if callsTool(work, backgroundWorkTool) {
 							kind = "spawn"
 						}
-					} else if inspectedLocally || directWorkerHandoff(toolCalls) {
+					} else if inspectedLocally || directWorkerHandoff(work) {
 						kind = "spawn"
 					}
 				}
@@ -434,8 +438,8 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					}
 					skillCtx += "\n" + chatRouteAnswerInstruction
 				}
-				if handoff {
-					inspectedLocally = onlyLocalInspection(toolCalls)
+				if handoff && len(work) > 0 {
+					inspectedLocally = onlyLocalInspection(work)
 					workerAvailable = inspectedLocally
 				}
 				// Add the assistant's tool-calling message to history.

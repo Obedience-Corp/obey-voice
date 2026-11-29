@@ -200,6 +200,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		InlineWork:        p.worksInline(),
 		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
 		Timers:            !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers(),
+		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),
 		OnUsage:           p.usageHook(),

@@ -133,6 +133,7 @@ func (p *Pipeline) ClearConversation() error {
 		p.Agency.forgetOrigins()
 	}
 	p.revokeJobControl()
+	p.clearTodos()
 	if p.Brain != nil {
 		p.reclaimMovedBrain()
 		if _, fenced := p.Brain.(brain.RequestAbandoner); fenced {

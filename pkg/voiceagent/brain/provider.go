@@ -60,6 +60,11 @@ type StreamOptions struct {
 	// a person. An Ollama brain whose configuration turns voice_timers on
 	// then offers the timer tool on a direct turn.
 	Timers bool
+	// Todos is the working list the host keeps for the persona answering
+	// this turn, nil where it keeps none. An Ollama brain whose configuration
+	// turns voice_todos on then offers the todo tool on a direct turn and
+	// shows the list beside the newest input.
+	Todos TodoList
 	// WorkerFacts are the host's record of existing jobs, supplied so a reply
 	// can speak about them truthfully. They contain no provider data.
 	WorkerFacts []WorkerFact

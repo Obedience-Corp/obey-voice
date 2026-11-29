@@ -25,7 +25,7 @@ func currentRequestContext(cfg *config.Config, opts StreamOptions) string {
 func currentRequestReminder(cfg *config.Config, opts StreamOptions) string {
 	reminder := ""
 	if hasCurrentRequest(cfg, opts) {
-		reminder = "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)})
+		reminder = "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)}) + todoListLine(cfg, opts)
 	}
 	return reminder + localTimeLine(cfg, opts)
 }

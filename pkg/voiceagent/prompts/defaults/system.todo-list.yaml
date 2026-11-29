@@ -1,0 +1,11 @@
+schema: obey-voice.prompt.v1
+prompt:
+  name: todo-list
+  kind: system
+  system_prompt: |-
+    [Your working list for this conversation ([>] in progress, [x] done):
+    {todo_list}
+    Keep it current with the todo tool as you work.]
+metadata:
+  version: 1
+  description: The persona's own working checklist beside the current human input, shown only when it has items.

@@ -2019,6 +2019,20 @@
       "editable": true
     },
     {
+      "key": "voice_todos",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Persona todo list",
+      "help": "Lets the speaking Ollama persona keep a short working checklist for the conversation, on the direct router. Each persona has its own list per session; the chat shows it when it changes.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "VOICE_TODOS",
+      "editable": true
+    },
+    {
       "key": "voice_tools_enabled",
       "type": "bool",
       "default": true,

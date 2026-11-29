@@ -15,6 +15,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/stt"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/todos"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
@@ -193,7 +194,13 @@ type Pipeline struct {
 	// Agency handles spawn/abort/status routes and async worker jobs.
 	Agency *Agency
 	// Timers keeps the user's timers and reminders; nil offers no timer tool.
-	Timers      *timers.Scheduler
+	Timers *timers.Scheduler
+	// TodosDir holds each session's persona todo lists, beside its session
+	// file; empty keeps them in memory only.
+	TodosDir    string
+	todoMu      sync.Mutex
+	todoLists   *todos.Book
+	todoSession string
 	activeTurns atomic.Int32
 	// speechAdviceMu protects the bounded provider-configuration comparison
 	// windows used by speech diagnostics. It is separate from turn metrics so

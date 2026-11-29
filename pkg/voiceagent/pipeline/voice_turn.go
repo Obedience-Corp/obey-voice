@@ -260,6 +260,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		InlineWork:        p.worksInline(),
 		JobControl:        !nativeConversation && !isContinuation && admission.Discussion == nil && p.Agency != nil,
 		Timers:            !nativeConversation && !isContinuation && admission.Discussion == nil && p.keepsTimers(),
+		Todos:             p.turnTodos(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),
 		OnUsage:           p.usageHook(),
