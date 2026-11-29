@@ -72,6 +72,20 @@ pub struct Activity {
     pub detail: String,
     pub milliseconds: i64,
 }
+/// One pending timer as the engine's strip draws it. `fraction` is how much
+/// is left, 1 down to 0, or -1 for a reminder; `urgency` is calm, soon or final.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Timer {
+    pub id: String,
+    pub label: String,
+    pub due_at: String,
+    pub length_seconds: i64,
+    pub name: String,
+    pub clock: String,
+    pub fraction: f32,
+    pub urgency: String,
+}
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Enrollment {
@@ -135,6 +149,9 @@ pub struct State {
     #[serde(deserialize_with = "nullable_vec")]
     pub workers: Vec<Value>,
     pub workers_enabled: bool,
+    #[serde(deserialize_with = "nullable_vec")]
+    pub timers: Vec<Timer>,
+    pub timer_done: String,
 }
 
 #[derive(Clone, Default, Deserialize)]
