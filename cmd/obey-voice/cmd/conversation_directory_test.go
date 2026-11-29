@@ -75,7 +75,7 @@ func TestDefaultChatHonorsObeyStartingDirectory(t *testing.T) {
 	t.Setenv("WORK_DIR", "")
 	obeyDir, _ := filepath.EvalSymlinks(t.TempDir())
 	appDir, _ := filepath.EvalSymlinks(t.TempDir())
-	p := &persona.Profile{Schema: persona.Schema, ID: persona.DefaultID, DisplayName: "Obey", Prompts: persona.PromptRefs{Persona: persona.DefaultID}, StartingDirectory: obeyDir}
+	p := &persona.Profile{Schema: persona.Schema, ID: persona.DefaultID(), DisplayName: "Obey", Prompts: persona.PromptRefs{Persona: persona.DefaultID()}, StartingDirectory: obeyDir}
 	writePersona(t, p)
 	cfg := &config.Config{ActivePersona: "samantha", WorkDir: appDir}
 	if err := resolveConversationDirectory(cfg, appTUI.StartDefaultsID, "", nil); err != nil {

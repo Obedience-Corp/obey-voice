@@ -105,7 +105,7 @@ func TestPersonasDeleteCancelsOnAnyOtherKey(t *testing.T) {
 func TestPersonasDeleteRefusesBuiltinAndLastPersona(t *testing.T) {
 	t.Run("builtin", func(t *testing.T) {
 		items := []*persona.Profile{
-			{ID: persona.DefaultID, DisplayName: "Obey", Builtin: true},
+			{ID: persona.DefaultID(), DisplayName: "Obey", Builtin: true},
 			{ID: "festival", DisplayName: "Festival"},
 		}
 		m, deleted := personasWithDelete(t, items)

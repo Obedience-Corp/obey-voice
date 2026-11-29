@@ -1,0 +1,11 @@
+schema: obey-voice.persona.v1
+id: example
+display_name: Example
+aliases:
+    - Sample
+builtin: true
+tts:
+    provider: openai-speech
+    voice: Harper
+prompts:
+    persona: example

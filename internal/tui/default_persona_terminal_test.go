@@ -15,7 +15,7 @@ import (
 
 func TestDefaultPersonaTerminalUsesSavedObeyStack(t *testing.T) {
 	config.SetConfigDirForTest(t, t.TempDir())
-	profile := &persona.Profile{Schema: persona.Schema, ID: persona.DefaultID, DisplayName: "Obey", Prompts: persona.PromptRefs{Persona: persona.DefaultID}, Brain: persona.Brain{Provider: "ollama", Model: "lfm3:1.7b", Worker: persona.Worker{Provider: "codex", Model: "worker-model"}}, TTS: persona.TTS{Provider: "openai-speech", Voice: "Teddy"}}
+	profile := &persona.Profile{Schema: persona.Schema, ID: persona.DefaultID(), DisplayName: "Obey", Prompts: persona.PromptRefs{Persona: persona.DefaultID()}, Brain: persona.Brain{Provider: "ollama", Model: "lfm3:1.7b", Worker: persona.Worker{Provider: "codex", Model: "worker-model"}}, TTS: persona.TTS{Provider: "openai-speech", Voice: "Teddy"}}
 	if err := persona.Write(profile, false); err != nil {
 		t.Fatal(err)
 	}

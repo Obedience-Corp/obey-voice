@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 )
 
 //go:embed defaults/*.yaml
@@ -20,11 +19,15 @@ var defaultsFS embed.FS
 //go:embed starters/*.yaml
 var startersFS embed.FS
 
-// Default returns the embedded default document for a kind, one per kind
-// at defaults/<kind>.yaml.
+// Default returns the default document for a kind: defaults/<kind>.yaml, or
+// the running product's file of that name.
 func Default(kind Kind) (*Document, error) {
-	data, err := defaultsFS.ReadFile("defaults/" + string(kind) + ".yaml")
+	set, err := defaults()
 	if err != nil {
+		return nil, err
+	}
+	data, ok := set.file(string(kind) + ".yaml")
+	if !ok {
 		return nil, fmt.Errorf("no embedded default prompt for kind %q", kind)
 	}
 	doc, err := Load(data)
@@ -34,27 +37,21 @@ func Default(kind Kind) (*Document, error) {
 	return doc, nil
 }
 
-// Shipped returns every embedded document, in file-name order. One per kind is
+// Shipped returns every default document, in file-name order. One per kind is
 // that kind's Default (defaults/<kind>.yaml); the rest are named documents the
 // product ships beside it (samantha, veronica, jarvis, …). Companion personas are
-// selectable; obey remains the kind default.
+// selectable; obey remains the kind default. A product's own documents are
+// part of the set, as SetProductDocuments describes.
 func Shipped() ([]*Document, error) {
-	entries, err := defaultsFS.ReadDir("defaults")
+	set, err := defaults()
 	if err != nil {
-		return nil, fmt.Errorf("reading embedded defaults: %w", err)
+		return nil, err
 	}
-	docs := make([]*Document, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".yaml" {
-			continue
-		}
-		data, err := defaultsFS.ReadFile("defaults/" + e.Name())
+	docs := make([]*Document, 0, len(set.files))
+	for _, f := range set.files {
+		doc, err := Load(f.data)
 		if err != nil {
-			return nil, fmt.Errorf("reading embedded default %s: %w", e.Name(), err)
-		}
-		doc, err := Load(data)
-		if err != nil {
-			return nil, fmt.Errorf("embedded default %s: %w", e.Name(), err)
+			return nil, fmt.Errorf("embedded default %s: %w", f.name, err)
 		}
 		docs = append(docs, doc)
 	}
@@ -66,48 +63,18 @@ type shippedKey struct {
 	name string
 }
 
-var (
-	shippedIndexOnce sync.Once
-	shippedIndex     map[shippedKey]string
-)
-
-// shippedFiles maps each embedded document's kind and name to its file, read
-// once: the embedded set never changes while the process runs.
-func shippedFiles() map[shippedKey]string {
-	shippedIndexOnce.Do(func() {
-		shippedIndex = map[shippedKey]string{}
-		docs, err := Shipped()
-		if err != nil {
-			return
-		}
-		entries, _ := defaultsFS.ReadDir("defaults")
-		files := make([]string, 0, len(entries))
-		for _, e := range entries {
-			if !e.IsDir() && filepath.Ext(e.Name()) == ".yaml" {
-				files = append(files, e.Name())
-			}
-		}
-		for i, doc := range docs {
-			if i < len(files) {
-				shippedIndex[shippedKey{doc.Prompt.Kind, doc.Prompt.Name}] = files[i]
-			}
-		}
-	})
-	return shippedIndex
-}
-
-// shippedNamed returns a fresh copy of the embedded document for an exact
+// shippedNamed returns a fresh copy of the default document for an exact
 // kind/name pair, parsing only that document.
 func shippedNamed(kind Kind, name string) (*Document, bool) {
-	file, ok := shippedFiles()[shippedKey{kind, name}]
-	if !ok {
-		return nil, false
-	}
-	data, err := defaultsFS.ReadFile("defaults/" + file)
+	set, err := defaults()
 	if err != nil {
 		return nil, false
 	}
-	doc, err := Load(data)
+	i, ok := set.named[shippedKey{kind, name}]
+	if !ok {
+		return nil, false
+	}
+	doc, err := Load(set.files[i].data)
 	if err != nil {
 		return nil, false
 	}

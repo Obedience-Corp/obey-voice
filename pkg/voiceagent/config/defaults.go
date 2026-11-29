@@ -295,6 +295,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("speaker.meeting.diarizer", DefaultMeetingDiarizer)
 	v.SetDefault("speaker.models.embedding", "")
 	v.SetDefault("speaker.models.segmentation", "")
+	applyProductDefaults(v)
 }
 
 // ClampOllamaNumBatch keeps ollama_num_batch from exceeding ollama_num_ctx.

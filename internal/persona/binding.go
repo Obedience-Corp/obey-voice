@@ -85,19 +85,19 @@ func ResolveDefaultsBinding(cfg *config.Config) (*SessionBinding, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("persona: config is nil")
 	}
-	p, err := Load(DefaultID)
+	p, err := Load(DefaultID())
 	if err != nil {
 		if !isNotExist(err) {
 			return nil, err
 		}
 		for _, shipped := range Builtins(cfg) {
-			if shipped.ID == DefaultID {
+			if shipped.ID == DefaultID() {
 				p = shipped
 				break
 			}
 		}
 		if p == nil {
-			return nil, fmt.Errorf("default persona %q is unavailable", DefaultID)
+			return nil, fmt.Errorf("default persona %q is unavailable", DefaultID())
 		}
 	}
 	if err := RequireEnabled(p); err != nil {

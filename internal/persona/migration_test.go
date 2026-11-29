@@ -106,19 +106,19 @@ func TestFreshInstallResolvesObey(t *testing.T) {
 		t.Fatalf("Load() on a fresh install: %v", err)
 	}
 
-	if cfg.ActivePersona != DefaultID {
-		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID)
+	if cfg.ActivePersona != DefaultID() {
+		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID())
 	}
 	if cfg.AgentName != DefaultDisplayName {
 		t.Errorf("AgentName = %q, want %q", cfg.AgentName, DefaultDisplayName)
 	}
-	if cfg.Persona != DefaultID {
-		t.Errorf("Persona prompt ref = %q, want %q", cfg.Persona, DefaultID)
+	if cfg.Persona != DefaultID() {
+		t.Errorf("Persona prompt ref = %q, want %q", cfg.Persona, DefaultID())
 	}
 
-	p, err := Load(DefaultID)
+	p, err := Load(DefaultID())
 	if err != nil {
-		t.Fatalf("Load(%s): %v", DefaultID, err)
+		t.Fatalf("Load(%s): %v", DefaultID(), err)
 	}
 	if !p.Builtin {
 		t.Error("obey profile is not marked builtin")
@@ -197,7 +197,7 @@ func TestFreshInstallSeedsVeronica(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ActivePersona != DefaultID {
+	if cfg.ActivePersona != DefaultID() {
 		t.Fatalf("ActivePersona = %q, want obey as the default even after Veronica ships", cfg.ActivePersona)
 	}
 
@@ -243,7 +243,7 @@ func TestFreshInstallSeedsJarvis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ActivePersona != DefaultID {
+	if cfg.ActivePersona != DefaultID() {
 		t.Fatalf("ActivePersona = %q, want obey as the default even after Jarvis ships", cfg.ActivePersona)
 	}
 
@@ -359,7 +359,7 @@ func TestExistingSamanthaInstallKeepsSamanthaAndGainsCompanions(t *testing.T) {
 	}
 
 	ids := loadIDs(t)
-	if !hasProfileID(mustList(t), "samantha") || !hasProfileID(mustList(t), DefaultID) || !hasProfileID(mustList(t), "veronica") || !hasProfileID(mustList(t), "jarvis") {
+	if !hasProfileID(mustList(t), "samantha") || !hasProfileID(mustList(t), DefaultID()) || !hasProfileID(mustList(t), "veronica") || !hasProfileID(mustList(t), "jarvis") {
 		t.Errorf("personas = %v, want samantha kept and missing shipped slots filled", ids)
 	}
 	rawAfter, err := os.ReadFile(path)
@@ -392,8 +392,8 @@ func TestUndeclaredActivePersonaUsesTheShippedDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	if cfg.ActivePersona != DefaultID {
-		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID)
+	if cfg.ActivePersona != DefaultID() {
+		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID())
 	}
 	if !hasProfileID(mustList(t), "ada") {
 		t.Errorf("personas = %v, want ada kept", loadIDs(t))
@@ -411,8 +411,8 @@ func TestConfigWithoutPersonasSeedsTheCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	if cfg.ActivePersona != DefaultID {
-		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID)
+	if cfg.ActivePersona != DefaultID() {
+		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID())
 	}
 	for _, id := range ShippedIDs() {
 		if !Exists(id) {
@@ -431,10 +431,10 @@ func mustList(t *testing.T) []*Profile {
 }
 
 // firstCompanionID is the fallback pickFallbackID uses after skipping an
-// unowned default: ShippedIDs order, first id that is not DefaultID.
+// unowned default: ShippedIDs order, first id that is not DefaultID().
 func firstCompanionID() string {
 	for _, id := range ShippedIDs() {
-		if id != DefaultID {
+		if id != DefaultID() {
 			return id
 		}
 	}
@@ -474,7 +474,7 @@ func TestActivePersonaErrors(t *testing.T) {
 func TestBuiltinsInheritBrainsAndPinVoices(t *testing.T) {
 	cfg := &config.Config{AgentName: "Custom", BrainProvider: "ollama", OllamaModel: "custom", TTSProvider: "kokoro", TTSVoice: "af_sky"}
 	got := Builtins(cfg)
-	if len(got) == 0 || got[0].ID != DefaultID {
+	if len(got) == 0 || got[0].ID != DefaultID() {
 		t.Fatalf("Builtins() = %+v, want default first", got)
 	}
 	want := map[string]TTS{
@@ -532,8 +532,8 @@ func TestResolveActiveIDMatchesTheLoader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if raw.ActivePersona != DefaultID {
-		t.Fatalf("raw ActivePersona = %q, want the shipped default %q", raw.ActivePersona, DefaultID)
+	if raw.ActivePersona != DefaultID() {
+		t.Fatalf("raw ActivePersona = %q, want the shipped default %q", raw.ActivePersona, DefaultID())
 	}
 	if got := ResolveActiveID(raw); got != cfg.ActivePersona {
 		t.Errorf("ResolveActiveID(raw) = %q, want the loaded %q", got, cfg.ActivePersona)
@@ -671,9 +671,9 @@ func TestFreshDecisionIgnoresTheEnvironment(t *testing.T) {
 		env        map[string]string
 		wantActive string
 	}{
-		{name: "no environment", wantActive: DefaultID},
-		{name: "PERSONA exported", env: map[string]string{"PERSONA": "something"}, wantActive: DefaultID},
-		{name: "ACTIVE_PERSONA at the default", env: map[string]string{"ACTIVE_PERSONA": DefaultID}, wantActive: DefaultID},
+		{name: "no environment", wantActive: DefaultID()},
+		{name: "PERSONA exported", env: map[string]string{"PERSONA": "something"}, wantActive: DefaultID()},
+		{name: "ACTIVE_PERSONA at the default", env: map[string]string{"ACTIVE_PERSONA": DefaultID()}, wantActive: DefaultID()},
 		{
 			// A chosen id is still honored — it just cannot decide whether the
 			// install is fresh. samantha is seeded, so this resolves.

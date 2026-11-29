@@ -216,7 +216,7 @@ func TestApplyDoesNotOverrideSharedRefWithEmbeddedName(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	Apply(cfg, &Profile{
-		Schema: Schema, ID: DefaultID, DisplayName: "Samantha",
+		Schema: Schema, ID: DefaultID(), DisplayName: "Samantha",
 		Prompts: PromptRefs{Persona: "team-voice"},
 	})
 	if cfg.Persona != "team-voice" {

@@ -93,7 +93,7 @@ func TestSeededObeyAliasesRouteWithoutFuzzyMatching(t *testing.T) {
 	}
 	for _, input := range []string{"Obey", "Obi", "Obie.", "Hey Oh bay", "switch to Obi"} {
 		got := roster.ResolveExactControl(input)
-		if got.Kind != summon.ExactControlValid || got.Address.PersonaID != DefaultID {
+		if got.Kind != summon.ExactControlValid || got.Address.PersonaID != DefaultID() {
 			t.Errorf("exact address %q = %+v", input, got)
 		}
 	}

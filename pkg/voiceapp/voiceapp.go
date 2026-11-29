@@ -36,8 +36,8 @@ import (
 	// terminal. Listed first on purpose: it has to be initialized ahead of the
 	// packages below that draw.
 	_ "github.com/Obedience-Corp/obey-voice/internal/bginit"
-	// Register persona ensure/apply on config.Load.
-	_ "github.com/Obedience-Corp/obey-voice/internal/persona"
+	// Importing it also registers persona ensure/apply on config.Load.
+	"github.com/Obedience-Corp/obey-voice/internal/persona"
 
 	"github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -50,6 +50,14 @@ type Product = config.Product
 // Run is Main as product p. It has to be the first thing the program does:
 // the product decides where settings are read from.
 func Run(p Product) int {
+	// Checked before anything is set, so a product with a broken catalog
+	// stops here with a message and not at its first config load.
+	if p.Personas != nil {
+		if err := persona.CheckCatalog(p.Personas, p.DefaultPersona); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", p.Name, err)
+			return 1
+		}
+	}
 	if err := config.SetProduct(p); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

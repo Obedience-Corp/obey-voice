@@ -368,14 +368,14 @@ func (m launcherModel) openPersonaPicker() (launcherModel, tea.Cmd) {
 	m.submenuCursor = 0
 	var defaultProfile *persona.Profile
 	for _, p := range profiles {
-		if p != nil && p.ID == persona.DefaultID {
+		if p != nil && p.ID == persona.DefaultID() {
 			defaultProfile = p
 			break
 		}
 	}
 	if defaultProfile == nil {
 		for _, p := range persona.Builtins(m.cfg) {
-			if p.ID == persona.DefaultID {
+			if p.ID == persona.DefaultID() {
 				defaultProfile = p
 				break
 			}
@@ -391,7 +391,7 @@ func (m launcherModel) openPersonaPicker() (launcherModel, tea.Cmd) {
 		m.submenu[0].label = defaultProfile.DisplayName + " (default)"
 	}
 	for _, p := range profiles {
-		if p == nil || p.Inactive || p.ID == persona.DefaultID {
+		if p == nil || p.Inactive || p.ID == persona.DefaultID() {
 			continue
 		}
 		label := p.DisplayName

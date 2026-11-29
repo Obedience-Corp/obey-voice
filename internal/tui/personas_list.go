@@ -253,7 +253,7 @@ func (m personasModel) personaDetailLines() []string {
 			directory = "(app default)"
 		}
 		value("Directory     ", directory, "")
-		if p.Builtin && p.ID == persona.DefaultID {
+		if p.Builtin && p.ID == persona.DefaultID() {
 			body = append(body, dimStyle.Render("built-in default"))
 		}
 		if s.note != "" {

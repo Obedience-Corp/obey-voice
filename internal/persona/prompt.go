@@ -223,7 +223,7 @@ func WriteSystemPrompt(name, identity string) error {
 func LoadSystemPrompt(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = DefaultID
+		name = DefaultID()
 	}
 	doc, err := prompts.Resolver{UserDir: promptsDir()}.Resolve(prompts.KindPersona, name)
 	if err != nil {

@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // Shipped personas live in shipped/*.yaml. Adding an internal persona is two
@@ -26,51 +28,20 @@ var (
 	shippedAll  []*Profile
 )
 
+// shippedProfiles is the catalog a new install is seeded from, default first:
+// the running product's own personas when it has them, otherwise Obey Voice's.
 func shippedProfiles() []*Profile {
-	shippedOnce.Do(func() {
-		entries, err := fs.ReadDir(shippedFS, "shipped")
+	if running := config.CurrentProduct(); running.Personas != nil {
+		// A product's catalog is a handful of small files, and tests swap
+		// products, so it is read each time and not cached.
+		list, err := readCatalog(running.Personas, ".", running.DefaultPersona)
 		if err != nil {
-			shippedErr = fmt.Errorf("persona: read shipped catalog: %w", err)
-			return
+			panic(fmt.Errorf("persona: product %q: %w", running.Name, err))
 		}
-		var list []*Profile
-		seen := map[string]string{}
-		for _, entry := range entries {
-			if entry.IsDir() || path.Ext(entry.Name()) != ".yaml" {
-				continue
-			}
-			name := entry.Name()
-			data, err := shippedFS.ReadFile("shipped/" + name)
-			if err != nil {
-				shippedErr = fmt.Errorf("persona: read shipped %s: %w", name, err)
-				return
-			}
-			p, err := decodeShipped(data)
-			if err != nil {
-				shippedErr = fmt.Errorf("persona: shipped %s: %w", name, err)
-				return
-			}
-			if prev, ok := seen[p.ID]; ok {
-				shippedErr = fmt.Errorf("persona: duplicate shipped id %q (%s and %s)", p.ID, prev, name)
-				return
-			}
-			seen[p.ID] = name
-			list = append(list, p)
-		}
-		if _, ok := seen[DefaultID]; !ok {
-			shippedErr = fmt.Errorf("persona: shipped catalog missing default id %q", DefaultID)
-			return
-		}
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].ID == DefaultID {
-				return true
-			}
-			if list[j].ID == DefaultID {
-				return false
-			}
-			return list[i].ID < list[j].ID
-		})
-		shippedAll = list
+		return list
+	}
+	shippedOnce.Do(func() {
+		shippedAll, shippedErr = readCatalog(shippedFS, "shipped", ObeyID)
 	})
 	if shippedErr != nil {
 		panic(shippedErr)
@@ -82,6 +53,57 @@ func shippedProfiles() []*Profile {
 		out[i] = &cp
 	}
 	return out
+}
+
+// CheckCatalog reports whether fsys is a usable persona catalog with
+// defaultID in it. A product's catalog is checked with it at start-up, so a
+// broken one stops the program with a message and not a panic on first load.
+func CheckCatalog(fsys fs.FS, defaultID string) error {
+	_, err := readCatalog(fsys, ".", defaultID)
+	return err
+}
+
+// readCatalog reads every *.yaml profile in dir of fsys, default first and
+// the rest by id.
+func readCatalog(fsys fs.FS, dir, defaultID string) ([]*Profile, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, fmt.Errorf("persona: read shipped catalog: %w", err)
+	}
+	var list []*Profile
+	seen := map[string]string{}
+	for _, entry := range entries {
+		if entry.IsDir() || path.Ext(entry.Name()) != ".yaml" {
+			continue
+		}
+		name := entry.Name()
+		data, err := fs.ReadFile(fsys, path.Join(dir, name))
+		if err != nil {
+			return nil, fmt.Errorf("persona: read shipped %s: %w", name, err)
+		}
+		p, err := decodeShipped(data)
+		if err != nil {
+			return nil, fmt.Errorf("persona: shipped %s: %w", name, err)
+		}
+		if prev, ok := seen[p.ID]; ok {
+			return nil, fmt.Errorf("persona: duplicate shipped id %q (%s and %s)", p.ID, prev, name)
+		}
+		seen[p.ID] = name
+		list = append(list, p)
+	}
+	if _, ok := seen[defaultID]; !ok {
+		return nil, fmt.Errorf("persona: shipped catalog missing default id %q", defaultID)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].ID == defaultID {
+			return true
+		}
+		if list[j].ID == defaultID {
+			return false
+		}
+		return list[i].ID < list[j].ID
+	})
+	return list, nil
 }
 
 func decodeShipped(data []byte) (*Profile, error) {

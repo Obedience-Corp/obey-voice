@@ -51,7 +51,7 @@ func TestBindingsFillDisplayNamesForRawConfig(t *testing.T) {
 	if len(defaults.Config().PersonaDisplayNames) == 0 {
 		t.Fatal("defaults binding carries no persona names")
 	}
-	named, err := ResolveBinding(raw, DefaultID)
+	named, err := ResolveBinding(raw, DefaultID())
 	if err != nil {
 		t.Fatal(err)
 	}

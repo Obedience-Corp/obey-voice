@@ -23,7 +23,7 @@ func TestFreshInstallSeedsDylan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ActivePersona != DefaultID {
+	if cfg.ActivePersona != DefaultID() {
 		t.Fatalf("ActivePersona = %q, want obey to stay the startup persona", cfg.ActivePersona)
 	}
 	p, err := Load("dylan")

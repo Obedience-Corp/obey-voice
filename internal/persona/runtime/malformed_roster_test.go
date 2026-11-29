@@ -149,12 +149,12 @@ func TestCatalogListSkipsMalformedEntry(t *testing.T) {
 }
 
 func TestSelectorUseDefaultsKeepsMalformedLiveProfileForForegroundAndBackground(t *testing.T) {
-	f := newSelectorTestFixture(t, testProfile(persona.DefaultID, persona.DefaultDisplayName, persona.DefaultID))
+	f := newSelectorTestFixture(t, testProfile(persona.DefaultID(), persona.DefaultDisplayName, persona.DefaultID()))
 	defer f.close(t)
 	config.SetConfigDirForTest(t, filepath.Dir(f.catalog.Dir))
 	f.selector.opts.UseDefaults = true
 	before := f.selector.Snapshot()
-	writeMalformedPersona(t, f.catalog.Dir, persona.DefaultID)
+	writeMalformedPersona(t, f.catalog.Dir, persona.DefaultID())
 	for _, background := range []bool{false, true} {
 		admitted, err := f.selector.Route(context.Background(), "continue the conversation", background)
 		if err != nil {
@@ -164,7 +164,7 @@ func TestSelectorUseDefaultsKeepsMalformedLiveProfileForForegroundAndBackground(
 			t.Fatalf("defaults binding changed for background=%v: %+v", background, admitted)
 		}
 	}
-	if _, err := f.selector.Select(context.Background(), persona.DefaultID, "explicit"); err == nil {
+	if _, err := f.selector.Select(context.Background(), persona.DefaultID(), "explicit"); err == nil {
 		t.Fatal("explicit malformed default selection succeeded")
 	}
 }
