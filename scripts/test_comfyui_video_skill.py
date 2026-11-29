@@ -25,6 +25,7 @@ class FakeComfyUI:
         self.history = {}
         self.queue = {"queue_running": [], "queue_pending": []}
         self.files = {}
+        self.truncate = set()
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,7 +60,13 @@ class FakeComfyUI:
                 elif url.path == "/view":
                     q = urllib.parse.parse_qs(url.query)
                     key = (q["filename"][0], q.get("subfolder", [""])[0], q["type"][0])
-                    if key in fake.files:
+                    if key in fake.truncate:
+                        self.send_response(200)
+                        self.send_header("Content-Length", str(len(fake.files[key]) + 100))
+                        self.end_headers()
+                        self.wfile.write(fake.files[key])
+                        self.close_connection = True
+                    elif key in fake.files:
                         self.reply(200, fake.files[key], "application/octet-stream")
                     else:
                         self.reply(404, {})
@@ -93,6 +100,7 @@ class ComfyUIVideoSkillTest(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items()
                     if k.upper() not in ("COMFYUI_URL", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")}
         self.env["COMFYUI_URL"] = self.fake.url
+        self.addCleanup(self.assert_server_untouched)
 
     def run_script(self, *args):
         proc = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *args, "--server", self.fake.url],
@@ -128,7 +136,6 @@ class ComfyUIVideoSkillTest(unittest.TestCase):
         self.assertEqual(graph["6"]["inputs"]["text"], "a fox in snow, slow pan")
         self.assertEqual(graph["6"]["inputs"]["note"], "{{seed}} frames")
         self.assertEqual(graph["6"]["inputs"]["label"], "clip one")
-        self.assert_server_untouched()
 
     def test_submit_unwraps_saved_prompt_and_picks_a_seed(self):
         wf = self.workflow({"prompt": {"1": {"inputs": {"text": "{{prompt}}", "seed": "{{seed}}"}}}})
@@ -179,7 +186,6 @@ class ComfyUIVideoSkillTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out, {"state": "running", "id": "job-1"})
         self.assertGreater(len(self.fake.hits("GET", "/history/job-1")), 1)
-        self.assert_server_untouched()
 
     def test_wait_done_downloads_to_reported_path_and_rewait_downloads_nothing(self):
         self.fake.history["job-1"] = done_entry({
@@ -207,7 +213,15 @@ class ComfyUIVideoSkillTest(unittest.TestCase):
         code, again = self.run_script("wait", "--id", "job-1", "--out", "renders")
         self.assertEqual((code, again), (0, out))
         self.assertEqual(len(self.fake.hits("GET", "/view")), 2)
-        self.assert_server_untouched()
+
+    def test_wait_cut_short_download_is_an_error_and_leaves_nothing(self):
+        self.fake.history["job-1"] = done_entry({"9": {"gifs": [{"filename": "v.mp4", "type": "output"}]}})
+        self.fake.files[("v.mp4", "", "output")] = b"partial"
+        self.fake.truncate.add(("v.mp4", "", "output"))
+        code, out = self.run_script("wait", "--id", "job-1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("v.mp4", out["error"])
+        self.assertEqual(list((self.dir / "comfyui-videos" / "job-1").iterdir()), [])
 
     def test_wait_default_out_is_under_working_directory(self):
         self.fake.history["job-1"] = done_entry({"9": {"videos": [{"filename": "v.webm", "type": "output"}]}})
@@ -236,7 +250,6 @@ class ComfyUIVideoSkillTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out, {"state": "gone", "id": "job-1"})
         self.assertEqual(len(self.fake.hits("GET", "/queue")), 2)
-        self.assert_server_untouched()
 
     def test_wait_rejects_id_that_is_a_path(self):
         code, out = self.run_script("wait", "--id", "../x")

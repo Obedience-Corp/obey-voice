@@ -6,6 +6,7 @@ Every command prints one JSON object on stdout. Failures print
 """
 
 import argparse
+import http.client
 import ipaddress
 import json
 import os
@@ -91,14 +92,20 @@ class Client:
             status = resp.getcode()
             if status != 200:
                 raise Failure("downloading %s from ComfyUI: HTTP %d" % (os.path.basename(dest), status))
+            expected = resp.headers.get("Content-Length")
             fd, tmp = tempfile.mkstemp(dir=os.path.dirname(dest), prefix=".part-")
             try:
+                written = 0
                 with os.fdopen(fd, "wb") as f:
                     while True:
                         chunk = resp.read(1 << 20)
                         if not chunk:
                             break
                         f.write(chunk)
+                        written += len(chunk)
+                if expected is not None and expected.isdigit() and written != int(expected):
+                    raise Failure("downloading %s from ComfyUI was cut short (%d of %s bytes)"
+                                  % (os.path.basename(dest), written, expected))
                 os.replace(tmp, dest)
             except BaseException:
                 if os.path.exists(tmp):
@@ -379,7 +386,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = cmd_submit(args) if args.command == "submit" else cmd_wait(args)
-    except (Failure, OSError) as e:
+    except (Failure, OSError, http.client.HTTPException) as e:
         print(json.dumps({"error": str(e)}))
         return 1
     print(json.dumps(result))
