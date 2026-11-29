@@ -365,6 +365,10 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		m.appendActivity("timer", e.Message, 0)
 		m.appendNotice(warningStyle, "⏰ "+e.Message)
 
+	case events.TodoChanged:
+		m.appendActivity("todo", todoSummary(e), 0)
+		m.appendNotice(dimStyle, todoChecklist(e))
+
 	case events.SpeechDiagnostic:
 		// Diagnostics are routine Activity records. Only an applicable action
 		// is rendered into the transcript, and it is emitted once per actual

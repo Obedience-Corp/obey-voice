@@ -152,6 +152,9 @@ func (p *Pipeline) ClearConversation() error {
 		p.Brain.ClearHistory()
 		p.releaseConversationAudio(turns)
 	}
+	// After the requests settle, so a late todo call cannot add to the
+	// cleared lists.
+	p.clearTodos()
 	if p.Transcript != nil {
 		p.Transcript.Clear()
 	}

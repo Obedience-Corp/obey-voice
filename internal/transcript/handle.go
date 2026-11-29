@@ -3,6 +3,7 @@ package transcript
 import (
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
@@ -81,6 +82,7 @@ func (w *Writer) AttachAll(bus *events.Bus) func() {
 		events.SubscribeDetachable(bus, func(e events.Error) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.Info) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.TimerFired) { w.Handle(e) }),
+		events.SubscribeDetachable(bus, func(e events.TodoChanged) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.SpeechDiagnostic) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.STTPhase) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.ThinkingStarted) { w.Handle(e) }),
@@ -130,6 +132,7 @@ var recordedEventTypes = map[string]bool{
 	"error":                    true,
 	"info":                     true,
 	"timer_fired":              true,
+	"todo_changed":             true,
 	"speech_diagnostic":        true,
 	"stt_phase":                true,
 	"thinking_started":         true,
@@ -242,6 +245,8 @@ func encodeEvent(e events.Event) (record, bool) {
 		return record{Type: "info", Message: x.Message}, true
 	case events.TimerFired:
 		return record{Type: "timer", ID: x.ID, Name: x.Label, Message: x.Message}, true
+	case events.TodoChanged:
+		return record{Type: "todo", ID: x.Persona, Name: x.Name, Message: todoRecord(x.Items)}, true
 	case events.SpeechDiagnostic:
 		return record{
 			Type: "speech_diagnostic", Message: x.Message, Symptom: x.Symptom,
@@ -303,4 +308,20 @@ func encodeEvent(e events.Event) (record, bool) {
 	default:
 		return record{}, false
 	}
+}
+
+// todoRecord is a working list as one line: "[x] a; [>] b; [ ] c".
+func todoRecord(items []events.TodoItem) string {
+	parts := make([]string, len(items))
+	for i, item := range items {
+		mark := "[ ]"
+		switch item.Status {
+		case "completed":
+			mark = "[x]"
+		case "in_progress":
+			mark = "[>]"
+		}
+		parts[i] = mark + " " + item.Text
+	}
+	return strings.Join(parts, "; ")
 }

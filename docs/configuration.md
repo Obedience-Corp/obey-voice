@@ -988,6 +988,39 @@ notice shows.
 The tool is never offered under `route_only`, `json_route`, `single_call` or
 tiered routing, to a worker, or to a persona on another provider.
 
+### Persona todo list (`voice_todos`)
+
+`voice_todos: true`, the default, offers a speaking Ollama persona on the
+direct router a `todo` tool: a short working checklist it keeps while it works
+through something with several steps, the way a coding agent keeps one during
+a task. It is the persona's own plan, not your errand list.
+
+- **One list per persona per conversation session.** In a group chat each
+  persona keeps its own. Resuming a session brings its lists back; a new
+  session, or clearing the conversation, starts them empty. The lists are kept
+  in `sessions/<id>.todos.json` beside the session and deleted with it.
+- **Items** are pending, in progress or completed, and at most one is in
+  progress: starting an item puts the one before it back to pending.
+- **The tool** takes `add` with `text`, and `start`, `done` and `remove` with
+  `item`, the item's number or its words. It returns the updated list and the
+  persona carries on with its answer in the same turn, so an update costs one
+  more model round. Words that match more than one item return an error that
+  lists them, and nothing changes.
+- **Limits:** a list holds at most 20 items of at most 200 characters, and an
+  item already on the list is not added again. Each refusal returns an error
+  and changes nothing, so a model that keeps repeating the same `add` is
+  stopped by the repeated-tool guard.
+- **What the persona sees:** while its list has items, the list goes beside
+  your newest message on each turn, not into the system prompt.
+- **What you see:** each change shows as a small checklist in the chat, with
+  the item in progress marked, and a line in the activity log. Nothing is
+  spoken about it.
+
+`obey-voice config set voice_todos false` stops offering the tool, and
+`VOICE_TODOS` sets it from the environment. Like the timer tool, it is not
+offered under the routed policies, to a worker, or to a persona on another
+provider.
+
 ## STT schema migration
 
 The preferred STT schema is `stt_provider` + `stt_mode` (e.g. `stt_provider: sherpa` with `stt_mode: streaming`). The legacy compound aliases (`sherpa-streaming`, `sherpa-offline`) still work with `stt_mode` unset and are never rewritten; combining a compound alias with a conflicting `stt_mode` is a config error.

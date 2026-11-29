@@ -48,3 +48,10 @@ func TestTimerRecordsKeepTheirTimer(t *testing.T) {
 		t.Fatalf("record = %+v", rec)
 	}
 }
+
+func TestTodoRecordsKeepTheList(t *testing.T) {
+	rec, ok := encodeEvent(events.TodoChanged{Persona: "first", Name: "First", Items: []events.TodoItem{{Text: "a", Status: "completed"}, {Text: "b", Status: "pending"}}})
+	if !ok || rec.Type != "todo" || rec.ID != "first" || rec.Name != "First" || rec.Message != "[x] a; [ ] b" || !recordedEventTypes["todo_changed"] {
+		t.Fatalf("record = %+v", rec)
+	}
+}

@@ -35,6 +35,17 @@ func (o *OllamaBrain) fitAfterToolRound(skillCtx string, tools api.Tools) {
 	o.fitContext(skillCtx, estimateMessageTokens(nil, tools), answerRoundTokens())
 }
 
+// roundFitCtx is what a live round adds beyond skillCtx, for sizing it: the
+// todo list beside the newest input and, where the round can hand off, the
+// hand-off guidance.
+func (o *OllamaBrain) roundFitCtx(skillCtx string, opts StreamOptions, handoff bool) string {
+	ctx := skillCtx + todoListLine(o.cfg, opts)
+	if handoff {
+		ctx += "\n\n" + systemPrompt(o.cfg, "live-background-work", nil)
+	}
+	return ctx
+}
+
 // fitContext keeps the estimated prompt plus a reserve under 90% of num_ctx.
 // dropReserve is what the next request adds when it is a tool round;
 // shrinkReserve is what it adds when it is the answer round.

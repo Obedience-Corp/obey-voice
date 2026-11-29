@@ -718,6 +718,10 @@
       "value": true,
       "source": "default"
     },
+    "voice_todos": {
+      "value": true,
+      "source": "default"
+    },
     "voice_tools_enabled": {
       "value": true,
       "source": "default"

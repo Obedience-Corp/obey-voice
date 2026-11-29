@@ -656,6 +656,23 @@ type TimerFired struct {
 
 func (e TimerFired) eventType() string { return "timer_fired" }
 
+// TodoChanged reports a persona's working list after the persona changed it.
+// Persona is its id and Name the name it answers by.
+type TodoChanged struct {
+	Persona string
+	Name    string
+	Items   []TodoItem
+}
+
+// TodoItem is one entry of a working list: Status is pending, in_progress or
+// completed.
+type TodoItem struct {
+	Text   string `json:"text"`
+	Status string `json:"status"`
+}
+
+func (e TodoChanged) eventType() string { return "todo_changed" }
+
 // ToolCallStarted signals the brain is invoking a tool (Ollama function call).
 // Name is the tool id (list_files, read_file, write_file, run_command, read_skill).
 // Summary is a short, non-sensitive arg preview for status UI.

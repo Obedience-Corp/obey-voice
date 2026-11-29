@@ -22,6 +22,7 @@ func (p *Pipeline) StartWarmup(ctx context.Context) {
 			InlineWork:        p.worksInline(),
 			JobControl:        p.Agency != nil,
 			Timers:            p.keepsTimers(),
+			Todos:             p.todoList(nil),
 		}
 		go b.WarmupTurn(ctx, opts)
 	case brain.Warmer:

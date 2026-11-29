@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -382,5 +383,21 @@ func TestResponseIdentitySurvivesWireEncoding(t *testing.T) {
 	identity.DisplayName = "Later rename"
 	if got.Response != "Hello" || got.Envelope.ResponseID != "reply-1" || got.Envelope.DisplayName != "Santa" || got.Envelope.Voice != "am_michael" {
 		t.Fatalf("wire attribution lost: %+v", got)
+	}
+}
+
+func TestTodoChangedEnvelopeCarriesThePersonaAndItsItems(t *testing.T) {
+	data, err := marshalEvent(events.TodoChanged{Persona: "first", Name: "First", Items: []events.TodoItem{{Text: "reply", Status: "in_progress"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"type": "todo_changed", "persona": "first", "name": "First",
+		"items": []any{map[string]any{"text": "reply", "status": "in_progress"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("envelope = %v, want %v", got, want)
 	}
 }

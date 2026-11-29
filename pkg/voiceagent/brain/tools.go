@@ -68,6 +68,8 @@ type toolSession struct {
 	jobControl bool
 	// timer offers timer, handled by the stream loop like jobControl.
 	timer bool
+	// todos runs todo; nil where the tool is not offered.
+	todos TodoList
 	// Optional UI hooks (from StreamOptions).
 	onStart func(ToolCall)
 	onEnd   func(ToolResult)
@@ -144,6 +146,9 @@ func (s *toolSession) tools() api.Tools {
 	}
 	if s.timer && s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, timerTool())
+	}
+	if s.todos != nil && s.routerPolicy != RouterToolsRouteOnly {
+		tools = append(tools, todoTool())
 	}
 	if s.delegation != nil && !(s.routerPolicy == RouterToolsRouteOnly && s.workerTiers != nil) {
 		for _, tool := range delegationTools() {
@@ -248,6 +253,17 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 		text, end := generateImage(ctx, s.imageGen, workDir, call.Function.Arguments.ToMap())
 		observed = end.outcome(call, text)
 		return text
+	case todoToolName:
+		if s.todos == nil {
+			observed = failedToolOutcome(started.Summary, "todo is not available in this turn")
+			return "error: todo is not available in this turn"
+		}
+		text, err := runTodo(s.todos, call.Function.Arguments.ToMap())
+		if err != nil {
+			observed = failedToolOutcome(started.Summary, err.Error())
+			return "error: " + err.Error()
+		}
+		return text
 	case "read_file":
 		text, end := toolReadFileFor(workDir, call.Function.Arguments.ToMap(), s.viewImage != nil)
 		observed = end.outcome(call, text)
@@ -283,6 +299,11 @@ func toolArgSummary(call api.ToolCall) string {
 		if p, _ := args["prompt"].(string); p != "" {
 			return p
 		}
+	case todoToolName:
+		action, _ := args["action"].(string)
+		text, _ := args["text"].(string)
+		item, _ := todoItemArg(args["item"])
+		return strings.TrimSpace(action + " " + text + item)
 	case "fetch_url":
 		if u, _ := args["url"].(string); u != "" {
 			return u
