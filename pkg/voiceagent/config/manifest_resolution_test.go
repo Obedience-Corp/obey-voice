@@ -52,7 +52,8 @@ func TestManifestForDefaultResolvesExpectedAssets(t *testing.T) {
 		t.Errorf("offline check files = %v, want %v", archives[0].CheckFiles, wantCheck)
 	}
 	if archives[1].Name != "kokoro-tts" ||
-		archives[1].URL != "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2" {
+		archives[1].URL != "https://github.com/Obedience-Corp/obey-voice/releases/download/models-1/kokoro-multi-lang-v1_0.tar.bz2" ||
+		!equalStrings(archives[1].FallbackURLs, []string{"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"}) {
 		t.Fatalf("kokoro archive = %+v, want kokoro-tts", archives[1])
 	}
 }

@@ -21,8 +21,11 @@ type ModelArchive struct {
 	// PriorSHA256 are earlier checksums of the same URL with identical
 	// contents; see AssetArchive.PriorSHA256.
 	PriorSHA256 []string
-	TargetDir   string   // extraction target directory (defaults to ModelsDir)
-	CheckFiles  []string // paths relative to TargetDir to verify extraction
+	// FallbackURLs are other sources of the same bytes; see
+	// AssetArchive.FallbackURLs.
+	FallbackURLs []string
+	TargetDir    string   // extraction target directory (defaults to ModelsDir)
+	CheckFiles   []string // paths relative to TargetDir to verify extraction
 }
 
 // AssetRequest describes which runtime assets are needed for a command.
