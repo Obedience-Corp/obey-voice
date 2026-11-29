@@ -964,6 +964,35 @@ a persona on another provider; there, as with the option off, a model that
 calls `job_control` anyway gets nothing run. What the host checks before
 acting, and what it says, is in [A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs).
 
+### Todo list (`voice_todos`)
+
+`voice_todos: true`, the default, offers a speaking Ollama persona on the
+direct router the `todo` tool, with which it adds to, reads out, ticks off and
+removes items on your todo list. The list is a plain markdown checklist at
+`todo.md` in the config directory:
+
+```markdown
+- [ ] buy milk
+- [x] call the vet
+```
+
+Obey Voice reads the file again on every call, so edits made in an editor or
+by another program are always seen, and writes it atomically. It rewrites only
+the top-level `- [ ]` and `- [x]` lines it changes and keeps every other line
+as written. Ticking an item off leaves it in the file as `- [x]`; removing it
+deletes the line. Items are numbered by their place among the open items, and
+"done" or "remove" takes that number or words that match exactly one open
+item; when more than one matches, nothing changes and the persona reads the
+matches out. A list reads the first 10 items aloud and says how many more
+there are; the chat shows all of them.
+
+As with `job_control`, the model calls the tool on its own, the turn ends at
+the call, and the persona says one line Obey Voice wrote, such as `Added "buy
+milk". You have 3 things on your list.` There is no second model request. The
+tool is not offered under the routed policies, to workers, or to personas on
+another provider. `obey-voice config set voice_todos false` turns it off, and
+`VOICE_TODOS` sets it from the environment.
+
 ## STT schema migration
 
 The preferred STT schema is `stt_provider` + `stt_mode` (e.g. `stt_provider: sherpa` with `stt_mode: streaming`). The legacy compound aliases (`sherpa-streaming`, `sherpa-offline`) still work with `stt_mode` unset and are never rewritten; combining a compound alias with a conflicting `stt_mode` is a config error.

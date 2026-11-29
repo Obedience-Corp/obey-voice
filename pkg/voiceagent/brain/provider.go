@@ -56,6 +56,10 @@ type StreamOptions struct {
 	// live turn answering a person. An Ollama brain whose configuration turns
 	// voice_job_control on then offers the job_control tool on a direct turn.
 	JobControl bool
+	// Todo says the host can settle a todo call from this turn, on the same
+	// terms as JobControl. An Ollama brain whose configuration turns
+	// voice_todos on then offers the todo tool on a direct turn.
+	Todo bool
 	// WorkerFacts are the host's record of existing jobs, supplied so a reply
 	// can speak about them truthfully. They contain no provider data.
 	WorkerFacts []WorkerFact
@@ -197,6 +201,9 @@ type StreamResult struct {
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.
 	JobControl *JobControl
+	// Todo is set, with Route TodoRoute, when the turn ended at a todo call:
+	// the decoded request, or why it was refused. Nothing in that batch ran.
+	Todo *Todo
 }
 
 // WorkerTierAvailability is the only worker policy exposed to the live

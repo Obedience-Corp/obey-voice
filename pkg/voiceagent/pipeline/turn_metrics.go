@@ -78,7 +78,10 @@ type turnMetrics struct {
 	// jobControl is the call or refusal its model request ended at.
 	controlTurn *controlTurn
 	jobControl  *brain.JobControl
-	// controlSpoken marks a control's preamble already spoken as it streamed.
+	// todo is the todo call or refusal its model request ended at.
+	todo *brain.Todo
+	// controlSpoken marks the preamble of a job control or todo call already
+	// spoken as it streamed.
 	controlSpoken bool
 	// recognized is the recognizer's text of this voice input when a
 	// corrector changed it.

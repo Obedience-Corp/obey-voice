@@ -173,27 +173,27 @@ func decodeJobControlArgs(args map[string]any) (*JobControlRequest, JobControlRe
 type offeredKey struct{}
 
 // withOfferProbe has each request attempt sent under ctx record in offered
-// whether it offered job_control, so a response is judged by the attempt
-// that produced it, a retry included.
-func withOfferProbe(ctx context.Context, offered *bool) context.Context {
+// the tools it offered, so a job_control or todo call is judged by the
+// attempt that produced it, a retry included.
+func withOfferProbe(ctx context.Context, offered *api.Tools) context.Context {
 	return context.WithValue(ctx, offeredKey{}, offered)
 }
 
 func noteOffered(ctx context.Context, tools api.Tools) {
-	if offered, ok := ctx.Value(offeredKey{}).(*bool); ok {
-		*offered = offersTool(tools, jobControlToolName)
+	if offered, ok := ctx.Value(offeredKey{}).(*api.Tools); ok {
+		*offered = tools
 	}
 }
 
-// withoutJobControl is tools for a repair or retry attempt, which never
-// offers job_control.
-func withoutJobControl(tools api.Tools) api.Tools {
-	if !offersTool(tools, jobControlToolName) {
+// withoutHostTools is tools for a repair or retry attempt, which never
+// offers job_control or todo.
+func withoutHostTools(tools api.Tools) api.Tools {
+	if !offersTool(tools, jobControlToolName) && !offersTool(tools, todoToolName) {
 		return tools
 	}
-	out := make(api.Tools, 0, len(tools)-1)
+	out := make(api.Tools, 0, len(tools))
 	for _, tool := range tools {
-		if tool.Function.Name != jobControlToolName {
+		if tool.Function.Name != jobControlToolName && tool.Function.Name != todoToolName {
 			out = append(out, tool)
 		}
 	}

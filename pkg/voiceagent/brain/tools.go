@@ -66,6 +66,8 @@ type toolSession struct {
 	// jobControl offers job_control. The stream loop handles the call; it
 	// never runs here.
 	jobControl bool
+	// todo offers todo, handled like job_control.
+	todo bool
 	// Optional UI hooks (from StreamOptions).
 	onStart func(ToolCall)
 	onEnd   func(ToolResult)
@@ -139,6 +141,9 @@ func (s *toolSession) tools() api.Tools {
 	}
 	if s.jobControl && s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, jobControlTool())
+	}
+	if s.todo && s.routerPolicy != RouterToolsRouteOnly {
+		tools = append(tools, todoTool())
 	}
 	if s.delegation != nil && !(s.routerPolicy == RouterToolsRouteOnly && s.workerTiers != nil) {
 		for _, tool := range delegationTools() {

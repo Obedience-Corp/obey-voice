@@ -2005,6 +2005,20 @@
       "editable": true
     },
     {
+      "key": "voice_todos",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Todo list",
+      "help": "Lets the speaking Ollama persona add to, read, tick off and remove items on your todo list, on the direct router. The list is todo.md in the config directory.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "VOICE_TODOS",
+      "editable": true
+    },
+    {
       "key": "voice_tools_enabled",
       "type": "bool",
       "default": true,

@@ -82,6 +82,8 @@ type Agency struct {
 	inlineRefusedShown map[string]bool // guarded by mu
 	// memory holds local Ollama jobs back while their model would not fit.
 	memory *localMemory // guarded by mu
+	// todoPath is the todo list's file, config.TodoFile when empty.
+	todoPath string
 }
 
 // NewAgency constructs the spawn coordinator. worker may be nil when construction
@@ -170,6 +172,8 @@ func (a *Agency) HandleRoute(ctx context.Context, turn *turnConductor, metrics *
 		a.speakJobStatus(ctx, turn, metrics)
 	case RouteJobControl:
 		a.handleJobControl(ctx, turn, metrics)
+	case RouteTodo:
+		a.handleTodo(ctx, turn, metrics)
 	}
 	if a.pipeline.OnRoute != nil {
 		a.pipeline.OnRoute(d)
