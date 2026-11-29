@@ -377,6 +377,12 @@ func TestTimersChangedFollowsEveryChange(t *testing.T) {
 	if got := last(); len(got) != 0 {
 		t.Fatalf("on start = %+v", got)
 	}
+	// Every turn calls StartTimers; only the first call starts them.
+	h.p.StartTimers()
+	h.turn(false, "How are you?", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Fine."}, Done: true, DoneReason: "stop"}}))
+	if n := count(); n != 1 {
+		t.Fatalf("TimersChanged sent %d times with nothing changed", n)
+	}
 	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
 	h.turn(false, "Remind me in a minute.", replies(batch(timerToolCall("action", "set", "in", "1m"))))
 	if got := last(); len(got) != 2 || got[0].Length != time.Minute || got[1].Label != "tea" {
