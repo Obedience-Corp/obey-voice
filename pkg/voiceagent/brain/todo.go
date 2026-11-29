@@ -55,7 +55,8 @@ func todoOffered(cfg *config.Config, opts StreamOptions) bool {
 // has one. It stays out of the system prompt so that prompt is unchanged
 // from turn to turn.
 func todoListLine(cfg *config.Config, opts StreamOptions) string {
-	if !todoOffered(cfg, opts) {
+	if !todoOffered(cfg, opts) || opts.Background || opts.AgentContinuation || opts.TransientHistory ||
+		opts.OmitTurnInstruction || opts.Discussion != nil {
 		return ""
 	}
 	items := opts.Todos.Items()

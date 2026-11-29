@@ -78,8 +78,14 @@ func texts(items []todos.Item) []string {
 // The persona updates its list and keeps answering in the same turn; the
 // update is shown, not spoken.
 func TestTodoUpdateIsShownAndThePersonaCarriesOn(t *testing.T) {
+	for _, voice := range []bool{false, true} {
+		t.Run(map[bool]string{false: "typed", true: "spoken"}[voice], func(t *testing.T) { todoUpdateIsShown(t, voice) })
+	}
+}
+
+func todoUpdateIsShown(t *testing.T, voice bool) {
 	h := newTodoHarness(t, t.TempDir(), "todo-session")
-	r := h.turn(false, "Read my notes and summarize them.", replies(
+	r := h.turn(voice, "Read my notes and summarize them.", replies(
 		batch(todoAction("action", "add", "text", "read the notes"), todoAction("action", "start", "item", "1")),
 		todoReply("I'm reading your notes now."),
 	))

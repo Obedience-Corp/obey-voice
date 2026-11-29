@@ -177,6 +177,13 @@ func TestTodoListGoesBesideTheNewestInputOnlyWhenItHasItems(t *testing.T) {
 		t.Fatal("the list went into the system prompt")
 	}
 
+	unnamed, sent := todoModel(t, says("On it."))
+	unnamed.cfg.ActivePersona = ""
+	runRoutedTurn(t, unnamed, "How's it going?", liveTodo(list))
+	if user := newestUser(sent()[0]); !strings.Contains(user, "1. [ ] read the notes") {
+		t.Fatalf("with no persona named, newest input = %q, want the list beside it", user)
+	}
+
 	off, sent := todoModel(t, says("On it."))
 	off.cfg.VoiceTodos = false
 	runRoutedTurn(t, off, "How's it going?", liveTodo(list))

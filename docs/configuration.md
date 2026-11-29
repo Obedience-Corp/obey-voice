@@ -993,8 +993,7 @@ tiered routing, to a worker, or to a persona on another provider.
 `voice_todos: true`, the default, offers a speaking Ollama persona on the
 direct router a `todo` tool: a short working checklist it keeps while it works
 through something with several steps, the way a coding agent keeps one during
-a task. It is the persona's own plan, not your errand list, and it has no link
-to festivals or camp quests.
+a task. It is the persona's own plan, not your errand list.
 
 - **One list per persona per conversation session.** In a group chat each
   persona keeps its own. Resuming a session brings its lists back; a new
