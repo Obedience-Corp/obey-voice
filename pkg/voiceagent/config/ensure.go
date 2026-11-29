@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -164,7 +165,8 @@ func ensureManifestProgress(ctx context.Context, manifest AssetManifest, dir str
 			targetDir = a.TargetDir
 		}
 
-		installed, err := ensureArchiveInstalled(targetDir, a.ID, a.URL, a.SHA256, a.CheckFiles, a.PriorSHA256...)
+		source := archiveSource{ID: a.ID, URL: a.URL, FallbackURLs: a.FallbackURLs, SHA256: a.SHA256, PriorSHA256: a.PriorSHA256}
+		installed, err := ensureArchiveInstalled(targetDir, source, a.CheckFiles)
 		if err != nil {
 			return err
 		}
@@ -176,11 +178,25 @@ func ensureManifestProgress(ctx context.Context, manifest AssetManifest, dir str
 		emit(a.Name, assetPhaseStart, 0, 0)
 
 		var lastBytes, lastTotal int64
-		if err := downloadAndExtractArchive(ctx, targetDir, a.ID, a.URL, a.Name, a.CheckFiles, a.SHA256, func(bytes, total int64) {
-			lastBytes, lastTotal = bytes, total
-			emit(a.Name, assetPhaseDownload, bytes, total)
-		}); err != nil {
-			return err
+		// Each source in turn, every one held to the same checksum. The first
+		// failure is the one worth reading, so it leads the error.
+		var failures []error
+		for _, url := range append([]string{a.URL}, a.FallbackURLs...) {
+			err := downloadAndExtractArchive(ctx, targetDir, a.ID, url, a.Name, a.CheckFiles, a.SHA256, func(bytes, total int64) {
+				lastBytes, lastTotal = bytes, total
+				emit(a.Name, assetPhaseDownload, bytes, total)
+			})
+			if err == nil {
+				failures = nil
+				break
+			}
+			failures = append(failures, err)
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		if len(failures) > 0 {
+			return errors.Join(failures...)
 		}
 		// downloadAndExtractArchive verifies the checksum, extracts, and
 		// promotes the result before returning, so verify/extract/install
@@ -199,21 +215,21 @@ func EnsureModels(ctx context.Context, cfg *Config, onProgress func(name string,
 	return EnsureRuntimeAssets(ctx, cfg, DefaultAssetRequest(cfg), onProgress)
 }
 
-func ensureArchiveInstalled(dir, id, url, sha256Hex string, checkFiles []string, priorSHA256 ...string) (bool, error) {
+func ensureArchiveInstalled(dir string, source archiveSource, checkFiles []string) (bool, error) {
 	if !archiveExtracted(dir, checkFiles) {
 		return false, nil
 	}
-	if sha256Hex == "" {
+	if source.SHA256 == "" {
 		return true, nil
 	}
-	if archiveInstallMarkerValid(dir, id, url, sha256Hex, checkFiles, priorSHA256...) {
+	if source.installedIn(dir, checkFiles) {
 		return true, nil
 	}
-	if archiveInstallMarkerExists(dir, id) {
+	if archiveInstallMarkerExists(dir, source.ID) {
 		return false, nil
 	}
-	if err := writeArchiveInstallMarker(dir, id, url, sha256Hex, checkFiles); err != nil {
-		return false, fmt.Errorf("adopt extracted archive %s: %w", id, err)
+	if err := writeArchiveInstallMarker(dir, source.ID, source.URL, source.SHA256, checkFiles); err != nil {
+		return false, fmt.Errorf("adopt extracted archive %s: %w", source.ID, err)
 	}
 	return true, nil
 }

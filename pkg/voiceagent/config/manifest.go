@@ -23,11 +23,18 @@ const (
 // GitHub digests, so those sha256 values are pinned from the downloaded release
 // bytes and guarded by manifest tests.
 const (
-	sileroVADURL     = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-	sileroVADSHA256  = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
-	sileroVADSize    = 643854
-	kokoroArchiveURL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
-	// GitHub asset 677610079, republished 2026-10-26; verified against its release digest.
+	sileroVADURL    = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+	sileroVADSHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+	sileroVADSize   = 643854
+	// Our own copy, in the models-1 release of this repository. Files there are
+	// never replaced, so this pin cannot go stale the way the upstream one did
+	// three times: upstream republishes its archive under the same name.
+	kokoroArchiveURL = "https://github.com/Obedience-Corp/obey-voice/releases/download/models-1/kokoro-multi-lang-v1_0.tar.bz2"
+	// Where the copy came from, tried when ours cannot be reached. It installs
+	// only while upstream still serves the pinned bytes.
+	kokoroArchiveUpstreamURL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
+	// Upstream GitHub asset 677610079, republished 2026-10-26; verified against
+	// its release digest, and the bytes our copy holds.
 	kokoroArchiveSHA256 = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"
 	// GitHub asset 549865473, published 2026-09-08 and since replaced upstream.
 	// Every file docs/audio/public-fixtures.json records from it (model.onnx,
@@ -80,6 +87,16 @@ type AssetArchive struct {
 	// again. List a digest only after comparing the contents; a prior archive
 	// with different contents must not appear here.
 	PriorSHA256 []string `json:"prior_sha256,omitempty"`
+	// FallbackURLs are other places the same bytes can be downloaded from,
+	// tried in order when URL fails. Each download is held to SHA256, so a
+	// fallback that serves anything else is refused. An install made from a
+	// fallback, or from a URL that has since moved here, counts as installed.
+	FallbackURLs []string `json:"fallback_urls,omitempty"`
+}
+
+// source is the archive's identity for recognising an existing install.
+func (a *AssetArchive) source(id string) archiveSource {
+	return archiveSource{ID: id, URL: a.URL, FallbackURLs: a.FallbackURLs, SHA256: a.SHA256, PriorSHA256: a.PriorSHA256}
 }
 
 // Asset describes one model asset. It installs from either a set of individual
@@ -274,11 +291,14 @@ func VADAsset() Asset {
 // dir root.
 func KokoroTTSAsset() Asset {
 	return Asset{
-		ID:         "tts.kokoro.multi-lang-v1_0",
-		Provider:   "kokoro",
-		Kind:       AssetKindTTS,
-		Name:       "kokoro-tts",
-		Archive:    &AssetArchive{URL: kokoroArchiveURL, SHA256: kokoroArchiveSHA256, PriorSHA256: []string{kokoroArchivePriorSHA256}},
+		ID:       "tts.kokoro.multi-lang-v1_0",
+		Provider: "kokoro",
+		Kind:     AssetKindTTS,
+		Name:     "kokoro-tts",
+		Archive: &AssetArchive{
+			URL: kokoroArchiveURL, FallbackURLs: []string{kokoroArchiveUpstreamURL},
+			SHA256: kokoroArchiveSHA256, PriorSHA256: []string{kokoroArchivePriorSHA256},
+		},
 		CheckFiles: kokoroCheckFiles,
 	}
 }
@@ -502,7 +522,7 @@ func (a Asset) installProblems(modelsDir string) []string {
 		if len(missing) > 0 {
 			return missing
 		}
-		if a.Archive.SHA256 != "" && !archiveInstallMarkerValid(target, a.ID, a.Archive.URL, a.Archive.SHA256, a.CheckFiles, a.Archive.PriorSHA256...) {
+		if a.Archive.SHA256 != "" && !a.Archive.source(a.ID).installedIn(target, a.CheckFiles) {
 			return []string{archiveInstallMarkerPath(target, a.ID)}
 		}
 		return nil
@@ -562,13 +582,14 @@ func (m AssetManifest) ModelArchives(base string) []ModelArchive {
 			targetDir = filepath.Join(base, a.TargetDir)
 		}
 		archives = append(archives, ModelArchive{
-			ID:          a.ID,
-			Name:        a.Name,
-			URL:         a.Archive.URL,
-			SHA256:      a.Archive.SHA256,
-			PriorSHA256: a.Archive.PriorSHA256,
-			TargetDir:   targetDir,
-			CheckFiles:  a.CheckFiles,
+			ID:           a.ID,
+			Name:         a.Name,
+			URL:          a.Archive.URL,
+			SHA256:       a.Archive.SHA256,
+			PriorSHA256:  a.Archive.PriorSHA256,
+			FallbackURLs: a.Archive.FallbackURLs,
+			TargetDir:    targetDir,
+			CheckFiles:   a.CheckFiles,
 		})
 	}
 	return archives
