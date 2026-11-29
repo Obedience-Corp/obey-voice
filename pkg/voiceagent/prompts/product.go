@@ -27,11 +27,9 @@ import (
 // tell the model what application it is running in. Under a product they name
 // the product: the model must not tell a Nora user they are in Obey Voice.
 var (
-	productMu   sync.RWMutex
-	productName string
-	productDocs fs.FS
-	// defaultSet is the merged set, built on first use and dropped when the
-	// product's documents change.
+	productMu sync.RWMutex
+	// defaultSet is the merged set in force: built for Obey Voice on first
+	// use, and replaced when a product's documents are set.
 	defaultSet *defaultDocuments
 )
 
@@ -62,7 +60,7 @@ func SetProductDocuments(name string, fsys fs.FS) error {
 	}
 	productMu.Lock()
 	defer productMu.Unlock()
-	productName, productDocs, defaultSet = name, fsys, set
+	defaultSet = set
 	return nil
 }
 
