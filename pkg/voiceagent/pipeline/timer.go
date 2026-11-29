@@ -30,8 +30,9 @@ func (p *Pipeline) StartTimers() {
 	if p == nil || p.Timers == nil {
 		return
 	}
-	p.Timers.Start(p.timerFired, func(err error) { p.emit(events.Error{Stage: "timers", Message: err.Error()}) })
-	p.emitTimers()
+	if p.Timers.Start(p.timerFired, func(err error) { p.emit(events.Error{Stage: "timers", Message: err.Error()}) }) {
+		p.emitTimers()
+	}
 }
 
 // TimerViews is the pending timers, soonest first; nil without a scheduler.

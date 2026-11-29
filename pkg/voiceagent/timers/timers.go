@@ -118,16 +118,18 @@ func (s *Scheduler) Now() time.Time { return s.clock.Now().Round(0).In(s.loc) }
 
 // Start begins firing timers. Any that fell due before it, as while the app
 // was closed, fire now, once. onFire runs outside the scheduler's lock;
-// onError hears a failed save.
-func (s *Scheduler) Start(onFire func(Fired), onError func(error)) {
+// onError hears a failed save. It reports whether this call started them:
+// later calls, and calls after Close, do nothing.
+func (s *Scheduler) Start(onFire func(Fired), onError func(error)) bool {
 	s.mu.Lock()
 	if s.started || s.closed {
 		s.mu.Unlock()
-		return
+		return false
 	}
 	s.started, s.onFire, s.onError = true, onFire, onError
 	s.mu.Unlock()
 	s.fireDue()
+	return true
 }
 
 // Close stops firing. Pending timers stay saved.

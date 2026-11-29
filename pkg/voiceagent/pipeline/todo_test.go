@@ -192,7 +192,9 @@ func TestTodoOffOffersNoTool(t *testing.T) {
 }
 
 // The warm-up offers the tools the first turn does, so that turn's prompt is
-// already read.
+// already read. The warm-up sends a second, tools-free request after the
+// first; the turn starts only once both are in, so neither is counted as the
+// turn's.
 func TestTodoWarmupOffersTheTool(t *testing.T) {
 	h := newTodoHarness(t, t.TempDir(), "todo-session")
 	h.p.StartWarmup(context.Background())
@@ -200,7 +202,7 @@ func TestTodoWarmupOffersTheTool(t *testing.T) {
 	var warm []string
 	for warm == nil {
 		h.personaControlHarness.mu.Lock()
-		if len(h.tools) > 0 {
+		if len(h.tools) >= 2 {
 			warm = h.tools[0]
 		}
 		h.personaControlHarness.mu.Unlock()

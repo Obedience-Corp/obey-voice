@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -202,6 +203,12 @@ func TestTimerListCancelAndRefusals(t *testing.T) {
 // A timer that comes due during a turn shows its notice at once, and is
 // spoken only after the turn's own reply, once the turn has ended.
 func TestTimerFiredDuringATurnSpeaksAfterIt(t *testing.T) {
+	for _, voice := range []bool{false, true} {
+		t.Run(fmt.Sprintf("voice %t", voice), func(t *testing.T) { timerFiredDuringATurn(t, voice) })
+	}
+}
+
+func timerFiredDuringATurn(t *testing.T, voice bool) {
 	h := newTimerHarness(t)
 	h.p.StartTimers()
 	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Minute), "tea", time.Minute); err != nil {
@@ -220,7 +227,7 @@ func TestTimerFiredDuringATurnSpeaksAfterIt(t *testing.T) {
 		during.Unlock()
 	}
 	h.personaControlHarness.mu.Unlock()
-	r := h.turn(false, "How are you?", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Fine, thanks."}, Done: true, DoneReason: "stop"}}))
+	r := h.turn(voice, "How are you?", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Fine, thanks."}, Done: true, DoneReason: "stop"}}))
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -370,6 +377,12 @@ func TestTimersChangedFollowsEveryChange(t *testing.T) {
 	if got := last(); len(got) != 0 {
 		t.Fatalf("on start = %+v", got)
 	}
+	// Every turn calls StartTimers; only the first call starts them.
+	h.p.StartTimers()
+	h.turn(false, "How are you?", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Fine."}, Done: true, DoneReason: "stop"}}))
+	if n := count(); n != 1 {
+		t.Fatalf("TimersChanged sent %d times with nothing changed", n)
+	}
 	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
 	h.turn(false, "Remind me in a minute.", replies(batch(timerToolCall("action", "set", "in", "1m"))))
 	if got := last(); len(got) != 2 || got[0].Length != time.Minute || got[1].Label != "tea" {
@@ -388,5 +401,41 @@ func TestTimersChangedFollowsEveryChange(t *testing.T) {
 	}
 	if got := last(); len(got) != 0 {
 		t.Fatalf("after cancelling = %+v", got)
+	}
+}
+
+// When the persona that set the timer answers again, its request carries the
+// timer as its own tool call and result, the form it uses for every tool.
+func TestPersonaReadsItsOwnTimerAsAToolCall(t *testing.T) {
+	h := newTimerHarness(t)
+	n := 0
+	h.p.AdmitInput = func(_ context.Context, input string, _ bool) (ResponseAdmission, error) {
+		n++
+		return ResponseAdmission{Request: input, Envelope: events.ResponseEnvelope{
+			ResponseID: fmt.Sprintf("response-%d", n), PersonaID: "robin", DisplayName: "Robin"}}, nil
+	}
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+	if r := h.turn(false, "Thanks.", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Any time."}, Done: true, DoneReason: "stop"}})); r.err != nil {
+		t.Fatal(r.err)
+	}
+	h.mu.Lock()
+	sent := h.lastRequest
+	h.mu.Unlock()
+	call := -1
+	for i, m := range sent.Messages {
+		if strings.Contains(m.Content, "[Timer") {
+			t.Fatalf("the request carries the old note: %q", m.Content)
+		}
+		if m.Role == "assistant" && len(m.ToolCalls) == 1 && m.ToolCalls[0].Function.Name == "timer" {
+			call = i
+		}
+	}
+	if call < 0 || call+2 >= len(sent.Messages) || sent.Messages[call+1].Role != "tool" ||
+		!strings.Contains(sent.Messages[call+1].Content, "Timer 1 is set") ||
+		sent.Messages[call+2].Role != "assistant" || sent.Messages[call+2].Content != "Timer set for 10 minutes: tea." {
+		for _, m := range sent.Messages[1:] {
+			t.Logf("%s calls=%d %q", m.Role, len(m.ToolCalls), m.Content)
+		}
+		t.Fatal("the persona's own timer is not a tool call, its result and the spoken line")
 	}
 }
