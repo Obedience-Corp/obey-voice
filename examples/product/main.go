@@ -32,6 +32,11 @@ func main() {
 		DefaultPersona: "example",
 		Prompts:        prompts,
 
+		// One assistant and nothing else: it opens straight into the
+		// conversation, and the conversation offers a handful of commands.
+		ChatOnly:     true,
+		ChatCommands: []string{"/clear", "/mute", "/unmute", "/copy"},
+
 		// What this product is set to before the user changes anything.
 		Defaults: map[string]any{
 			"name_summon_enabled": true,

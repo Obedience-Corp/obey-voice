@@ -10,6 +10,8 @@ import (
 	ansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/Obedience-Corp/obey-voice/internal/tui/anim"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // The conversation screen while its runtime is being built.
@@ -161,7 +163,7 @@ func (m conversationModel) startupView() string {
 }
 
 func (m conversationModel) startupTitle() string {
-	return "Starting Obey Voice"
+	return "Starting " + config.CurrentProduct().Name
 }
 
 // view renders the whole waiting screen. It belongs to the state rather than

@@ -55,10 +55,15 @@ A product can also bring its own cast and settings, as `examples/product` does:
 Under a product, the built-in prompt documents name the product wherever they
 named Obey Voice.
 
+A product that is one assistant and nothing else sets `ChatOnly`: it opens
+straight into the conversation, with no launcher menu, and leaving the
+conversation leaves the program. `ChatCommands` names the slash commands the
+conversation keeps; `/help` and `/quit` are always there.
+
 What that does not change yet: many messages inside the application still say
 "Obey Voice" or tell the user to run an `obey-voice` command, environment
-variables are still `OBEY_VOICE_*`, the launcher and settings offer everything
-Obey Voice does, and the built-in skill that explains how to configure Obey
+variables are still `OBEY_VOICE_*`, the settings screen offers everything
+Obey Voice's does, and the built-in skill that explains how to configure Obey
 Voice is still offered to the model by name unless the product's defaults turn
 skills off.
 

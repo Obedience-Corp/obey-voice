@@ -13,6 +13,8 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 type slashCommandID int
@@ -85,6 +87,50 @@ var slashCommands = []slashCommand{
 	{id: commandImage, name: "/image", usage: "/image [N]", description: "Open, copy or save the latest picture; /image N opens picture N in its viewer"},
 }
 
+// offeredCommands is slashCommands as the running product offers them. Every
+// reader of the table goes through it (execution, help, completion, the
+// palette), so a command a product leaves out is unknown, not merely hidden.
+//
+// Obey Voice offers the whole table. A product may open straight into the
+// conversation, which leaves no menu for /menu to go back to, and may name
+// the commands it keeps. /help and /quit are always there: a person must be
+// able to see what they can do and to leave.
+func offeredCommands() []slashCommand {
+	running := config.CurrentProduct()
+	if config.IsObeyVoice() {
+		return slashCommands
+	}
+	offered := make([]slashCommand, 0, len(slashCommands))
+	for _, command := range slashCommands {
+		switch {
+		case command.id == commandMenu && running.ChatOnly:
+			continue
+		case command.id == commandHelp:
+		case command.id == commandQuit:
+			command.description = "Exit " + running.Name
+		case len(running.ChatCommands) > 0 && !slices.Contains(running.ChatCommands, command.name):
+			continue
+		}
+		offered = append(offered, command)
+	}
+	return offered
+}
+
+// CheckChatCommands reports the first name in names that is not a slash
+// command of the conversation, written with its slash ("/clear").
+func CheckChatCommands(names []string) error {
+	for _, name := range names {
+		known := false
+		for _, command := range slashCommands {
+			known = known || command.name == name
+		}
+		if !known {
+			return fmt.Errorf("%q is not a conversation command", name)
+		}
+	}
+	return nil
+}
+
 func commandToken(value string) string {
 	value = strings.TrimSpace(value)
 	if !strings.HasPrefix(value, "/") || strings.Contains(value, "\n") {
@@ -97,7 +143,7 @@ func commandToken(value string) string {
 }
 
 func commandForToken(token string) (slashCommand, bool) {
-	for _, command := range slashCommands {
+	for _, command := range offeredCommands() {
 		if token == command.name || slices.Contains(command.aliases, token) {
 			return command, true
 		}
@@ -148,7 +194,7 @@ func matchingSlashCommands(value string) []slashCommand {
 		return nil
 	}
 	var matches []slashCommand
-	for _, command := range slashCommands {
+	for _, command := range offeredCommands() {
 		if strings.HasPrefix(command.name, token) {
 			matches = append(matches, command)
 			continue
@@ -179,7 +225,7 @@ func suggestSlashCommand(token string) string {
 			best, bestLen = candidate, n
 		}
 	}
-	for _, command := range slashCommands {
+	for _, command := range offeredCommands() {
 		consider(command.name)
 		for _, alias := range command.aliases {
 			// Suggest the canonical name when an alias is the closer match.
@@ -498,7 +544,7 @@ func (m *conversationModel) showCommandHelp(args []string) {
 	}
 
 	lines := []string{"Slash commands:"}
-	for _, command := range slashCommands {
+	for _, command := range offeredCommands() {
 		label := command.usage
 		if len(command.aliases) > 0 {
 			label += " (" + strings.Join(command.aliases, ", ") + ")"

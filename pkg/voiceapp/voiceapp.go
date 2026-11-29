@@ -38,6 +38,7 @@ import (
 	_ "github.com/Obedience-Corp/obey-voice/internal/bginit"
 	// Importing it also registers persona ensure/apply on config.Load.
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
+	"github.com/Obedience-Corp/obey-voice/internal/tui"
 
 	"github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -57,6 +58,10 @@ func Run(p Product) int {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", p.Name, err)
 			return 1
 		}
+	}
+	if err := tui.CheckChatCommands(p.ChatCommands); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", p.Name, err)
+		return 1
 	}
 	if err := config.SetProduct(p); err != nil {
 		fmt.Fprintln(os.Stderr, err)

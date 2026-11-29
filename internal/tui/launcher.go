@@ -197,7 +197,7 @@ func newLauncher(cfg *config.Config, providers []discovery.ProviderInfo, saved .
 			action: actionSettings,
 		},
 		launcherItem{
-			label: "Quit", hint: "Exit Obey Voice", glyph: "✕",
+			label: "Quit", hint: "Exit " + config.CurrentProduct().Name, glyph: "✕",
 			action: actionQuit,
 		},
 	)
