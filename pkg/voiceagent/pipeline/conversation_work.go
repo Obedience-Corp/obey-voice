@@ -133,7 +133,6 @@ func (p *Pipeline) ClearConversation() error {
 		p.Agency.forgetOrigins()
 	}
 	p.revokeJobControl()
-	p.clearTodos()
 	if p.Brain != nil {
 		p.reclaimMovedBrain()
 		if _, fenced := p.Brain.(brain.RequestAbandoner); fenced {
@@ -153,6 +152,9 @@ func (p *Pipeline) ClearConversation() error {
 		p.Brain.ClearHistory()
 		p.releaseConversationAudio(turns)
 	}
+	// After the requests settle, so a late todo call cannot add to the
+	// cleared lists.
+	p.clearTodos()
 	if p.Transcript != nil {
 		p.Transcript.Clear()
 	}
