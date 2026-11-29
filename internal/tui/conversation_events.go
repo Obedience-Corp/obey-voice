@@ -364,6 +364,10 @@ func (m *conversationModel) handleEvent(e events.Event) {
 	case events.TimerFired:
 		m.appendActivity("timer", e.Message, 0)
 		m.appendNotice(warningStyle, "⏰ "+e.Message)
+		m.timerFired(e)
+
+	case events.TimersChanged:
+		m.timersChanged(e)
 
 	case events.TodoChanged:
 		m.appendActivity("todo", todoSummary(e), 0)

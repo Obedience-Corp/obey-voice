@@ -79,6 +79,8 @@ type conversationDeps struct {
 	journalHealth  func() events.WorkJournalHealth
 	workersSummary func() string
 	workers        func() []pipeline.WorkerInfo
+	// cancelTimer cancels a timer for /timers cancel; nil without timers.
+	cancelTimer timerCanceller
 	// compact runs the pipeline's conversation compaction; nil when the
 	// runtime did not wire it (e.g. prompt resolution failed).
 	compact             func(ctx context.Context) error

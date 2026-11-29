@@ -110,7 +110,14 @@ func (m conversationModel) workCounts() workCounts {
 	}
 	return c
 }
+
+// workStripRows is the rows above the composer: the work rows, then the
+// timer row.
 func (m conversationModel) workStripRows(now time.Time) int {
+	return m.workRows(now) + m.timerRows(now)
+}
+
+func (m conversationModel) workRows(now time.Time) int {
 	c := m.workCounts()
 	if c.running+c.queued+c.updates+c.unseen == 0 && !now.Before(m.workDisplay.terminalUntil) {
 		return 0
@@ -155,7 +162,15 @@ func (m *conversationModel) scheduleWorkStripExpiry() tea.Cmd {
 }
 
 func (m conversationModel) renderWorkStrip(now time.Time) string {
-	rows := m.workStripRows(now)
+	strip := m.renderWorkRows(now)
+	if line := m.timerLine(now); line != "" {
+		strip += line + "\n"
+	}
+	return strip
+}
+
+func (m conversationModel) renderWorkRows(now time.Time) string {
+	rows := m.workRows(now)
 	if rows == 0 {
 		return ""
 	}

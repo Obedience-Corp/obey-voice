@@ -90,7 +90,10 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 			return m, nil
 		}
 		m.handleEvent(msg.event)
-		return m, tea.Batch(m.rearm(), m.ensureVoiceTick(), m.mediaCommand())
+		return m, tea.Batch(m.rearm(), m.ensureVoiceTick(), m.mediaCommand(), m.ensureTimerTick())
+
+	case timerTickMsg:
+		return m, m.onTimerTick()
 
 	case workStripExpiryMsg:
 		if msg.scope != m.workDisplay.snapshot.Scope ||
