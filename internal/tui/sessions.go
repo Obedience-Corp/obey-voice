@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	ansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
 )
 
@@ -37,6 +38,27 @@ type sessionsModel struct {
 
 	viewing  *session.Session
 	viewport viewport.Model
+
+	// fromConversation says the list was opened with /sessions, and
+	// leftSessionID is the conversation that was left to open it. Backing out
+	// then goes back into a conversation when the product has no launcher.
+	fromConversation bool
+	leftSessionID    string
+}
+
+// back is where leaving the list goes. A product that opens straight into
+// the conversation has no launcher: it returns to the conversation that was
+// left, or starts a new one if that was never saved or has just been deleted.
+func (m sessionsModel) back() tea.Msg {
+	if !m.fromConversation || !config.CurrentProduct().ChatOnly {
+		return switchScreenMsg(screenLauncher)
+	}
+	for _, saved := range m.sessions {
+		if saved.ID == m.leftSessionID {
+			return startPipelineMsg{sessionID: saved.ID}
+		}
+	}
+	return startPipelineMsg{}
 }
 
 // sessionDeletedMsg reports a delete started from the sessions screen.
@@ -123,7 +145,7 @@ func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
 				m.confirmID = m.sessions[m.cursor].ID
 			}
 		case "esc", "q":
-			return m, func() tea.Msg { return switchScreenMsg(screenLauncher) }
+			return m, m.back
 		}
 		m.ensureVisible()
 	}

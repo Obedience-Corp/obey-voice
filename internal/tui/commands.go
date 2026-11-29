@@ -42,6 +42,7 @@ const (
 	commandCopy
 	commandVim
 	commandMenu
+	commandSessions
 	commandQuit
 	commandAttach
 	commandImage
@@ -83,6 +84,7 @@ var slashCommands = []slashCommand{
 	{id: commandSpeakers, name: "/speakers", usage: "/speakers [on|off|status|name|names]", description: "Live speaker labels, renames, and status"},
 	{id: commandCopy, name: "/copy", usage: "/copy [all|activity]", description: "Copy the last reply, the full chat or the activity log to the clipboard", aliases: []string{"/yank"}},
 	{id: commandVim, name: "/vim", usage: "/vim [on|off|insert]", description: "Toggle modal Vim editing"},
+	{id: commandSessions, name: "/sessions", usage: "/sessions", description: "Save this chat and browse earlier ones to continue", aliases: []string{"/history"}},
 	{id: commandMenu, name: "/menu", usage: "/menu", description: "Save this chat and return to the main menu", aliases: []string{"/back"}},
 	{id: commandQuit, name: "/quit", usage: "/quit", description: "Exit Obey Voice", aliases: []string{"/q", "/exit"}},
 	{id: commandAttach, name: "/attach", usage: "/attach /path/to/image", description: "Add a PNG, JPEG or GIF; F2 pauses, F3 opens, F4 removes"},
@@ -251,7 +253,7 @@ func sharedPrefixLen(a, b string) int {
 }
 
 func (m *conversationModel) executeSlashCommand(command slashCommand, args []string) tea.Cmd {
-	if m.reviewingRecording && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings || command.id == commandPersonas || command.id == commandMenu) {
+	if m.reviewingRecording && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings || command.id == commandPersonas || command.id == commandMenu || command.id == commandSessions) {
 		m.commandError("Stop recording review before changing this conversation")
 		return nil
 	}
@@ -345,6 +347,8 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		return quitCmd()
 	case commandMenu:
 		return func() tea.Msg { return returnToMenuMsg{} }
+	case commandSessions:
+		return func() tea.Msg { return returnToMenuMsg{sessions: true} }
 	case commandImage:
 		return tea.Batch(m.imageCommand(strings.Join(args, " ")), m.resumeListening())
 	default:
