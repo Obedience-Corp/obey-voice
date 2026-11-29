@@ -89,6 +89,15 @@ func (f *firings) all() []Fired {
 
 var start = time.Date(2026, 11, 28, 16, 0, 0, 0, time.UTC)
 
+func mustSet(t *testing.T, s *Scheduler, due time.Time, label string, length time.Duration) Timer {
+	t.Helper()
+	timer, err := s.Set(due, label, length)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return timer
+}
+
 func open(t *testing.T, path string, clock Clock) *Scheduler {
 	t.Helper()
 	s, err := Open(path, clock, time.UTC)
@@ -154,8 +163,8 @@ func TestCancelMatchesOneTimer(t *testing.T) {
 	clock := &fakeClock{now: start}
 	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
 	first, _ := s.Set(start.Add(5*time.Minute), "tea", 5*time.Minute)
-	s.Set(start.Add(9*time.Minute), "tea", 9*time.Minute)
-	s.Set(start.Add(20*time.Minute), "call the vet", 0)
+	mustSet(t, s, start.Add(9*time.Minute), "tea", 9*time.Minute)
+	mustSet(t, s, start.Add(20*time.Minute), "call the vet", 0)
 
 	cancelled, matches, err := s.Cancel("tea")
 	if err != nil || cancelled != nil || len(matches) != 2 {
@@ -181,8 +190,8 @@ func TestCancelMatchesOneTimer(t *testing.T) {
 func TestListIsSoonestFirst(t *testing.T) {
 	clock := &fakeClock{now: start}
 	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
-	s.Set(start.Add(time.Hour), "later", 0)
-	s.Set(start.Add(time.Minute), "sooner", time.Minute)
+	mustSet(t, s, start.Add(time.Hour), "later", 0)
+	mustSet(t, s, start.Add(time.Minute), "sooner", time.Minute)
 	list := s.List()
 	if len(list) != 2 || list[0].Label != "sooner" || list[1].Label != "later" {
 		t.Fatalf("List = %+v", list)
@@ -224,7 +233,7 @@ func TestNothingFiresBeforeStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "timers.json")
 	clock := &fakeClock{now: start}
 	s := open(t, path, clock)
-	s.Set(start.Add(time.Minute), "early", time.Minute)
+	mustSet(t, s, start.Add(time.Minute), "early", time.Minute)
 	clock.advance(time.Hour)
 	if len(clock.pending) != 0 {
 		t.Fatal("an unstarted scheduler armed a wake")
@@ -254,7 +263,9 @@ func TestFileRoundTripsAndIDsRestartWhenEmpty(t *testing.T) {
 		t.Fatalf("next id after reopening = %q, want 3", c.ID)
 	}
 	for _, id := range []string{"1", "2", "3"} {
-		reopened.Cancel(id)
+		if _, _, err := reopened.Cancel(id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if d, _ := reopened.Set(start.Add(time.Minute), "d", 0); d.ID != "1" {
 		t.Fatalf("id after the list emptied = %q, want 1", d.ID)
@@ -282,7 +293,7 @@ func TestWaitIsCapped(t *testing.T) {
 	clock := &fakeClock{now: start}
 	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
 	s.Start(func(Fired) {}, nil)
-	s.Set(start.Add(3*time.Hour), "late", 0)
+	mustSet(t, s, start.Add(3*time.Hour), "late", 0)
 	clock.mu.Lock()
 	defer clock.mu.Unlock()
 	last := clock.pending[len(clock.pending)-1]

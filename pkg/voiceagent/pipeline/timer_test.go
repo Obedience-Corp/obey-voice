@@ -148,9 +148,14 @@ func TestPersonaSetsATimerAndTheHostSaysSo(t *testing.T) {
 func TestTimerListCancelAndRefusals(t *testing.T) {
 	h := newTimerHarness(t)
 	now := h.clock.Now()
-	h.p.Timers.Set(now.Add(4*time.Minute), "tea", 4*time.Minute)
-	h.p.Timers.Set(now.Add(9*time.Minute), "tea", 9*time.Minute)
-	h.p.Timers.Set(now.Add(time.Hour), "", time.Hour)
+	for _, at := range []time.Duration{4 * time.Minute, 9 * time.Minute} {
+		if _, err := h.p.Timers.Set(now.Add(at), "tea", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.p.Timers.Set(now.Add(time.Hour), "", time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		say  string
 		call api.ToolCall
@@ -250,7 +255,9 @@ func TestMutedTimerOnlyShowsTheNotice(t *testing.T) {
 	h := newTimerHarness(t)
 	h.p.SetOutputMuted(true)
 	h.p.StartTimers()
-	h.p.Timers.Set(h.clock.Now().Add(time.Minute), "", time.Minute)
+	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Minute), "", time.Minute); err != nil {
+		t.Fatal(err)
+	}
 	h.clock.jump(time.Minute)
 	if got := h.firedEvents(); len(got) != 1 || got[0].Message != "Your 1 minute timer is done." {
 		t.Fatalf("fired = %+v", got)
