@@ -1006,6 +1006,10 @@ a task. It is the persona's own plan, not your errand list.
   persona carries on with its answer in the same turn, so an update costs one
   more model round. Words that match more than one item return an error that
   lists them, and nothing changes.
+- **Limits:** a list holds at most 20 items of at most 200 characters, and an
+  item already on the list is not added again. Each refusal returns an error
+  and changes nothing, so a model that keeps repeating the same `add` is
+  stopped by the repeated-tool guard.
 - **What the persona sees:** while its list has items, the list goes beside
   your newest message on each turn, not into the system prompt.
 - **What you see:** each change shows as a small checklist in the chat, with

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Status is where an item stands.
@@ -35,6 +36,13 @@ const (
 	Remove Action = "remove"
 )
 
+// A list holds at most MaxItems items of at most MaxTextLen characters, so a
+// model that keeps adding cannot fill its context with the list.
+const (
+	MaxItems   = 20
+	MaxTextLen = 200
+)
+
 // AmbiguousError reports words that match more than one item. Nothing was
 // changed.
 type AmbiguousError struct {
@@ -59,6 +67,18 @@ func Apply(items []Item, action Action, text, ref string) ([]Item, error) {
 		text = strings.Join(strings.Fields(text), " ")
 		if text == "" {
 			return items, errors.New("add needs text")
+		}
+		if utf8.RuneCountInString(text) > MaxTextLen {
+			return items, fmt.Errorf("the item is longer than %d characters; nothing changed, shorten it", MaxTextLen)
+		}
+		want := normalize(text)
+		for i, item := range items {
+			if normalize(item.Text) == want {
+				return items, fmt.Errorf("that is already item %d; nothing changed", i+1)
+			}
+		}
+		if len(items) >= MaxItems {
+			return items, fmt.Errorf("the list already has %d items; nothing changed, remove one first", MaxItems)
 		}
 		return append(clone(items), Item{Text: text, Status: Pending}), nil
 	}
@@ -96,11 +116,12 @@ func Apply(items []Item, action Action, text, ref string) ([]Item, error) {
 	return out, nil
 }
 
-// Resolve finds the items ref names: a number counting from 1, or words.
-// Words equal to one item, case and spacing aside, name that item; otherwise
-// they name every item containing them.
+// Resolve finds the items ref names: a number counting from 1, written as
+// "2", "#2", "2." or "2)", or words. Words equal to one item, case and spacing
+// aside, name that item; otherwise they name every item containing them.
 func Resolve(items []Item, ref string) []int {
 	trimmed := strings.TrimPrefix(strings.TrimSpace(ref), "#")
+	trimmed = strings.TrimRight(trimmed, ".)")
 	if n, err := strconv.Atoi(trimmed); err == nil {
 		if n >= 1 && n <= len(items) {
 			return []int{n - 1}

@@ -2,6 +2,7 @@ package todos
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -76,6 +77,8 @@ func TestRefusals(t *testing.T) {
 		"no such number":    {Start, "", "4"},
 		"no such words":     {Remove, "", "bread"},
 		"unknown action":    {"clear", "", "1"},
+		"same item again":   {Add, "Reply.", ""},
+		"item too long":     {Add, strings.Repeat("a", MaxTextLen+1), ""},
 	} {
 		if out, err := Apply(items, tc.action, tc.text, tc.ref); err == nil || !reflect.DeepEqual(out, items) {
 			t.Errorf("%s: err %v, items %+v", name, err, out)
@@ -86,7 +89,7 @@ func TestRefusals(t *testing.T) {
 func TestResolve(t *testing.T) {
 	items := list("buy milk", "milk the cow", "Buy Milk.", "call the vet")
 	for ref, want := range map[string][]int{
-		"2": {1}, "#4": {3}, "9": nil, "0": nil,
+		"2": {1}, "#4": {3}, "9": nil, "0": nil, "1.": {0}, "3)": {2}, " #2. ": {1},
 		"buy milk": {0, 2}, "milk": {0, 1, 2}, "VET": {3}, "": nil,
 	} {
 		if got := Resolve(items, ref); !reflect.DeepEqual(got, want) {
@@ -177,5 +180,23 @@ func TestFileRejectsPathsInSessionIDs(t *testing.T) {
 		if _, err := File("dir", id); err == nil {
 			t.Errorf("File accepted %q", id)
 		}
+	}
+}
+
+// "1." is item 1, not words matching an item that contains "1".
+func TestNumberWithPeriodNamesTheNumberedItem(t *testing.T) {
+	items := mustApply(t, list("buy milk", "call the vet", "book 1 table"), Done, "", "1.")
+	if items[0].Status != Completed || items[2].Status != Pending {
+		t.Fatalf("items = %+v", items)
+	}
+}
+
+func TestListIsCapped(t *testing.T) {
+	var items []Item
+	for i := range MaxItems {
+		items = mustApply(t, items, Add, fmt.Sprintf("step %d", i), "")
+	}
+	if out, err := Apply(items, Add, "one more", ""); err == nil || len(out) != MaxItems {
+		t.Fatalf("add past the cap: err %v, %d items", err, len(out))
 	}
 }
