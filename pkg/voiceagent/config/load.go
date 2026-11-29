@@ -100,7 +100,7 @@ func loadLocked() (*Config, error) {
 		}
 	}
 	finishLoad(&cfg, v, ollamaChosen(v), func(key string) bool {
-		if v.InConfig(key) {
+		if v.InConfig(key) || productDeclares(key) {
 			return true
 		}
 		_, _, fromEnv := envValueFor(key)
@@ -109,12 +109,24 @@ func loadLocked() (*Config, error) {
 	return &cfg, nil
 }
 
+// productDeclares reports whether the running product's own defaults name
+// key. A product default is a deliberate choice, like a line in the config
+// file, and not a value nobody picked: the steps in finishLoad that only act
+// on an undeclared key (the voice front-end migration, for one, which would
+// otherwise replace a product's voice_frontend with what an older setting
+// says) must leave it alone.
+func productDeclares(key string) bool {
+	_, ok := CurrentProduct().Defaults[key]
+	return ok
+}
+
 // finishLoad is everything a load does to cfg after unmarshalling: provider
 // defaults, derived fields, clamps and the voice front-end migrations. Load
 // and Defaults both end here, so the two cannot drift apart.
 //
-// declared reports whether a key was named in the config file or in a bound
-// environment variable. chosen is ollamaChosen's answer; vp is only consulted
+// declared reports whether a key was named in the config file, in a bound
+// environment variable, or in the running product's defaults
+// (productDeclares). chosen is ollamaChosen's answer; vp is only consulted
 // when chosen is true.
 func finishLoad(cfg *Config, vp *viper.Viper, chosen bool, declared func(key string) bool) {
 	applyOllamaDefaults(cfg, vp, chosen)
@@ -163,6 +175,6 @@ func Defaults() *Config {
 			panic(fmt.Sprintf("config: built-in voice_workers default is invalid: %v", err))
 		}
 	}
-	finishLoad(&cfg, vp, false, func(string) bool { return false })
+	finishLoad(&cfg, vp, false, productDeclares)
 	return &cfg
 }

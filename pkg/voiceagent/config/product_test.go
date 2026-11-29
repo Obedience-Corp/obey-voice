@@ -203,3 +203,46 @@ func TestNoProductLeavesTheDefaultsAlone(t *testing.T) {
 		t.Errorf("active=%q persona=%q agent=%q summon=%v", cfg.ActivePersona, cfg.Persona, cfg.AgentName, cfg.NameSummonEnabled)
 	}
 }
+
+// A product default is a choice, not an absence of one. The loader has steps
+// that rewrite a setting nobody declared, and they once turned a product's
+// echo cancellation off while `config get` still printed the product's value:
+// name summon was then refused and the assistant answered everything.
+func TestProductDefaultsAreNotRewrittenAsIfNobodySetThem(t *testing.T) {
+	SetProductForTest(t, Product{Name: "Nora", Slug: "nora", Defaults: map[string]any{
+		"voice_frontend": VoiceFrontendWebRTC, "name_summon_enabled": true, "ollama_num_batch": 256,
+	}})
+	dir := t.TempDir()
+	SetConfigDirForTest(t, dir)
+	for name, cfg := range map[string]*Config{"Defaults": Defaults(), "a load with no file": mustLoad(t)} {
+		if VoiceFrontendOf(cfg) != VoiceFrontendWebRTC || NameSummonSelfTriggerRisk(cfg) {
+			t.Errorf("%s: voice front end = %q, want the product's", name, VoiceFrontendOf(cfg))
+		}
+		// With webrtc chosen by the product, the threshold follows it as it
+		// does for a user who chose webrtc.
+		if cfg.BargeInVADThreshold != WebRTCBargeInVADThreshold {
+			t.Errorf("%s: barge-in threshold = %v", name, cfg.BargeInVADThreshold)
+		}
+		if !cfg.OllamaNumBatchExplicit {
+			t.Errorf("%s: the product's batch size was treated as nobody's choice", name)
+		}
+	}
+	// The user's own file still wins over the product.
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("voice_frontend: off\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := VoiceFrontendOf(mustLoad(t)); got != VoiceFrontendOff {
+		t.Errorf("with voice_frontend: off in the user's file, loaded %q", got)
+	}
+}
+
+// Without a product, the older setting still decides, as before.
+func TestVoiceFrontEndMigrationIsUnchangedWithoutAProduct(t *testing.T) {
+	SetConfigDirForTest(t, t.TempDir())
+	if got := VoiceFrontendOf(mustLoad(t)); got != VoiceFrontendOff {
+		t.Errorf("Obey Voice with nothing set: %q", got)
+	}
+	if got := VoiceFrontendOf(Defaults()); got != VoiceFrontendOff {
+		t.Errorf("Obey Voice's defaults: %q", got)
+	}
+}
