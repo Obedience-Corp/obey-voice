@@ -23,11 +23,18 @@ type manualClock struct {
 }
 
 type manualWake struct {
+	clock   *manualClock
 	f       func()
 	stopped bool
 }
 
-func (w *manualWake) Stop() bool { was := !w.stopped; w.stopped = true; return was }
+func (w *manualWake) Stop() bool {
+	w.clock.mu.Lock()
+	defer w.clock.mu.Unlock()
+	was := !w.stopped
+	w.stopped = true
+	return was
+}
 
 func (c *manualClock) Now() time.Time {
 	c.mu.Lock()
@@ -38,7 +45,7 @@ func (c *manualClock) Now() time.Time {
 func (c *manualClock) AfterFunc(_ time.Duration, f func()) timers.Stopper {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	w := &manualWake{f: f}
+	w := &manualWake{clock: c, f: f}
 	c.wakes = append(c.wakes, w)
 	return w
 }
@@ -181,20 +188,25 @@ func TestTimerFiredDuringATurnSpeaksAfterIt(t *testing.T) {
 	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Minute), "tea", time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	var during sync.Mutex
 	var duringFired []events.TimerFired
 	var duringSpoken []string
 	h.personaControlHarness.mu.Lock()
 	h.before = func() {
 		h.clock.jump(time.Minute)
-		duringFired = h.firedEvents()
+		fired := h.firedEvents()
 		time.Sleep(20 * time.Millisecond)
-		duringSpoken = h.tts.Calls()
+		during.Lock()
+		duringFired, duringSpoken = fired, h.tts.Calls()
+		during.Unlock()
 	}
 	h.personaControlHarness.mu.Unlock()
 	r := h.turn(false, "How are you?", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Fine, thanks."}, Done: true, DoneReason: "stop"}}))
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
+	during.Lock()
+	defer during.Unlock()
 	if len(duringFired) != 1 || duringFired[0].Label != "tea" || duringFired[0].Message != "Timer: tea." || duringFired[0].Late != 0 {
 		t.Fatalf("fired during the turn = %+v, want the tea notice at once", duringFired)
 	}

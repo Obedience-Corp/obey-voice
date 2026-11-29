@@ -66,7 +66,8 @@ const (
 	// set does not have exactly one of in and at.
 	TimerMalformed TimerRefusal = "malformed"
 	// TimerNotAlone: the batch holds another tool call or a second, different
-	// timer call.
+	// timer call. A batch that also calls job_control is settled as the job
+	// control instead.
 	TimerNotAlone TimerRefusal = "not_alone"
 )
 

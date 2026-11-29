@@ -520,3 +520,13 @@ func TestBudgetStopPrintsOverBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestTimerFiredPrintsItsNotice(t *testing.T) {
+	var buf bytes.Buffer
+	bus := events.NewBus()
+	newUI(bus, "Obey", &buf, true)
+	bus.Emit(events.TimerFired{ID: "1", Label: "tea", Message: "Timer: tea."})
+	if got := buf.String(); strings.Count(got, "Timer: tea.") != 1 {
+		t.Fatalf("output = %q, want the notice once", got)
+	}
+}
