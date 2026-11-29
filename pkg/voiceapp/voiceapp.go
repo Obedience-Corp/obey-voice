@@ -14,12 +14,21 @@
 // repository cannot assemble it by hand. Main is that assembly, including the
 // start-up registrations only this repository can make.
 //
-// This package makes no stability promise yet, like pkg/voiceagent. For now
-// the application names itself Obey Voice and keeps its files in Obey Voice's
-// directories whoever starts it.
+// A product gives its own name with Run, and then has its own settings,
+// sessions, personas and models, apart from Obey Voice's:
+//
+//	func main() {
+//	    os.Exit(voiceapp.Run(voiceapp.Product{Name: "Nora", Slug: "nora", Tagline: "answers to its name"}))
+//	}
+//
+// This package makes no stability promise yet, like pkg/voiceagent. Much of
+// the application's text still says Obey Voice whatever the product; the
+// launcher, the help header, the command name and every directory follow the
+// product.
 package voiceapp
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -31,13 +40,31 @@ import (
 	_ "github.com/Obedience-Corp/obey-voice/internal/persona"
 
 	"github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
-// Main runs the application with the process's arguments and returns its exit
-// status: 0 on success, and otherwise the status the failing command chose.
-// Errors have already been printed when it returns.
+// Product is what a program built on Obey Voice calls itself; see
+// config.Product for the fields.
+type Product = config.Product
+
+// Run is Main as product p. It has to be the first thing the program does:
+// the product decides where settings are read from.
+func Run(p Product) int {
+	if err := config.SetProduct(p); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return Main()
+}
+
+// Main runs the application as Obey Voice with the process's arguments and
+// returns its exit status: 0 on success, and otherwise the status the failing
+// command chose. Errors have already been printed when it returns.
 func Main() int {
-	adoptLegacyEnv()
+	// The SAMANTHA_* names belong to Obey Voice's own history.
+	if config.IsObeyVoice() {
+		adoptLegacyEnv()
+	}
 	// fang renders styled errors itself, so only the exit status is decided
 	// here. Commands that distinguish "called wrong" from "operation failed"
 	// (the config surface) carry their own status; everything else exits 1.

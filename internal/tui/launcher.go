@@ -518,13 +518,17 @@ func (m launcherModel) View() string {
 // The rings turn gently while the launcher is visible. App owns the timer so
 // leaving the menu or shrinking away the mark stops the redraw loop.
 func (m launcherModel) brandPlate(width int) string {
-	wordmark := lipgloss.NewStyle().Bold(true).Foreground(colorAccent).Render("OBEY VOICE")
-	tag := lipgloss.NewStyle().Foreground(colorDim).Italic(true).Render("voice · speed · signal")
+	running := config.CurrentProduct()
+	wordmark := lipgloss.NewStyle().Bold(true).Foreground(colorAccent).Render(strings.ToUpper(running.Name))
+	lines := []string{wordmark}
+	if running.Tagline != "" {
+		lines = append(lines, lipgloss.NewStyle().Foreground(colorDim).Italic(true).Render(running.Tagline))
+	}
 	plate := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colorAccent).
 		Padding(0, 2).
-		Render(lipgloss.JoinVertical(lipgloss.Left, wordmark, tag))
+		Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 
 	rows := launcherMarkRows(width, m.height)
 	if rows == 0 {
@@ -650,7 +654,7 @@ func (m launcherModel) fullView(width int) string {
 
 func (m launcherModel) compactView(width int) string {
 	var b strings.Builder
-	b.WriteString(ansi.Truncate(headerStyle.Render("  OBEY VOICE"), width, "…"))
+	b.WriteString(ansi.Truncate(headerStyle.Render("  "+strings.ToUpper(config.CurrentProduct().Name)), width, "…"))
 	b.WriteString("\n")
 	if rail := m.noticeRail(width); rail != "" {
 		b.WriteString(rail)

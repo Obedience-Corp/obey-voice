@@ -28,10 +28,29 @@ go build -o app . && ./app --help
 What it is for: a product that is the Obey Voice terminal app under its own
 name and with its own defaults, without copying the application's code.
 
-What it does not do yet: the application started this way still calls itself
-Obey Voice, answers to `obey-voice` in its help text, and keeps its settings,
-sessions and models in Obey Voice's directories. Naming and product defaults
-are the next changes to this package.
+A product gives its own name with `voiceapp.Run`, as [`examples/product`](../product)
+does. It then has its own command name, its own header in the launcher and in
+`--help`, and its own directories for settings, sessions, personas and models,
+sharing none of Obey Voice's:
+
+```go
+func main() {
+    os.Exit(voiceapp.Run(voiceapp.Product{
+        Name: "Example Voice", Slug: "example-voice", Command: "example",
+        Tagline: "an example product",
+    }))
+}
+```
+
+What that does not change yet: many messages inside the application still say
+"Obey Voice" or tell the user to run an `obey-voice` command, environment
+variables are still `OBEY_VOICE_*`, and the personas and settings offered are
+Obey Voice's. Product defaults, personas and a trimmed interface are the next
+changes to this package.
+
+A program that embeds `pkg/voiceagent` without the application can make the
+same choice with `config.SetProduct`, first thing in `main`, to stop sharing
+Obey Voice's install directory and model cache.
 
 For the engine without any interface, where the program brings its own, see
 [`examples/embed`](../embed) and `pkg/voiceagent`.

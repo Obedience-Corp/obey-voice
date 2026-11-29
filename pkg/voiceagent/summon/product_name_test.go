@@ -3,6 +3,8 @@ package summon
 import (
 	"reflect"
 	"testing"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 func productRoster(t *testing.T, identities ...Identity) *Roster {
@@ -112,5 +114,38 @@ func TestGrammarDoesNotReadTheProductNameAsAName(t *testing.T) {
 		if err != nil || got.PersonaID != "obey" || got.Reason != want {
 			t.Errorf("Resolve(%q) = %#v, %v", text, got, err)
 		}
+	}
+}
+
+// Another product's name is the one treated as the product name. The usual
+// case for a focused product is a name that is also its agent's: "Nora" the
+// product, "Nora" the persona. Saying it must address the persona.
+func TestProductNameFollowsTheRunningProduct(t *testing.T) {
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
+	r := productRoster(t, Identity{ID: "nora", DisplayName: "Nora", Aliases: []string{"Norah"}})
+	for _, text := range []string{"Nora, what time is it?", "Hey Nora what time is it?", "Norah, what time is it?"} {
+		if r.NamedOnlyInProductName(text, "nora") {
+			t.Errorf("%q: the persona's own name counted as only the product's", text)
+		}
+		got, err := r.Resolve(text)
+		if err != nil || got.PersonaID != "nora" || got.Remainder != "what time is it?" {
+			t.Errorf("Resolve(%q) = %#v, %v", text, got, err)
+		}
+	}
+	// Obey Voice is no longer the product, so its name is ordinary words here.
+	other := productRoster(t, Identity{ID: "obey", DisplayName: "Obey"}, Identity{ID: "nora", DisplayName: "Nora"})
+	if other.NamedOnlyInProductName("Obey Voice is running", "obey") {
+		t.Error("Obey Voice was still treated as the product name under another product")
+	}
+
+	// A two-word product with a persona named for its first word behaves as
+	// Obey Voice does with Obey.
+	config.SetProductForTest(t, config.Product{Name: "Nora Home", Slug: "nora-home"})
+	two := productRoster(t, Identity{ID: "nora", DisplayName: "Nora"})
+	if !two.NamedOnlyInProductName("Is Nora-Home running?", "nora") {
+		t.Error("a mention inside the two-word product name counted as naming the persona")
+	}
+	if two.NamedOnlyInProductName("Nora, is Nora Home running?", "nora") {
+		t.Error("the persona named beside the product name was not counted")
 	}
 }

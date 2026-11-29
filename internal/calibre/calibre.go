@@ -561,7 +561,7 @@ func (c Client) conversionCacheDir() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(base, config.AppSlug, "calibre")
+		dir = filepath.Join(base, config.CurrentProduct().Slug, "calibre")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err

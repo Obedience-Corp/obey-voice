@@ -163,6 +163,7 @@ func attachTranscriptLog(bus *events.Bus) (func(), error) {
 
 // Execute runs the root command.
 func Execute() error {
+	applyProduct()
 	return fang.Execute(context.Background(), rootCmd, fang.WithVersion(releaseVersion))
 }
 

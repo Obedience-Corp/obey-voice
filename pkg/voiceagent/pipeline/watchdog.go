@@ -173,7 +173,7 @@ func writeGoroutineDump() (string, error) {
 		buf = make([]byte, 2*len(buf))
 	}
 
-	dir := filepath.Join(os.TempDir(), config.AppSlug)
+	dir := filepath.Join(os.TempDir(), config.CurrentProduct().Slug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

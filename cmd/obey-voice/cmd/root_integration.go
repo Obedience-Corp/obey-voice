@@ -29,5 +29,6 @@ func init() {
 
 // Execute runs the root command.
 func Execute() error {
+	applyProduct()
 	return rootCmd.Execute()
 }
