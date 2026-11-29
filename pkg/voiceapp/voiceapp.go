@@ -1,0 +1,64 @@
+// Package voiceapp is the whole Obey Voice application as one call: the
+// terminal app, its launcher and settings, and every command.
+//
+// It is the entry point for a program that ships that application itself. The
+// obey-voice command is one such program; a product built on Obey Voice is
+// another:
+//
+//	func main() { os.Exit(voiceapp.Main()) }
+//
+// pkg/voiceagent is the other way in: the engine with no interface, for a
+// program that brings its own.
+//
+// The application's own packages are internal, so a program outside this
+// repository cannot assemble it by hand. Main is that assembly, including the
+// start-up registrations only this repository can make.
+//
+// This package makes no stability promise yet, like pkg/voiceagent. For now
+// the application names itself Obey Voice and keeps its files in Obey Voice's
+// directories whoever starts it.
+package voiceapp
+
+import (
+	"os"
+	"strings"
+
+	// Seed lipgloss's dark-background cache before Bubble Tea queries the
+	// terminal. Listed first on purpose: it has to be initialized ahead of the
+	// packages below that draw.
+	_ "github.com/Obedience-Corp/obey-voice/internal/bginit"
+	// Register persona ensure/apply on config.Load.
+	_ "github.com/Obedience-Corp/obey-voice/internal/persona"
+
+	"github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
+)
+
+// Main runs the application with the process's arguments and returns its exit
+// status: 0 on success, and otherwise the status the failing command chose.
+// Errors have already been printed when it returns.
+func Main() int {
+	adoptLegacyEnv()
+	// fang renders styled errors itself, so only the exit status is decided
+	// here. Commands that distinguish "called wrong" from "operation failed"
+	// (the config surface) carry their own status; everything else exits 1.
+	if err := cmd.Execute(); err != nil {
+		return cmd.ExitCode(err)
+	}
+	return 0
+}
+
+// adoptLegacyEnv mirrors SAMANTHA_* variables onto their OBEY_VOICE_* names
+// for one release cycle so shells, LaunchAgents, and scripts written before
+// the rename keep working. An explicit OBEY_VOICE_* value always wins.
+func adoptLegacyEnv() {
+	const legacy, current = "SAMANTHA_", "OBEY_VOICE_"
+	for _, kv := range os.Environ() {
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(name, legacy) {
+			continue
+		}
+		if _, set := os.LookupEnv(current + name[len(legacy):]); !set {
+			_ = os.Setenv(current+name[len(legacy):], value)
+		}
+	}
+}
