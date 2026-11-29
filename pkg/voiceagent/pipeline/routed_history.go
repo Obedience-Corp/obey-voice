@@ -7,6 +7,12 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 )
 
+// routedToolCall is a host-handled tool call and the result recorded for it.
+type routedToolCall struct {
+	call   brain.TurnToolCall
+	result string
+}
+
 // appendRoutedHistory commits host-authored replies through the same canonical
 // projection used by persona acknowledgements. It never imports event history
 // or changes the conversation/work lifetime.
@@ -45,11 +51,19 @@ func (p *Pipeline) appendRoutedHistory(metrics *turnMetrics, request, reply stri
 		additions = append(additions, input)
 	}
 	if reply != "" {
-		response := brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, At: now}
-		if identity := metrics.responseIdentity(); identity != nil {
-			response.PersonaID, response.PersonaDisplayName, response.PromptHash, response.ResponseID = identity.PersonaID, identity.PersonaDisplayName, identity.PromptHash, identity.ResponseID
+		identity := metrics.responseIdentity()
+		stamp := func(t brain.Turn) brain.Turn {
+			if identity != nil {
+				t.PersonaID, t.PersonaDisplayName, t.PromptHash, t.ResponseID = identity.PersonaID, identity.PersonaDisplayName, identity.PromptHash, identity.ResponseID
+			}
+			return t
 		}
-		additions = append(additions, response)
+		if call := metrics.routedTool; call != nil {
+			additions = append(additions,
+				stamp(brain.Turn{Role: "assistant", ToolCalls: []brain.TurnToolCall{call.call}, At: now}),
+				brain.Turn{Role: "tool", ToolName: call.call.Name, ToolCallID: call.call.ID, Content: call.result, At: now})
+		}
+		additions = append(additions, stamp(brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, At: now}))
 	}
 	var err error
 	switch {

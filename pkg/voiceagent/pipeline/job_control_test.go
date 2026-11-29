@@ -101,6 +101,8 @@ type personaControlHarness struct {
 	outcomes []controlOutcome
 	live0    int
 	controls int
+	// lastRequest is the newest model request.
+	lastRequest api.ChatRequest
 }
 
 type harnessOption func(*config.Config)
@@ -194,6 +196,7 @@ func (h *personaControlHarness) serve(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	h.chats++
 	n := h.chats
+	h.lastRequest = req
 	var names []string
 	for _, tool := range req.Tools {
 		names = append(names, tool.Function.Name)

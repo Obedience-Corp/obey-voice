@@ -13,7 +13,7 @@ const timerToolName = "timer"
 // StreamResult.Timer carries the call or its refusal.
 const TimerRoute = "timer"
 
-const timerDescription = `Set, list or cancel the user's timers and reminders. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. action "list" reads out the pending ones. action "cancel" takes "id", the timer's number or its label. Call this tool alone and say nothing else; the host tells the user what happened.`
+const timerDescription = `Set, list or cancel the user's timers and reminders. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. action "list" reads out the pending ones. action "cancel" takes "id", the timer's number or its label. Call this tool alone and say nothing else; the host tells the user what happened.`
 
 func timerTool() api.Tool {
 	return api.Tool{Type: "function", Function: api.ToolFunction{

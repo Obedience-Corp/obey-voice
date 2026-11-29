@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -138,8 +139,21 @@ func TestPersonaSetsATimerAndTheHostSaysSo(t *testing.T) {
 		if len(list) != 1 || list[0].Label != "tea" || !list[0].DueAt.Equal(h.clock.Now().Add(10*time.Minute)) {
 			t.Fatalf("voice %t: timers = %+v", voice, list)
 		}
-		last := r.added[len(r.added)-1]
-		if last.Role != "assistant" || last.Content != "Timer set for 10 minutes: tea." || !strings.Contains(last.HostNote, "Timer 1") {
+		// The call is saved as a tool call and its result, so the model never
+		// reads a timer it set as words it said.
+		n := len(r.added)
+		if n < 3 {
+			t.Fatalf("voice %t: saved %+v", voice, r.added)
+		}
+		call, result, last := r.added[n-3], r.added[n-2], r.added[n-1]
+		if call.Role != "assistant" || call.Content != "" || len(call.ToolCalls) != 1 || call.ToolCalls[0].Name != "timer" ||
+			call.ToolCalls[0].Arguments != `{"action":"set","in":"10m","label":"tea"}` {
+			t.Fatalf("voice %t: saved call = %+v", voice, call)
+		}
+		if result.Role != "tool" || result.ToolName != "timer" || result.ToolCallID != call.ToolCalls[0].ID || result.Content != "Timer 1 is set, due 4:10 PM." {
+			t.Fatalf("voice %t: saved result = %+v", voice, result)
+		}
+		if last.Role != "assistant" || last.Content != "Timer set for 10 minutes: tea." || last.HostNote != "" {
 			t.Fatalf("voice %t: saved reply = %+v", voice, last)
 		}
 	}
@@ -267,5 +281,63 @@ func TestMutedTimerOnlyShowsTheNotice(t *testing.T) {
 	h.a.mu.Unlock()
 	if pending != 0 || len(h.tts.Calls()) != 0 {
 		t.Fatalf("muted timer queued %d lines and spoke %q", pending, h.tts.Calls())
+	}
+}
+
+// The next request shows the model its earlier timer as a tool call and a
+// result, with no bracketed note in any reply for it to copy.
+func TestNextRequestReadsTheTimerAsAToolCall(t *testing.T) {
+	h := newTimerHarness(t)
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+	r := h.turn(false, "Thanks.", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Any time."}, Done: true, DoneReason: "stop"}}))
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	h.mu.Lock()
+	sent := h.lastRequest
+	h.mu.Unlock()
+	var call, result bool
+	for _, m := range sent.Messages {
+		if strings.Contains(m.Content, "[Timer") {
+			t.Fatalf("the request carries the old note: %q", m.Content)
+		}
+		call = call || (len(m.ToolCalls) == 1 && m.ToolCalls[0].Function.Name == "timer") || strings.Contains(m.Content, `Tool call: timer({"action":"set","in":"10m","label":"tea"})`)
+		result = result || strings.Contains(m.Content, "Timer 1 is set, due 4:10 PM.")
+	}
+	if !call || !result {
+		for _, m := range sent.Messages[1:] {
+			t.Logf("%s calls=%d %q", m.Role, len(m.ToolCalls), m.Content)
+		}
+		t.Fatal("no timer call and result in the request")
+	}
+}
+
+// A timer line that missed the flush at the end of a turn is pending
+// background speech, so an idle host speaks it without waiting for the
+// next conversation turn.
+func TestMissedTimerLineIsSpokenAtTheNextIdlePoint(t *testing.T) {
+	h := newTimerHarness(t)
+	h.p.StartTimers()
+	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Minute), "tea", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	h.p.activeTurns.Add(1)
+	h.clock.jump(time.Minute)
+	time.Sleep(20 * time.Millisecond)
+	h.p.activeTurns.Add(-1)
+	if slices.Contains(h.tts.Calls(), "Timer: tea.") {
+		t.Fatal("spoken during the turn")
+	}
+	if !h.p.BackgroundPending() {
+		t.Fatal("the waiting timer line is not pending background speech")
+	}
+	if err := h.p.RunBackgroundTurn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(h.tts.Calls(), "Timer: tea.") {
+		t.Fatalf("spoken = %q", h.tts.Calls())
+	}
+	if h.p.BackgroundPending() {
+		t.Fatal("still pending after it was spoken")
 	}
 }
