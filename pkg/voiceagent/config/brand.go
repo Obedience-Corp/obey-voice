@@ -59,6 +59,13 @@ type Product struct {
 	// named and written like pkg/voiceagent/prompts/defaults. See
 	// prompts.SetProductDocuments for how they combine with the built-in ones.
 	Prompts fs.FS
+	// Commands are the command-line subcommands the product keeps, by name:
+	// {"continue", "config", "doctor", "models"}. Empty keeps all of them.
+	// A product that is one assistant has no use for a meeting recorder or an
+	// audiobook maker in its --help, and a command it leaves out is not
+	// merely hidden: it does not exist. help is always kept.
+	Commands []string
+
 	// ChatOnly opens the application straight into the conversation. There
 	// is no launcher menu: no meeting recorder, library, audiobooks or
 	// persona browser to choose from, and leaving the conversation leaves

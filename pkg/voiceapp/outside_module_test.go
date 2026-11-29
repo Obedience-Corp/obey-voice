@@ -136,6 +136,24 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 		t.Errorf("--help introduces Obey Voice:\n%.500s", help)
 	}
 
+	// Its command line is the handful of commands it names.
+	for _, kept := range []string{"config", "continue", "doctor", "models", "paths", "persona"} {
+		if !strings.Contains(help, "\n    "+kept+" ") {
+			t.Errorf("--help does not list %s:\n%s", kept, help)
+		}
+	}
+	for _, gone := range []string{"audiobook", "meeting", "serve", "narrate", "completion"} {
+		if strings.Contains(help, "\n    "+gone+" ") {
+			t.Errorf("--help still lists %s", gone)
+		}
+	}
+	missing := exec.Command(binary, "audiobook")
+	missing.Dir = home
+	missing.Env = []string{"HOME=" + home, "TMPDIR=" + tmp, "PATH=" + os.Getenv("PATH"), "NO_COLOR=1"}
+	if out, err := missing.CombinedOutput(); err == nil || !strings.Contains(string(out), "Unknown command") {
+		t.Errorf("a command the product left out still ran: %v\n%s", err, out)
+	}
+
 	paths := run("paths", "--json")
 	if !strings.Contains(paths, `"app_slug": "example-voice"`) ||
 		!strings.Contains(paths, filepath.Join(home, ".obey", "agents", "voice", "example-voice")) ||
