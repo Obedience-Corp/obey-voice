@@ -61,7 +61,9 @@ func TestProductKeepsOnlyTheCommandsItNames(t *testing.T) {
 	})
 	applyProduct()
 
-	got := commandNames()
+	// help is cobra's own, added on first use and always kept, so whether it
+	// is in the tree yet depends on what ran before.
+	got := slices.DeleteFunc(commandNames(), func(name string) bool { return name == "help" })
 	slices.Sort(got)
 	if strings.Join(got, " ") != "config continue doctor" {
 		t.Fatalf("commands = %q", got)
