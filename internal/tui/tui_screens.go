@@ -409,7 +409,7 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Conversation ticks belong to the conversation even while hidden.
 		// Dropping one leaves voiceTicking set but no timer scheduled.
 		// Meeting animation uses the separate meetingTickMsg lifecycle.
-		case mediaImported, mediaLoaded, mediaPlaced, mediaTick, mediaValidated, mediaOpenError, pictureActionDone, capturePollMsg, voiceTickMsg, voiceTurnDoneMsg, textTurnDoneMsg, voiceRetryMsg, busEventMsg,
+		case mediaImported, mediaLoaded, mediaPlaced, mediaTick, mediaValidated, mediaOpenError, pictureActionDone, capturePollMsg, voiceTickMsg, timerTickMsg, voiceTurnDoneMsg, textTurnDoneMsg, voiceRetryMsg, busEventMsg,
 			compactDoneMsg, backgroundReadyMsg, backgroundRecoveryMsg, backgroundPauseDoneMsg:
 			var convCmd tea.Cmd
 			a.conversation, convCmd = a.conversation.Update(msg)

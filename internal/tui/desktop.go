@@ -49,6 +49,22 @@ type DesktopActivity struct {
 	Detail       string `json:"detail"`
 	Milliseconds int64  `json:"milliseconds"`
 }
+
+// DesktopTimer is one pending timer as the terminal strip draws it.
+// LengthSeconds is a timer's length, zero for a reminder set for a clock
+// time. Name and Clock are the strip's text; Fraction is how much of a timer
+// is left, 1 down to 0, and -1 for a reminder; Urgency is calm, soon (its last
+// minute) or final (its last ten seconds).
+type DesktopTimer struct {
+	ID            string    `json:"id"`
+	Label         string    `json:"label"`
+	DueAt         time.Time `json:"due_at"`
+	LengthSeconds int64     `json:"length_seconds"`
+	Name          string    `json:"name"`
+	Clock         string    `json:"clock"`
+	Fraction      float64   `json:"fraction"`
+	Urgency       string    `json:"urgency"`
+}
 type DesktopEnrollment struct {
 	Active     bool    `json:"active"`
 	Name       string  `json:"name"`
@@ -102,6 +118,8 @@ type DesktopState struct {
 	Activity             []DesktopActivity              `json:"activity"`
 	Workers              []pipeline.WorkerInfo          `json:"workers"`
 	WorkersEnabled       bool                           `json:"workers_enabled"`
+	Timers               []DesktopTimer                 `json:"timers"`
+	TimerDone            string                         `json:"timer_done,omitempty"`
 }
 
 type DesktopController struct {
@@ -315,6 +333,8 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err := saveWorkersEnabled(m.app.cfg, action.Enabled, nil, m.rt.Pipeline.SetWorkersEnabled); err != nil {
 				c.setStatus(err.Error(), true)
 			}
+		case "timer_cancel":
+			cmd = c.runTimersCommand([]string{"cancel", action.Text})
 		case "worker_stop":
 			if err := m.rt.Pipeline.CancelWork(action.Text); err != nil {
 				c.setStatus(err.Error(), true)
@@ -364,6 +384,7 @@ func (m desktopModel) state() DesktopState {
 		settings := m.rt.Participation()
 		state.Participation = &settings
 	}
+	state.Timers, state.TimerDone = c.timerStrip.desktop(time.Now())
 	state.BrainProvider, state.BrainModel = c.activeBrain()
 	state.BrainHosted = state.BrainProvider != "" && brain.IsHosted(state.BrainProvider)
 	state.AudioMode, state.AudioControls, state.AudioTranscript = c.selection.AudioMode, c.selection.AudioControls, c.selection.AudioTranscript

@@ -31,6 +31,40 @@ func (p *Pipeline) StartTimers() {
 		return
 	}
 	p.Timers.Start(p.timerFired, func(err error) { p.emit(events.Error{Stage: "timers", Message: err.Error()}) })
+	p.emitTimers()
+}
+
+// TimerViews is the pending timers, soonest first; nil without a scheduler.
+func (p *Pipeline) TimerViews() []events.TimerView {
+	if p == nil || p.Timers == nil {
+		return nil
+	}
+	list := p.Timers.List()
+	views := make([]events.TimerView, len(list))
+	for i, t := range list {
+		views[i] = events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length}
+	}
+	return views
+}
+
+// CancelTimer cancels the one timer ref names, by number or label, as the
+// timer tool does. With several matches it cancels none and returns them.
+func (p *Pipeline) CancelTimer(ref string) (*timers.Timer, []timers.Timer, error) {
+	if p == nil || p.Timers == nil {
+		return nil, nil, errors.New("timers are not available")
+	}
+	cancelled, matches, err := p.Timers.Cancel(ref)
+	if cancelled != nil {
+		p.emitTimers()
+	}
+	return cancelled, matches, err
+}
+
+// emitTimers shows the pending timers after a change.
+func (p *Pipeline) emitTimers() {
+	if p.Timers != nil {
+		p.emit(events.TimersChanged{Timers: p.TimerViews()})
+	}
 }
 
 // timerFired shows a due timer at once and queues its announcement for the
@@ -38,6 +72,7 @@ func (p *Pipeline) StartTimers() {
 func (p *Pipeline) timerFired(f timers.Fired) {
 	message := firedLine(f, p.Timers.Now())
 	p.emit(events.TimerFired{ID: f.ID, Label: f.Label, DueAt: f.DueAt, Late: f.Late, Message: message})
+	p.emitTimers()
 	a := p.Agency
 	if a == nil || a.workEnabled() {
 		return
@@ -104,7 +139,7 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
 		}
 		return fmt.Sprintf("%d timers: %s.", len(list), listedTimers(list, now)), ""
 	case brain.TimerCancel:
-		cancelled, matches, err := p.Timers.Cancel(req.ID)
+		cancelled, matches, err := p.CancelTimer(req.ID)
 		switch {
 		case err != nil:
 			p.emit(events.Error{Stage: "timers", Message: err.Error()})
@@ -145,6 +180,7 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time) (line, note 
 		p.emit(events.Error{Stage: "timers", Message: err.Error()})
 		return "I couldn't save that timer.", ""
 	}
+	p.emitTimers()
 	note = fmt.Sprintf("Timer %s is set, due %s.", t.ID, timers.SpokenClock(t.DueAt, now))
 	if length > 0 {
 		line = "Timer set for " + timers.SpokenLength(length)

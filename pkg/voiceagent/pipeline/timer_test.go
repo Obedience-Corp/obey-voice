@@ -341,3 +341,52 @@ func TestMissedTimerLineIsSpokenAtTheNextIdlePoint(t *testing.T) {
 		t.Fatal("still pending after it was spoken")
 	}
 }
+
+// The pending list is sent when timers start and after each set, cancel and
+// firing, soonest first, so a display can show it without asking.
+func TestTimersChangedFollowsEveryChange(t *testing.T) {
+	h := newTimerHarness(t)
+	var mu sync.Mutex
+	var lists [][]events.TimerView
+	events.Subscribe(h.p.Events, func(e events.TimersChanged) {
+		mu.Lock()
+		lists = append(lists, e.Timers)
+		mu.Unlock()
+	})
+	last := func() []events.TimerView {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(lists) == 0 {
+			t.Fatal("no TimersChanged")
+		}
+		return lists[len(lists)-1]
+	}
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(lists)
+	}
+	h.p.StartTimers()
+	if got := last(); len(got) != 0 {
+		t.Fatalf("on start = %+v", got)
+	}
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+	h.turn(false, "Remind me in a minute.", replies(batch(timerToolCall("action", "set", "in", "1m"))))
+	if got := last(); len(got) != 2 || got[0].Length != time.Minute || got[1].Label != "tea" {
+		t.Fatalf("after two sets = %+v", got)
+	}
+	h.clock.jump(time.Minute)
+	if got := last(); len(got) != 1 || got[0].Label != "tea" {
+		t.Fatalf("after one fired = %+v", got)
+	}
+	before := count()
+	if _, _, err := h.p.CancelTimer("bread"); err != nil || count() != before {
+		t.Fatalf("a cancel that matched nothing sent a list (err %v)", err)
+	}
+	if cancelled, _, err := h.p.CancelTimer("tea"); err != nil || cancelled == nil {
+		t.Fatalf("cancel tea: %+v, %v", cancelled, err)
+	}
+	if got := last(); len(got) != 0 {
+		t.Fatalf("after cancelling = %+v", got)
+	}
+}

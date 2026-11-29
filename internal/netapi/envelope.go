@@ -234,6 +234,12 @@ func encodeEvent(e events.Event) map[string]any {
 		env["due_at"] = e.DueAt
 		env["late_ms"] = ms(e.Late)
 		env["message"] = e.Message
+	case events.TimersChanged:
+		timers := make([]map[string]any, len(e.Timers))
+		for i, t := range e.Timers {
+			timers[i] = map[string]any{"id": t.ID, "label": t.Label, "due_at": t.DueAt, "length_ms": ms(t.Length)}
+		}
+		env["timers"] = timers
 	case events.TodoChanged:
 		env["persona"] = e.Persona
 		env["name"] = e.Name

@@ -34,6 +34,15 @@ demo-context-meter: build
         TERM=xterm-256color COLORTERM=truecolor vhs demos/context-meter.tape
     just _optimize-demo-gif demos/context-meter.gif
 
+# Timer row in the real TUI with seeded timers; one fires on camera.
+demo-timers: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p demos/frames
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/timers.tape
+    just _optimize-demo-gif demos/timers.gif
+
 # Esc stops a running reply in the real TUI, using the loopback fixture.
 demo-esc-stop: build
     #!/usr/bin/env bash

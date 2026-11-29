@@ -95,6 +95,7 @@ type conversationModel struct {
 	workFilter              string
 	workStripReservedRows   int
 	workStripRenderAt       time.Time
+	timerStrip              timerStrip
 	workRevision            uint64
 	lastWorkPoll            time.Time
 	workPollGeneration      uint64

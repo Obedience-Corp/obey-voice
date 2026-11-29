@@ -127,6 +127,7 @@ impl VoiceApp {
         self.media_paste(ui);
         self.participation_controls(ui);
         self.work_cue(ui);
+        self.timer_cue(ui);
         let height = (ui.available_height()
             - 152.
             - if self.state.attachments.is_empty() {

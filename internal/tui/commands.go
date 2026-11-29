@@ -46,6 +46,7 @@ const (
 	commandAttach
 	commandImage
 	commandInput
+	commandTimers
 )
 
 type slashCommand struct {
@@ -76,6 +77,7 @@ var slashCommands = []slashCommand{
 	{id: commandParticipation, name: "/participation", usage: "/participation [off|invited|open] [all|id,id]", description: "Show or change agent participation and conversation members"},
 	{id: commandPersonas, name: "/personas", usage: "/personas", description: "Browse, select, create, or edit personas"},
 	{id: commandWork, name: "/work", usage: workUsage, description: "Inspect work, correct or cancel a job, and control result delivery"},
+	{id: commandTimers, name: "/timers", usage: "/timers [cancel N|label]", description: "Show your timers and reminders, or cancel one"},
 	{id: commandWorkers, name: "/workers", usage: "/workers", description: "View background tasks, stop work, or turn workers on/off"},
 	{id: commandVoice, name: "/voice", usage: "/voice", description: "Return to voice mode after fallback", aliases: []string{"/v"}},
 	{id: commandSpeakers, name: "/speakers", usage: "/speakers [on|off|status|name|names]", description: "Live speaker labels, renames, and status"},
@@ -257,7 +259,7 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		m.commandError("persona selection in progress")
 		return nil
 	}
-	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && len(args) > 0 {
+	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && command.id != commandTimers && len(args) > 0 {
 		m.commandError(fmt.Sprintf("%s does not take arguments", command.name))
 		return m.resumeListening()
 	}
@@ -318,6 +320,8 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		return func() tea.Msg { return switchScreenMsg(screenPersonas) }
 	case commandWork:
 		return m.runWorkCommand(args)
+	case commandTimers:
+		return m.runTimersCommand(args)
 	case commandWorkers:
 		return func() tea.Msg { return switchScreenMsg(screenWorkers) }
 	case commandVoice:

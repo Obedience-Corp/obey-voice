@@ -656,6 +656,23 @@ type TimerFired struct {
 
 func (e TimerFired) eventType() string { return "timer_fired" }
 
+// TimersChanged reports the user's pending timers and reminders, soonest
+// first: when the app starts, and whenever one is set, cancelled or fires.
+type TimersChanged struct {
+	Timers []TimerView
+}
+
+// TimerView is one pending timer. Length is a timer's length, zero for a
+// reminder set for a clock time.
+type TimerView struct {
+	ID     string
+	Label  string
+	DueAt  time.Time
+	Length time.Duration
+}
+
+func (e TimersChanged) eventType() string { return "timers_changed" }
+
 // TodoChanged reports a persona's working list after the persona changed it.
 // Persona is its id and Name the name it answers by.
 type TodoChanged struct {

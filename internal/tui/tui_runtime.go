@@ -226,6 +226,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		journalHealth: msg.rt.Pipeline.JournalHealth,
 		workScope:     msg.rt.Pipeline.ConversationScope,
 		workers:       workers,
+		cancelTimer:   msg.rt.Pipeline.CancelTimer,
 		workersSummary: func() string {
 			running, queued := 0, 0
 			for _, item := range workers() {
@@ -256,6 +257,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		wg:                  a.wg,
 	})
 	msg.rt.Pipeline.StartTimers()
+	a.conversation.handleEvent(events.TimersChanged{Timers: msg.rt.Pipeline.TimerViews()})
 	// Seed the visible projection from durable/live coordinator state. This
 	// is display-only; restored results remain held and are never spoken or
 	// acknowledged merely because the TUI started.

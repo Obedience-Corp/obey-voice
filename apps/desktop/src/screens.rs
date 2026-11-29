@@ -14,6 +14,7 @@ mod provider_choices;
 mod remote;
 pub(crate) mod settings;
 mod setup;
+mod timer_cue;
 mod work_cue;
 mod workers;
 
