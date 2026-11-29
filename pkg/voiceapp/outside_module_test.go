@@ -2,10 +2,15 @@ package voiceapp
 
 import (
 	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -141,9 +146,75 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 		t.Errorf("a path is Obey Voice's:\n%s", paths)
 	}
 
-	// A first run that reads, seeds and writes.
-	if personas := run("persona", "list"); strings.TrimSpace(personas) == "" {
-		t.Error("persona list printed nothing")
+	// A first run that reads, seeds and writes. The product's cast is its
+	// one persona; none of Obey Voice's are offered beside it.
+	personas := run("persona", "list")
+	if !strings.Contains(personas, "Example (example)") || !strings.Contains(personas, "active") {
+		t.Errorf("the product's persona is not the one in use:\n%s", personas)
+	}
+	for _, theirs := range []string{"Obey (obey)", "Samantha", "Jarvis", "Veronica", "Dylan", "Santa"} {
+		if strings.Contains(personas, theirs) {
+			t.Errorf("the product offers Obey Voice's %s:\n%s", theirs, personas)
+		}
+	}
+	// Its own default settings, shown as defaults and not as user choices.
+	if got := run("config", "get", "name_summon_enabled"); !strings.Contains(got, "true") || !strings.Contains(got, "default") {
+		t.Errorf("the product's default was not applied: %s", got)
+	}
+
+	// And a conversation: what the model is told is the product's persona.
+	var mu sync.Mutex
+	var systems []string
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/chat":
+			var request struct {
+				Messages []struct{ Role, Content string }
+			}
+			_ = json.Unmarshal(body, &request)
+			mu.Lock()
+			for _, m := range request.Messages {
+				if m.Role == "system" {
+					systems = append(systems, m.Content)
+				}
+			}
+			mu.Unlock()
+			_, _ = io.WriteString(w, `{"model":"stand-in","message":{"role":"assistant","content":"Half past nine."},"done":false}`+"\n"+
+				`{"model":"stand-in","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":10,"eval_count":4}`+"\n")
+		case "/api/show":
+			_, _ = io.WriteString(w, `{"capabilities":["completion"],"model_info":{"general.architecture":"test","test.context_length":8192},"details":{"family":"test"}}`)
+		case "/api/tags":
+			_, _ = io.WriteString(w, `{"models":[{"name":"stand-in","model":"stand-in"}]}`)
+		case "/api/ps":
+			_, _ = io.WriteString(w, `{"models":[]}`)
+		default:
+			_, _ = io.WriteString(w, `{}`)
+		}
+	}))
+	defer model.Close()
+	talk := exec.Command(binary, "--text", "--no-voice")
+	talk.Dir = home
+	talk.Env = []string{"HOME=" + home, "TMPDIR=" + tmp, "PATH=" + os.Getenv("PATH"), "NO_COLOR=1", "OLLAMA_HOST=" + model.URL, "OLLAMA_MODEL=stand-in"}
+	talk.Stdin = strings.NewReader("What time is it?\n")
+	said, err := talk.CombinedOutput()
+	if err != nil {
+		t.Fatalf("a typed conversation: %v\n%s", err, said)
+	}
+	if !strings.Contains(string(said), "Example: Half past nine.") {
+		t.Errorf("the reply was not shown as the product's persona speaking:\n%s", said)
+	}
+	mu.Lock()
+	told := strings.Join(systems, "\n")
+	mu.Unlock()
+	if !strings.Contains(told, "You are Example, the assistant of an example product.") {
+		t.Errorf("the model was not given the product's persona:\n%.400s", told)
+	}
+	for _, theirs := range []string{"Obey Voice", "You are Obey"} {
+		if at := strings.Index(told, theirs); at >= 0 {
+			t.Errorf("the model was told about Obey Voice: ...%s...", told[max(0, at-120):min(len(told), at+160)])
+		}
 	}
 	run("config", "set", "vad_silence_duration", "0.9")
 	if got := run("config", "get", "vad_silence_duration"); !strings.Contains(got, "0.9") {

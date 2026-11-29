@@ -147,7 +147,7 @@ func TestPersonaListFitsAndScrollsAcrossTerminalSizes(t *testing.T) {
 func TestPersonaListBuiltinBadgeAndLongModel(t *testing.T) {
 	config.SetConfigDirForTest(t, t.TempDir())
 	for _, builtin := range []bool{true, false} {
-		p := &persona.Profile{ID: persona.DefaultID, DisplayName: "Obey", Builtin: builtin}
+		p := &persona.Profile{ID: persona.DefaultID(), DisplayName: "Obey", Builtin: builtin}
 		m := personasModel{width: 80, height: 24, items: []*persona.Profile{p}, stacks: map[string]personaListStack{}}
 		m.stacks[p.ID] = personaListStack{provider: "ollama", model: "a-long-model-name-with-distinguishing-quantization-Q4_K_M:latest", providerSource: "Settings", modelSource: "Settings", voice: "kokoro / af_heart"}
 		view := stripANSI(m.View())

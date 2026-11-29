@@ -161,11 +161,11 @@ func TestResolveDefaultsBindingUsesCompleteObeyProfile(t *testing.T) {
 	setConfigDir(t, t.TempDir())
 	p := &Profile{
 		Schema:      Schema,
-		ID:          DefaultID,
+		ID:          DefaultID(),
 		DisplayName: "Obey",
 		Brain:       Brain{Provider: "ollama", Model: "llama3", Worker: Worker{Provider: "codex", Model: "gpt-6-sol"}},
 		TTS:         TTS{Provider: "kokoro", Voice: "af_bella"},
-		Prompts:     PromptRefs{Persona: DefaultID},
+		Prompts:     PromptRefs{Persona: DefaultID()},
 	}
 	if err := Write(p, false); err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestResolveDefaultsBindingUsesCompleteObeyProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveDefaultsBinding() error = %v", err)
 	}
-	if binding.PersonaID != DefaultID || binding.AgentName != "Obey" || binding.PromptRef != DefaultID {
+	if binding.PersonaID != DefaultID() || binding.AgentName != "Obey" || binding.PromptRef != DefaultID() {
 		t.Fatalf("defaults identity = %+v, want shipped name and prompt", binding)
 	}
 	if binding.TTS != p.TTS {
@@ -202,9 +202,9 @@ func TestResolveDefaultsBindingUsesCompleteObeyProfile(t *testing.T) {
 		t.Fatalf("caller config mutated: %s/%s", cfg.TTSProvider, cfg.BrainProvider)
 	}
 
-	stolen, err := ResolveBinding(cfg, DefaultID)
+	stolen, err := ResolveBinding(cfg, DefaultID())
 	if err != nil {
-		t.Fatalf("ResolveBinding(%s): %v", DefaultID, err)
+		t.Fatalf("ResolveBinding(%s): %v", DefaultID(), err)
 	}
 	if stolen.Config().TTSProvider != "kokoro" {
 		t.Fatal("control: ResolveBinding must still apply the default persona TTS")

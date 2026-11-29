@@ -113,11 +113,11 @@ func TestBindSessionDefaultsUsesSavedObeyBrainAndVoice(t *testing.T) {
 	}
 	p := &persona.Profile{
 		Schema:      persona.Schema,
-		ID:          persona.DefaultID,
+		ID:          persona.DefaultID(),
 		DisplayName: "Obey",
 		Brain:       persona.Brain{Provider: "ollama", Model: "llama3"},
 		TTS:         persona.TTS{Provider: "kokoro", Voice: "af_bella"},
-		Prompts:     persona.PromptRefs{Persona: persona.DefaultID},
+		Prompts:     persona.PromptRefs{Persona: persona.DefaultID()},
 	}
 	if err := persona.Write(p, false); err != nil {
 		t.Fatal(err)

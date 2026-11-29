@@ -46,7 +46,7 @@ func DescribePrompt(p *Profile) (PromptDoc, error) {
 	}
 	ref := effectivePersonaRef(p)
 	if ref == "" {
-		ref = DefaultID
+		ref = DefaultID()
 	}
 	entry, err := prompts.Describe(promptsDir(), prompts.KindPersona, ref)
 	if err != nil {
@@ -75,7 +75,7 @@ func DescribePrompt(p *Profile) (PromptDoc, error) {
 func PromptHashFor(ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		ref = DefaultID
+		ref = DefaultID()
 	}
 	doc, err := prompts.Resolver{UserDir: promptsDir()}.Resolve(prompts.KindPersona, ref)
 	if err != nil {

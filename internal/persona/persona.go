@@ -27,10 +27,17 @@ import (
 // Schema identifies the persona profile document version.
 const Schema = "obey-voice.persona.v1"
 
-// DefaultID is the shipped default profile id: the persona a fresh install
-// talks to and the id every heal path prefers. Companions (samantha, veronica,
-// jarvis, whoever is added next) live in shipped/*.yaml; they are not defaults.
-const DefaultID = "obey"
+// ObeyID is Obey Voice's own default profile id.
+const ObeyID = "obey"
+
+// DefaultID is the id of the persona a fresh install starts with: the running
+// product's default, which for Obey Voice is ObeyID.
+func DefaultID() string {
+	if id := config.CurrentProduct().DefaultPersona; id != "" {
+		return id
+	}
+	return ObeyID
+}
 
 // DefaultDisplayName is the display name of the shipped default profile. It
 // matches the agent_name config default; a config that names the agent wins.
@@ -372,7 +379,7 @@ func FromConfig(cfg *config.Config) *Profile {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
-	id := DefaultID
+	id := DefaultID()
 	promptName := strings.TrimSpace(cfg.Persona)
 	if err := ValidateID(strings.TrimSpace(cfg.ActivePersona)); err == nil {
 		id = strings.TrimSpace(cfg.ActivePersona)
@@ -597,11 +604,11 @@ func PersistTTS(p *Profile) error {
 // ActiveID returns the configured active persona id, defaulting to DefaultID.
 func ActiveID(cfg *config.Config) string {
 	if cfg == nil {
-		return DefaultID
+		return DefaultID()
 	}
 	id := strings.TrimSpace(cfg.ActivePersona)
 	if id == "" {
-		return DefaultID
+		return DefaultID()
 	}
 	return id
 }

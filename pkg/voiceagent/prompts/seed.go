@@ -36,27 +36,20 @@ type seedSource struct {
 }
 
 func seedSources() ([]seedSource, error) {
-	entries, err := fs.ReadDir(defaultsFS, "defaults")
+	set, err := defaults()
 	if err != nil {
-		return nil, fmt.Errorf("reading embedded defaults: %w", err)
+		return nil, err
 	}
 	var sources []seedSource
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".yaml" {
-			continue
-		}
-		data, err := defaultsFS.ReadFile("defaults/" + entry.Name())
-		if err != nil {
-			return nil, fmt.Errorf("reading embedded default %s: %w", entry.Name(), err)
-		}
+	for _, f := range set.files {
 		// Load to derive the on-disk path (kind/name) from the document itself;
 		// the raw bytes are what we write, preserving comments and the schema
 		// header.
-		doc, err := Load(data)
+		doc, err := Load(f.data)
 		if err != nil {
-			return nil, fmt.Errorf("embedded default %s: %w", entry.Name(), err)
+			return nil, fmt.Errorf("embedded default %s: %w", f.name, err)
 		}
-		sources = append(sources, seedSource{rel: path.Join(string(doc.Prompt.Kind), doc.Prompt.Name+".yaml"), data: data})
+		sources = append(sources, seedSource{rel: path.Join(string(doc.Prompt.Kind), doc.Prompt.Name+".yaml"), data: f.data})
 	}
 	return sources, nil
 }

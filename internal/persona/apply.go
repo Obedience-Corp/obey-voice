@@ -118,7 +118,7 @@ func fillDisplayNames(cfg *config.Config) {
 func resolveActive(id string, chosen bool, existing []*Profile) string {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		id, chosen = DefaultID, false
+		id, chosen = DefaultID(), false
 	}
 	if p := findProfile(existing, id); p != nil {
 		if p.Inactive && !chosen {
@@ -160,7 +160,7 @@ func findProfile(profiles []*Profile, id string) *Profile {
 // default": samantha is a companion in the catalog like veronica.
 func pickFallbackID(profiles []*Profile) string {
 	if len(profiles) == 0 {
-		return DefaultID
+		return DefaultID()
 	}
 	for _, want := range ShippedIDs() {
 		if p := findProfile(profiles, want); Owned(p) && !p.Inactive {
@@ -172,7 +172,7 @@ func pickFallbackID(profiles []*Profile) string {
 			return p.ID
 		}
 	}
-	return DefaultID
+	return DefaultID()
 }
 
 // ResolveActiveID reports the persona id a config load settles on, including

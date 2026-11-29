@@ -43,8 +43,8 @@ func TestDeliverableResultOnAPersonaKeepingItsOwnSession(t *testing.T) {
 		want      bool
 	}{
 		{"Claude only with active_persona unset", unset, nil, frozenConfig(unset), true},
-		{"unset active_persona against the default persona", unset, []brain.Turn{reply(persona.DefaultID)}, map[string]string{"persona": persona.DefaultID}, true},
-		{"default persona against unset active_persona", &config.Config{ActivePersona: persona.DefaultID}, nil, map[string]string{"persona": ""}, true},
+		{"unset active_persona against the default persona", unset, []brain.Turn{reply(persona.DefaultID())}, map[string]string{"persona": persona.DefaultID()}, true},
+		{"default persona against unset active_persona", &config.Config{ActivePersona: persona.DefaultID()}, nil, map[string]string{"persona": ""}, true},
 		{"result journaled before persona tagging", mira, []brain.Turn{reply("mira")}, map[string]string{"provider": "ollama"}, true},
 		{"no Agency", nil, []brain.Turn{reply("mira")}, map[string]string{"persona": "mira"}, true},
 		{"no Agency and no persona key", nil, nil, nil, true},

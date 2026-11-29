@@ -207,7 +207,7 @@ func bindSession(cfg *config.Config, personaID string) (*persona.SessionBinding,
 	if personaID == appTUI.StartDefaultsID {
 		binding, err := persona.ResolveDefaultsBinding(cfg)
 		if errors.Is(err, persona.ErrNativeAudioUnavailable) {
-			binding, _, err = (persona.Catalog{}).ResolveCandidateBindingWithIssues(cfg, persona.DefaultID)
+			binding, _, err = (persona.Catalog{}).ResolveCandidateBindingWithIssues(cfg, persona.DefaultID())
 		}
 		return binding, err
 	}

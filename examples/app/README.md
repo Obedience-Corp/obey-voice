@@ -42,11 +42,25 @@ func main() {
 }
 ```
 
+A product can also bring its own cast and settings, as `examples/product` does:
+
+- `Personas` and `DefaultPersona`: the product's persona profiles. With them, a
+  new install has only those; none of Obey Voice's personas are offered.
+- `Prompts`: the product's prompt documents, at least one per persona, with
+  `persona.yaml` being the persona an install starts with.
+- `Defaults`: default settings by config key. They sit above Obey Voice's
+  built-in defaults and below what the user sets, so a product arrives
+  configured and stays adjustable.
+
+Under a product, the built-in prompt documents name the product wherever they
+named Obey Voice.
+
 What that does not change yet: many messages inside the application still say
 "Obey Voice" or tell the user to run an `obey-voice` command, environment
-variables are still `OBEY_VOICE_*`, and the personas and settings offered are
-Obey Voice's. Product defaults, personas and a trimmed interface are the next
-changes to this package.
+variables are still `OBEY_VOICE_*`, the launcher and settings offer everything
+Obey Voice does, and the built-in skill that explains how to configure Obey
+Voice is still offered to the model by name unless the product's defaults turn
+skills off.
 
 A program that embeds `pkg/voiceagent` without the application can make the
 same choice with `config.SetProduct`, first thing in `main`, to stop sharing

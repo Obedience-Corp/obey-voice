@@ -11,7 +11,7 @@ import (
 // personaKey names a persona the way an empty active_persona resolves.
 func personaKey(id string) string {
 	if id = strings.TrimSpace(id); id == "" {
-		return persona.DefaultID
+		return persona.DefaultID()
 	}
 	return id
 }

@@ -11,8 +11,8 @@ import (
 // special case. This fails if those two files disagree.
 func TestShippedCatalogIsSelfContained(t *testing.T) {
 	ids := ShippedIDs()
-	if len(ids) == 0 || ids[0] != DefaultID {
-		t.Fatalf("ShippedIDs() = %v, want %q first", ids, DefaultID)
+	if len(ids) == 0 || ids[0] != DefaultID() {
+		t.Fatalf("ShippedIDs() = %v, want %q first", ids, DefaultID())
 	}
 	seen := map[string]bool{}
 	for _, p := range shippedProfiles() {

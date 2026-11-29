@@ -16,7 +16,7 @@ import (
 func resolveConversationDirectory(cfg *config.Config, personaID, override string, saved *session.Session) error {
 	useDefaults := personaID == appTUI.StartDefaultsID
 	if useDefaults {
-		personaID = persona.DefaultID
+		personaID = persona.DefaultID()
 	}
 	if personaID == "" && saved != nil {
 		personaID = saved.SelectedPersonaID

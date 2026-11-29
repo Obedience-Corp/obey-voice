@@ -1,9 +1,11 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestObeyVoiceIsTheProductUntilAnotherIsSet(t *testing.T) {
@@ -123,5 +125,81 @@ func TestSetProductIsOnceAndBeforeAnyConfigIsRead(t *testing.T) {
 	}
 	if err := SetProduct(Product{Name: "Nora", Slug: "nora"}); err == nil || !strings.Contains(err.Error(), "before any config is read") || !IsObeyVoice() {
 		t.Fatalf("SetProduct after a load = %v, product %+v", err, CurrentProduct())
+	}
+}
+
+func productPrompt(name string) *fstest.MapFile {
+	return &fstest.MapFile{Data: []byte("schema: obey-voice.prompt.v1\nprompt:\n  name: " + name + "\n  kind: persona\n  system_prompt: |-\n    You are {agent_name}.\n")}
+}
+
+// A product arrives configured: its defaults sit above the built-in ones, and
+// what the user sets still wins.
+func TestProductDefaultsSitUnderTheUsersSettings(t *testing.T) {
+	SetProductForTest(t, Product{
+		Name: "Nora", Slug: "nora",
+		Personas: fstest.MapFS{}, DefaultPersona: "nora", Prompts: fstest.MapFS{"persona.yaml": productPrompt("nora")},
+		Defaults: map[string]any{"name_summon_enabled": true, "vad_silence_duration": 1.25, "tts_provider": "openai-speech"},
+	})
+	dir := t.TempDir()
+	SetConfigDirForTest(t, dir)
+	t.Setenv("TTS_PROVIDER", "")
+
+	for name, cfg := range map[string]*Config{"Defaults": Defaults(), "a load with no file": mustLoad(t)} {
+		if !cfg.NameSummonEnabled || cfg.VADSilenceDuration != 1.25 || cfg.TTSProvider != "openai-speech" {
+			t.Errorf("%s: summon=%v silence=%v tts=%q, want the product's defaults", name, cfg.NameSummonEnabled, cfg.VADSilenceDuration, cfg.TTSProvider)
+		}
+		// The starting persona, and what stands in before its profile is applied.
+		if cfg.ActivePersona != "nora" || cfg.Persona != "nora" || cfg.AgentName != "Nora" {
+			t.Errorf("%s: active=%q persona=%q agent=%q", name, cfg.ActivePersona, cfg.Persona, cfg.AgentName)
+		}
+		// A key the product did not mention keeps the built-in default.
+		if cfg.VADPreRollMS != 300 {
+			t.Errorf("%s: vad_pre_roll_ms = %d", name, cfg.VADPreRollMS)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("vad_silence_duration: 0.5\nname_summon_enabled: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := mustLoad(t)
+	if cfg.VADSilenceDuration != 0.5 || cfg.NameSummonEnabled || cfg.TTSProvider != "openai-speech" {
+		t.Errorf("with the user's file: silence=%v summon=%v tts=%q", cfg.VADSilenceDuration, cfg.NameSummonEnabled, cfg.TTSProvider)
+	}
+	if got := Defaults(); got.VADSilenceDuration != 1.25 {
+		t.Errorf("Defaults read the user's file: %v", got.VADSilenceDuration)
+	}
+}
+
+func mustLoad(t *testing.T) *Config {
+	t.Helper()
+	cfg, err := LoadWithoutHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestProductDefaultsAndCastThatCannotBeUsed(t *testing.T) {
+	cast := fstest.MapFS{}
+	prompts := fstest.MapFS{"persona.yaml": productPrompt("nora")}
+	for why, p := range map[string]Product{
+		"a default for a key that does not exist": {Name: "Nora", Slug: "nora", Defaults: map[string]any{"no_such_key": 1}},
+		"the starting persona as a plain default": {Name: "Nora", Slug: "nora", Defaults: map[string]any{"active_persona": "nora"}},
+		"a cast with no starting persona":         {Name: "Nora", Slug: "nora", Personas: cast, Prompts: prompts},
+		"a starting persona with no cast":         {Name: "Nora", Slug: "nora", DefaultPersona: "nora"},
+		"a cast with no prompt documents":         {Name: "Nora", Slug: "nora", Personas: cast, DefaultPersona: "nora"},
+	} {
+		if _, err := p.normalized(); err == nil {
+			t.Errorf("%s: accepted", why)
+		}
+	}
+}
+
+// Obey Voice's own defaults are what they were: the product layer adds
+// nothing when no product is set.
+func TestNoProductLeavesTheDefaultsAlone(t *testing.T) {
+	cfg := Defaults()
+	if cfg.ActivePersona != "obey" || cfg.Persona != "obey" || cfg.AgentName != "Obey" || cfg.NameSummonEnabled {
+		t.Errorf("active=%q persona=%q agent=%q summon=%v", cfg.ActivePersona, cfg.Persona, cfg.AgentName, cfg.NameSummonEnabled)
 	}
 }

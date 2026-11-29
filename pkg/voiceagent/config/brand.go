@@ -3,11 +3,15 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 
 	"github.com/spf13/viper"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/prompts"
 )
 
 // AppSlug and AppName are Obey Voice's own: the product this repository ships
@@ -42,6 +46,24 @@ type Product struct {
 	// Tagline is the line under the name in the launcher and at the top of
 	// --help. Empty leaves it out.
 	Tagline string
+
+	// Personas are the product's own cast: persona profiles as *.yaml files
+	// at the root, written like Obey Voice's shipped ones. When set, they are
+	// the only personas a new install has; none of Obey Voice's are offered.
+	// Each needs its prompt document in Prompts.
+	Personas fs.FS
+	// DefaultPersona is the id of the persona a new install starts with.
+	// Required with Personas, and must be one of them.
+	DefaultPersona string
+	// Prompts are the product's prompt documents: *.yaml files at the root,
+	// named and written like pkg/voiceagent/prompts/defaults. See
+	// prompts.SetProductDocuments for how they combine with the built-in ones.
+	Prompts fs.FS
+	// Defaults are the product's own default settings, by config key. They
+	// sit above Obey Voice's built-in defaults and below what the user sets
+	// in the config file or environment, so a product arrives configured and
+	// stays adjustable.
+	Defaults map[string]any
 }
 
 var obeyVoice = Product{Name: AppName, Slug: AppSlug, Command: AppSlug, Tagline: "voice · speed · signal"}
@@ -87,7 +109,9 @@ func SetProduct(p Product) error {
 	if configRead.Load() {
 		return errors.New("config: SetProduct must be called before any config is read")
 	}
-	applyProductLocked(p)
+	if err := applyProductLocked(p); err != nil {
+		return err
+	}
 	productSet = true
 	return nil
 }
@@ -106,6 +130,22 @@ func (p Product) normalized() (Product, error) {
 	if strings.ContainsAny(p.Command, " \t\r\n/\\") {
 		return p, fmt.Errorf("config: product command %q must be one word", p.Command)
 	}
+	p.DefaultPersona = strings.TrimSpace(p.DefaultPersona)
+	if (p.Personas != nil) != (p.DefaultPersona != "") {
+		return p, errors.New("config: a product sets Personas and DefaultPersona together")
+	}
+	if p.Personas != nil && p.Prompts == nil {
+		return p, errors.New("config: a product with its own Personas needs their prompt documents in Prompts")
+	}
+	known := SchemaKeys()
+	for key := range p.Defaults {
+		if !slices.Contains(known, key) {
+			return p, fmt.Errorf("config: product default %q is not a config key", key)
+		}
+		if key == "active_persona" {
+			return p, errors.New("config: set the starting persona with DefaultPersona, not a default for active_persona")
+		}
+	}
 	return p, nil
 }
 
@@ -123,12 +163,35 @@ func validSlug(slug string) bool {
 
 // applyProductLocked re-points everything derived from the product at start-up:
 // the install root, the config file, and the defaults that hold paths.
-func applyProductLocked(p Product) {
+func applyProductLocked(p Product) error {
+	if err := prompts.SetProductDocuments(p.Name, p.Prompts); err != nil {
+		return fmt.Errorf("config: product %q: %w", p.Name, err)
+	}
 	product.Store(&p)
 	configDir = defaultConfigDirFor(p.Slug)
 	configFile = filepath.Join(configDir, "config.yaml")
 	v = viper.New()
 	setDefaults(v)
+	return nil
+}
+
+// applyProductDefaults lays the running product's defaults over the built-in
+// ones. setDefaults ends with it, so every place that builds a default set
+// (a load, Defaults, the test helpers) gets the same one.
+func applyProductDefaults(vp *viper.Viper) {
+	running := CurrentProduct()
+	if running.DefaultPersona != "" {
+		vp.SetDefault("active_persona", running.DefaultPersona)
+		// Before a persona profile is applied (LoadRaw, a headless run) the
+		// built-in values would still name Obey and its prompt document,
+		// which a product with its own cast does not have. The agent is
+		// named for the product unless Defaults says otherwise.
+		vp.SetDefault("persona", running.DefaultPersona)
+		vp.SetDefault("agent_name", running.Name)
+	}
+	for key, value := range running.Defaults {
+		vp.SetDefault(key, value)
+	}
 }
 
 // SetProductForTest runs the rest of t as product p, in the test's own install
@@ -145,12 +208,16 @@ func SetProductForTest(t interface {
 	}
 	mu.Lock()
 	origProduct, origSet, origDir, origFile, origViper := product.Load(), productSet, configDir, configFile, v
-	applyProductLocked(p)
+	err = applyProductLocked(p)
 	mu.Unlock()
+	if err != nil {
+		t.Fatalf("SetProductForTest: %v", err)
+	}
 	t.Cleanup(func() {
 		mu.Lock()
 		defer mu.Unlock()
 		product.Store(origProduct)
+		_ = prompts.SetProductDocuments(origProduct.Name, origProduct.Prompts)
 		productSet, configDir, configFile, v = origSet, origDir, origFile, origViper
 	})
 }

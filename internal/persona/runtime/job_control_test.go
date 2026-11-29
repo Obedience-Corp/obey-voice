@@ -266,7 +266,7 @@ func TestJobControlFollowsTheSelectedPersona(t *testing.T) {
 // The default persona, which the installation does not name, owns the job it
 // hands off.
 func TestDefaultPersonaControlsTheJobItHandedOff(t *testing.T) {
-	c := newControlConversation(t, true, nil, persona.DefaultID)
+	c := newControlConversation(t, true, nil, persona.DefaultID())
 	c.handOff()
 	c.say(cancelJob)
 	if state := c.jobState("job-1"); state != "aborted" || !slices.Contains(c.controls, "handled") {

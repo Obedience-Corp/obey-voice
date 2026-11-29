@@ -279,8 +279,8 @@ func TestEnsureAndApplySeedsCatalogWhenPersonasDirIsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ActivePersona != DefaultID {
-		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID)
+	if cfg.ActivePersona != DefaultID() {
+		t.Errorf("ActivePersona = %q, want %q", cfg.ActivePersona, DefaultID())
 	}
 	for _, id := range ShippedIDs() {
 		if !Exists(id) {
