@@ -110,12 +110,14 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 
 		rounds := newToolRounds(o.cfg, opts)
 		workerAvailable := opts.canHandOff()
-		// With job control on, a job_control call ends the turn wherever it
+		// With job control or timers on, the call ends the turn wherever it
 		// appears; the host decides what it does.
-		catchControl := o.catchesJobControl()
-		endAt := ""
-		if catchControl {
-			endAt = jobControlToolName
+		var endAt []string
+		if o.catchesJobControl() {
+			endAt = append(endAt, jobControlToolName)
+		}
+		if o.catchesTimer() {
+			endAt = append(endAt, timerToolName)
 		}
 		inspectedLocally := false
 		for i := 0; ; i++ {
@@ -128,7 +130,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					tools = withBackgroundWork(tools)
 				}
 				if imageRepair != "" || routeRetried {
-					tools = withoutJobControl(tools)
+					tools = withoutHostTools(tools)
 				}
 			}
 			if picking != nil {
@@ -230,7 +232,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				PreviousReply: prior,
 				Discussion:    opts.Discussion,
 				Hold:          checkImageResult || finalAnswer,
-				EndAtTool:     endAt,
+				EndAtTools:    endAt,
 			})
 			receive := output.Receiver(o.estimateTokens(skillCtx), responseLimit.observe, o.emitContinuityBudget)
 			chat := o.chat
@@ -246,7 +248,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				requestCtx, cancelRequest = rounds.answerContext(ctx)
 			}
 			requestCtx = withModelRequestPurpose(requestCtx, single.purpose(roundPurpose(routing, continuation != "")))
-			offered := false
+			var offered api.Tools
 			requestCtx = withOfferProbe(requestCtx, &offered)
 			roundStarted := time.Now()
 			err := chat(requestCtx, req, receive)
@@ -260,7 +262,8 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			err = output.FlushFilters(err)
 			chatText, err := single.settle(output, o.cfg.AgentName, err)
 			toolCalls = output.ToolCalls
-			controlCalled := callsTool(toolCalls, jobControlToolName)
+			hostCall := o.hostTool(toolCalls)
+			controlCalled := hostCall != ""
 			missingRoute := err == nil && routing && len(toolCalls) == 0 && !chatText
 			var invalidImage error
 			if checkImageResult && err == nil && len(toolCalls) == 0 && !single.deciding {
@@ -333,6 +336,11 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				repetitionAllowed = true
 			}
 			err = output.FinishSpeech(err)
+			if err != nil && ctx.Err() == nil && hostCall == timerToolName {
+				call := TimerCall{Refusal: TimerIncomplete, Spoken: o.spokenBeforeControl(output)}
+				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: TimerRoute, Timer: &call}
+				return
+			}
 			if err != nil && ctx.Err() == nil && controlCalled {
 				control := JobControl{Refusal: JobControlIncomplete, Spoken: o.spokenBeforeControl(output)}
 				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: JobControlRoute, JobControl: &control}
@@ -360,12 +368,19 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				done <- StreamResult{Err: fmt.Errorf("tools are disabled for group discussion"), Recovered: true}
 				return
 			}
-			// A batch with a job_control call runs nothing: not the control,
-			// not its siblings, not a hand-off, and no retry is asked for. The
-			// turn ends at the call, refused unless this very request offered it.
+			// A batch with a job_control or timer call runs nothing: not the
+			// call, not its siblings, not a hand-off, and no retry is asked
+			// for. The turn ends at the call, refused unless this very request
+			// offered it; the host acts on a decoded call.
+			if hostCall == timerToolName {
+				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
+				call := decodeTimer(toolCalls, offersTool(offered, timerToolName), complete, o.spokenBeforeControl(output))
+				done <- StreamResult{Route: TimerRoute, Timer: &call}
+				return
+			}
 			if controlCalled {
 				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
-				control := decodeJobControl(toolCalls, offered, complete, o.spokenBeforeControl(output))
+				control := decodeJobControl(toolCalls, offersTool(offered, jobControlToolName), complete, o.spokenBeforeControl(output))
 				done <- StreamResult{Route: JobControlRoute, JobControl: &control}
 				return
 			}

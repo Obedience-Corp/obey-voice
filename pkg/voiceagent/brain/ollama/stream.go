@@ -3,6 +3,7 @@ package ollama
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -53,10 +54,10 @@ type RoundOptions struct {
 	Input, PreviousReply string
 	Hold                 bool
 	Discussion           *discussion.Directive
-	// EndAtTool names a tool whose call ends what the round says: text that
-	// arrives after it is neither sent nor kept. Its sibling calls are still
-	// collected.
-	EndAtTool string
+	// EndAtTools names the tools whose call ends what the round says: text
+	// that arrives after it is neither sent nor kept. Its sibling calls are
+	// still collected.
+	EndAtTools []string
 }
 
 // Round retains both model text and delivered speech for history and partial failures.
@@ -77,7 +78,7 @@ type Round struct {
 	heldRunaway runawayTextGuard
 	ToolCalls   []api.ToolCall
 	Usage       Usage
-	// ended is set once the EndAtTool call arrived.
+	// ended is set once an EndAtTools call arrived.
 	ended bool
 	// earlier is what the turn's previous rounds said; a round may restate
 	// it. What this round says itself is never a restatement.
@@ -190,13 +191,10 @@ func (r *Round) receive(msg api.Message) error {
 	return nil
 }
 
-// endsRound reports a delta carrying the EndAtTool call.
+// endsRound reports a delta carrying an EndAtTools call.
 func (r *Round) endsRound(msg api.Message) bool {
-	if r.options.EndAtTool == "" {
-		return false
-	}
 	for _, call := range msg.ToolCalls {
-		if strings.TrimSpace(call.Function.Name) == r.options.EndAtTool {
+		if slices.Contains(r.options.EndAtTools, strings.TrimSpace(call.Function.Name)) {
 			return true
 		}
 	}

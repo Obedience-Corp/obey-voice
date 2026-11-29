@@ -31,6 +31,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/stt"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 )
@@ -578,6 +579,12 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 	cleanups = append(cleanups, agency.UseLocalMemory(ctx, ollamamem.New()))
 	cleanups = append(cleanups, jobs.Close)
 	cleanups = append(cleanups, func() { _ = agency.CloseWork() })
+	sched, err := timers.Open(filepath.Join(config.ConfigDir(), "timers.json"), timers.SystemClock(), cfg.RuntimeEnvLocation)
+	if err != nil {
+		logf("warning: %v", err)
+	}
+	p.Timers = sched
+	cleanups = append(cleanups, sched.Close)
 
 	if nameGate != nil {
 		cleanups = append(cleanups, installNameSummon(p, opts.Events, nameGate, opts.NameSummonFollowUp, acousticWindow(cfg, opts) > 0))

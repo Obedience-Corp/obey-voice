@@ -1,0 +1,207 @@
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
+)
+
+const (
+	timerNotLiveNotice = "A timer request arrived after its turn stopped, so no timer was changed."
+	timerUnreadable    = "I couldn't read that timer request."
+	noTimersLine       = "You have no timers."
+)
+
+// keepsTimers reports whether a turn may offer the timer tool: there is a
+// scheduler, and an Agency to settle the call and speak what fires.
+func (p *Pipeline) keepsTimers() bool { return p.Timers != nil && p.Agency != nil }
+
+// StartTimers begins firing the user's timers; any that fell due while the
+// app was closed fire now, once. A host calls it once its display listens
+// for events; the first turn calls it otherwise. Later calls do nothing.
+func (p *Pipeline) StartTimers() {
+	if p == nil || p.Timers == nil {
+		return
+	}
+	p.Timers.Start(p.timerFired, func(err error) { p.emit(events.Error{Stage: "timers", Message: err.Error()}) })
+}
+
+// timerFired shows a due timer at once and queues its announcement for the
+// next pause, the way a finished job's summary is spoken.
+func (p *Pipeline) timerFired(f timers.Fired) {
+	message := firedLine(f, p.Timers.Now())
+	p.emit(events.TimerFired{ID: f.ID, Label: f.Label, DueAt: f.DueAt, Late: f.Late, Message: message})
+	a := p.Agency
+	if a == nil || a.workEnabled() {
+		return
+	}
+	if primary, _ := p.ttsProviders(); !p.canSpeak(primary) {
+		return
+	}
+	a.enqueueSummary("timer:"+f.ID, message)
+	go a.tryFlushPending()
+}
+
+// handleTimer settles the timer call a live turn ended at and speaks one line
+// of the host's after whatever the persona had already said.
+func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics *turnMetrics) {
+	call := metrics.timerCall
+	stale := ctx.Err() != nil || metrics.interrupted || metrics.speechStopped()
+	if call != nil {
+		if spoken := strings.TrimSpace(brain.CleanForVoice(call.Spoken)); spoken != "" {
+			if !metrics.controlSpoken && !stale {
+				p.speakUnrecorded(ctx, turn, metrics, speakableFromResponse(p.gateForSpeech(spoken, metrics), responseMentionName(ctx)))
+			}
+			if metrics.routedSpeech != nil {
+				*metrics.routedSpeech = append(*metrics.routedSpeech, spoken)
+			}
+		}
+	}
+	if stale {
+		p.emit(events.Info{Message: timerNotLiveNotice})
+		return
+	}
+	line, note := p.settleTimer(call)
+	metrics.routedNote = note
+	if err := p.speakStandalone(ctx, turn, metrics, line); err != nil {
+		p.emit(events.Info{Message: fmt.Sprintf("timer speech failed: %v", err)})
+	}
+}
+
+// settleTimer carries out a timer call and returns the line the user hears,
+// and a note kept with it for the model.
+func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
+	if call == nil || call.Request == nil || p.Timers == nil {
+		if call != nil && call.Refusal == brain.TimerMalformed {
+			return timerUnreadable, ""
+		}
+		return controlFailedLine, ""
+	}
+	now := p.Timers.Now()
+	req := call.Request
+	switch req.Action {
+	case brain.TimerSet:
+		return p.setTimer(req, now)
+	case brain.TimerList:
+		list := p.Timers.List()
+		if len(list) == 0 {
+			return noTimersLine, ""
+		}
+		if len(list) == 1 {
+			return "One timer: " + listedTimer(list[0], now) + ".", ""
+		}
+		return fmt.Sprintf("%d timers: %s.", len(list), listedTimers(list, now)), ""
+	case brain.TimerCancel:
+		cancelled, matches, err := p.Timers.Cancel(req.ID)
+		switch {
+		case err != nil:
+			p.emit(events.Error{Stage: "timers", Message: err.Error()})
+			return "I couldn't cancel that timer.", ""
+		case cancelled != nil:
+			return "Cancelled " + timerName(*cancelled, now) + ".", ""
+		case len(matches) > 1:
+			return "Which one? " + capitalize(listedTimers(matches, now)) + ".", ""
+		case req.ID == "" || len(p.Timers.List()) == 0:
+			return noTimersLine, ""
+		}
+		return fmt.Sprintf("I have no timer matching %s.", req.ID), ""
+	}
+	return controlFailedLine, ""
+}
+
+func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time) (line, note string) {
+	var due time.Time
+	var length time.Duration
+	if req.In != "" {
+		d, err := timers.ParseIn(req.In)
+		if err != nil {
+			return fmt.Sprintf("I couldn't read %s as a length of time, so no timer was set.", req.In), ""
+		}
+		due, length = now.Add(d), d
+	} else {
+		at, err := timers.ParseAt(req.At, now, p.Timers.Location())
+		if errors.Is(err, timers.ErrPast) {
+			return fmt.Sprintf("%s has already passed, so no reminder was set.", capitalize(req.At)), ""
+		}
+		if err != nil {
+			return fmt.Sprintf("I couldn't read %s as a time, so no reminder was set.", req.At), ""
+		}
+		due = at
+	}
+	t, err := p.Timers.Set(due, req.Label, length)
+	if err != nil {
+		p.emit(events.Error{Stage: "timers", Message: err.Error()})
+		return "I couldn't save that timer.", ""
+	}
+	note = fmt.Sprintf("[Timer %s is set, due %s.]", t.ID, timers.SpokenClock(t.DueAt, now))
+	if length > 0 {
+		line = "Timer set for " + timers.SpokenLength(length)
+	} else {
+		line = "Reminder set for " + timers.SpokenClock(t.DueAt, now)
+	}
+	if t.Label != "" {
+		line += ": " + t.Label
+	}
+	return line + ".", note
+}
+
+// firedLine is what a due timer says.
+func firedLine(f timers.Fired, now time.Time) string {
+	if f.Late >= timers.LateAfter {
+		if f.Label == "" {
+			return "Reminder from " + timers.SpokenClock(f.DueAt, now) + "."
+		}
+		return "Reminder from " + timers.SpokenClock(f.DueAt, now) + ": " + f.Label + "."
+	}
+	switch {
+	case f.Label != "" && f.Length > 0:
+		return "Timer: " + f.Label + "."
+	case f.Label != "":
+		return "Reminder: " + f.Label + "."
+	case f.Length > 0:
+		return "Your " + adjectiveLength(f.Length) + " timer is done."
+	}
+	return "Reminder for " + timers.SpokenClock(f.DueAt, now) + "."
+}
+
+func listedTimers(list []timers.Timer, now time.Time) string {
+	parts := make([]string, len(list))
+	for i, t := range list {
+		parts[i] = listedTimer(t, now)
+	}
+	return strings.Join(parts, "; ")
+}
+
+func listedTimer(t timers.Timer, now time.Time) string {
+	name := t.Label
+	if name == "" {
+		name = strings.TrimPrefix(timerName(t, now), "the ")
+	}
+	return "number " + t.ID + ", " + name + ", " + timers.SpokenLength(t.DueAt.Sub(now)) + " left"
+}
+
+// timerName names a timer in a sentence: "the timer for tea", "the 10
+// minute timer", "the 3:00 PM reminder".
+func timerName(t timers.Timer, now time.Time) string {
+	kind := "reminder"
+	if t.Length > 0 {
+		kind = "timer"
+	}
+	switch {
+	case t.Label != "":
+		return "the " + kind + " for " + t.Label
+	case t.Length > 0:
+		return "the " + adjectiveLength(t.Length) + " timer"
+	}
+	return "the " + timers.SpokenClock(t.DueAt, now) + " reminder"
+}
+
+var singularUnits = strings.NewReplacer("hours", "hour", "minutes", "minute", "seconds", "second")
+
+func adjectiveLength(d time.Duration) string { return singularUnits.Replace(timers.SpokenLength(d)) }

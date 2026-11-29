@@ -544,6 +544,11 @@ func toolKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
+			Key: "voice_timers", Type: TypeBool, Default: true,
+			Group: GroupTools, Title: "Timers and reminders",
+			Help: "Lets the speaking Ollama persona set, list and cancel timers and reminders, on the direct router. Obey Voice keeps them, shows a notice when one is due and says it at the next pause.",
+		},
+		{
 			Key: "voice_work_narration", Type: TypeEnum, Default: "status_only", Enum: []string{"status_only", "milestones"},
 			Group: GroupTools, Title: "Work narration",
 			Help: "status_only stays quiet until you ask what's happening; milestones speaks a short line each time the worker moves from one kind of work to another.",

@@ -1,0 +1,23 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
+
+func TestTimersRowTogglesVoiceTimers(t *testing.T) {
+	saved := map[string]any{}
+	m := talkSettings(t, &config.Config{VoiceTimers: true}, saved)
+	if row := toolRowNamed(t, &m, "Timers and reminders"); row.key != "voice_timers" || row.value != onOff(true) {
+		t.Fatalf("timers row = %+v", row)
+	}
+	m = enter(m)
+	if saved["voice_timers"] != false || m.cfg.VoiceTimers || !strings.Contains(m.message, "Timers and reminders OFF") {
+		t.Fatalf("saved %v cfg %v message %q", saved["voice_timers"], m.cfg.VoiceTimers, m.message)
+	}
+	if row := toolRowNamed(t, &m, "Timers and reminders"); row.value != onOff(false) {
+		t.Fatalf("row after toggle = %q", row.value)
+	}
+}

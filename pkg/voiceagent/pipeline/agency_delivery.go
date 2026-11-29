@@ -186,6 +186,7 @@ func (p *Pipeline) incActiveTurn() {
 		return
 	}
 	p.activeTurns.Add(1)
+	p.StartTimers()
 }
 
 func (p *Pipeline) decActiveTurn() {

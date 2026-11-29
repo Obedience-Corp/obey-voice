@@ -335,6 +335,10 @@ type Config struct {
 	// one of its own background jobs. Off by default. A persona's
 	// brain.job_control overrides it.
 	VoiceJobControl bool `mapstructure:"voice_job_control"`
+	// VoiceTimers offers the speaking Ollama persona the timer tool on its
+	// direct live turns, for timers and reminders the host keeps and
+	// announces. On by default.
+	VoiceTimers bool `mapstructure:"voice_timers"`
 	// VoiceWorkNarration is how much a background worker narrates itself:
 	// status_only (default) speaks only when asked, milestones speaks one short
 	// line each time the worker moves from one kind of work to another.

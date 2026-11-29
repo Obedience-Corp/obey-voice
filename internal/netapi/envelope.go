@@ -228,6 +228,12 @@ func encodeEvent(e events.Event) map[string]any {
 			env["provider_status"] = e.ProviderStatus
 		}
 		env["message"] = e.Message
+	case events.TimerFired:
+		env["id"] = e.ID
+		env["label"] = e.Label
+		env["due_at"] = e.DueAt
+		env["late_ms"] = ms(e.Late)
+		env["message"] = e.Message
 	case events.WorkStateChanged:
 		env["work"] = e.Snapshot
 	case events.WorkDelivery:

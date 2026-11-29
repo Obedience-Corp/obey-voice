@@ -41,3 +41,10 @@ func TestReportRecordsKeepTheCheckpoint(t *testing.T) {
 		t.Fatal("job_report is not recorded")
 	}
 }
+
+func TestTimerRecordsKeepTheirTimer(t *testing.T) {
+	rec, ok := encodeEvent(events.TimerFired{ID: "2", Label: "tea", Message: "Timer: tea."})
+	if !ok || rec.Type != "timer" || rec.ID != "2" || rec.Name != "tea" || rec.Message != "Timer: tea." || !recordedEventTypes["timer_fired"] {
+		t.Fatalf("record = %+v", rec)
+	}
+}

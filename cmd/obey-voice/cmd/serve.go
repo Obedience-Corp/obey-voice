@@ -473,6 +473,7 @@ func runServe(ctx context.Context, cfg *config.Config, state *serveRestartState)
 			// banner does not SIGTERM a warmup that already started.
 			p.ObserveModelRequests()
 			switcher.selector.Warmup(ctx)
+			p.StartTimers()
 			if !serveNoMDNS {
 				if disc, err := netapi.StartDiscovery(listenAddr, creds.Fingerprint, cfg.AgentName); err != nil {
 					fmt.Fprintf(serveHumanOut, "  warning: mDNS advertise failed: %v\n", err)

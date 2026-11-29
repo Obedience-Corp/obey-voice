@@ -80,6 +80,7 @@ func (w *Writer) AttachAll(bus *events.Bus) func() {
 		events.SubscribeDetachable(bus, func(e events.JobReport) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.Error) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.Info) { w.Handle(e) }),
+		events.SubscribeDetachable(bus, func(e events.TimerFired) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.SpeechDiagnostic) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.STTPhase) { w.Handle(e) }),
 		events.SubscribeDetachable(bus, func(e events.ThinkingStarted) { w.Handle(e) }),
@@ -128,6 +129,7 @@ var recordedEventTypes = map[string]bool{
 	"job_report":               true,
 	"error":                    true,
 	"info":                     true,
+	"timer_fired":              true,
 	"speech_diagnostic":        true,
 	"stt_phase":                true,
 	"thinking_started":         true,
@@ -238,6 +240,8 @@ func encodeEvent(e events.Event) (record, bool) {
 		return record{Type: "error", Stage: x.Stage, Message: x.Message}, true
 	case events.Info:
 		return record{Type: "info", Message: x.Message}, true
+	case events.TimerFired:
+		return record{Type: "timer", ID: x.ID, Name: x.Label, Message: x.Message}, true
 	case events.SpeechDiagnostic:
 		return record{
 			Type: "speech_diagnostic", Message: x.Message, Symptom: x.Symptom,

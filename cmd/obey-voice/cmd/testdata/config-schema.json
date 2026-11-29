@@ -2005,6 +2005,20 @@
       "editable": true
     },
     {
+      "key": "voice_timers",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Timers and reminders",
+      "help": "Lets the speaking Ollama persona set, list and cancel timers and reminders, on the direct router. Obey Voice keeps them, shows a notice when one is due and says it at the next pause.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "VOICE_TIMERS",
+      "editable": true
+    },
+    {
       "key": "voice_tools_enabled",
       "type": "bool",
       "default": true,

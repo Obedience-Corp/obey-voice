@@ -78,7 +78,10 @@ type turnMetrics struct {
 	// jobControl is the call or refusal its model request ended at.
 	controlTurn *controlTurn
 	jobControl  *brain.JobControl
-	// controlSpoken marks a control's preamble already spoken as it streamed.
+	// timerCall is the timer call or refusal its model request ended at.
+	timerCall *brain.TimerCall
+	// controlSpoken marks a job control's or timer call's preamble already
+	// spoken as it streamed.
 	controlSpoken bool
 	// recognized is the recognizer's text of this voice input when a
 	// corrector changed it.

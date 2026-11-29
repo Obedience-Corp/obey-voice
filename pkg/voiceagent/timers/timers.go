@@ -1,0 +1,307 @@
+// Package timers keeps the user's timers and reminders: a file of pending
+// moments, and a scheduler that fires each one once when it comes due.
+package timers
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// LateAfter is how long past its due time a timer fires before it is
+// announced as late, with the time it was due.
+const LateAfter = time.Minute
+
+// maxWait caps how long the scheduler sleeps before it reads the wall clock
+// again. Go's timers run on a clock that stops while the computer sleeps, so
+// one long wait would fire late after a sleep.
+const maxWait = 30 * time.Second
+
+// Timer is one pending timer or reminder. Length is what an "in" timer was
+// set for; it is zero for a reminder at a clock time.
+type Timer struct {
+	ID     string        `json:"id"`
+	Label  string        `json:"label,omitempty"`
+	DueAt  time.Time     `json:"due_at"`
+	Length time.Duration `json:"length,omitempty"`
+}
+
+// Fired is a timer that came due, Late after DueAt.
+type Fired struct {
+	Timer
+	Late time.Duration
+}
+
+// Clock is the scheduler's time source.
+type Clock interface {
+	Now() time.Time
+	AfterFunc(d time.Duration, f func()) Stopper
+}
+
+// Stopper cancels a pending AfterFunc.
+type Stopper interface{ Stop() bool }
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+func (systemClock) AfterFunc(d time.Duration, f func()) Stopper { return time.AfterFunc(d, f) }
+
+// SystemClock is the real clock.
+func SystemClock() Clock { return systemClock{} }
+
+type record struct {
+	NextID int     `json:"next_id"`
+	Timers []Timer `json:"timers"`
+}
+
+// Scheduler holds the pending timers, saves them to its file on every
+// change, and fires each one once at its due time after Start.
+type Scheduler struct {
+	path  string
+	clock Clock
+	loc   *time.Location
+
+	mu      sync.Mutex
+	timers  []Timer
+	nextID  int
+	onFire  func(Fired)
+	onError func(error)
+	wake    Stopper
+	started bool
+	closed  bool
+}
+
+// Open reads the timers saved at path. A missing file is no timers. An
+// unreadable one is reported, and the scheduler starts with none.
+func Open(path string, clock Clock, loc *time.Location) (*Scheduler, error) {
+	if clock == nil {
+		clock = SystemClock()
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	s := &Scheduler{path: path, clock: clock, loc: loc}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, fmt.Errorf("read timers: %w", err)
+	}
+	var rec record
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return s, fmt.Errorf("read timers %s: %w", path, err)
+	}
+	s.timers, s.nextID = rec.Timers, rec.NextID
+	for _, t := range s.timers {
+		if n, err := strconv.Atoi(t.ID); err == nil && n > s.nextID {
+			s.nextID = n
+		}
+	}
+	return s, nil
+}
+
+// Location is the zone times are read and said in.
+func (s *Scheduler) Location() *time.Location { return s.loc }
+
+// Now is the current time in the scheduler's zone.
+func (s *Scheduler) Now() time.Time { return s.clock.Now().Round(0).In(s.loc) }
+
+// Start begins firing timers. Any that fell due before it, as while the app
+// was closed, fire now, once. onFire runs outside the scheduler's lock;
+// onError hears a failed save.
+func (s *Scheduler) Start(onFire func(Fired), onError func(error)) {
+	s.mu.Lock()
+	if s.started || s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.started, s.onFire, s.onError = true, onFire, onError
+	s.mu.Unlock()
+	s.fireDue()
+}
+
+// Close stops firing. Pending timers stay saved.
+func (s *Scheduler) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	if s.wake != nil {
+		s.wake.Stop()
+		s.wake = nil
+	}
+}
+
+// Set adds a timer due at due and saves it.
+func (s *Scheduler) Set(due time.Time, label string, length time.Duration) (Timer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextID++
+	t := Timer{ID: strconv.Itoa(s.nextID), Label: strings.TrimSpace(label), DueAt: due.Round(0).In(s.loc), Length: length}
+	s.timers = append(s.timers, t)
+	if err := s.saveLocked(); err != nil {
+		s.timers = s.timers[:len(s.timers)-1]
+		return Timer{}, err
+	}
+	s.armLocked()
+	return t, nil
+}
+
+// List is the pending timers, soonest first.
+func (s *Scheduler) List() []Timer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sortedLocked()
+}
+
+// Cancel removes the one timer ref names: its id, or a label that matches
+// exactly one timer. An empty ref names every timer. When ref names no timer
+// or several, nothing is removed and matches lists them.
+func (s *Scheduler) Cancel(ref string) (cancelled *Timer, matches []Timer, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches = s.matchLocked(ref)
+	if len(matches) != 1 {
+		return nil, matches, nil
+	}
+	keep := slices.DeleteFunc(slices.Clone(s.timers), func(t Timer) bool { return t.ID == matches[0].ID })
+	before := s.timers
+	s.timers = keep
+	if err := s.saveLocked(); err != nil {
+		s.timers = before
+		return nil, matches, err
+	}
+	s.armLocked()
+	return &matches[0], matches, nil
+}
+
+func (s *Scheduler) matchLocked(ref string) []Timer {
+	all := s.sortedLocked()
+	ref = strings.ToLower(strings.Join(strings.Fields(ref), " "))
+	for _, prefix := range []string{"timer ", "reminder ", "number ", "#"} {
+		ref = strings.TrimPrefix(ref, prefix)
+	}
+	if ref == "" {
+		return all
+	}
+	for _, t := range all {
+		if t.ID == ref {
+			return []Timer{t}
+		}
+	}
+	var exact, partial []Timer
+	for _, t := range all {
+		label := strings.ToLower(t.Label)
+		switch {
+		case label == ref:
+			exact = append(exact, t)
+		case label != "" && strings.Contains(label, ref):
+			partial = append(partial, t)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return partial
+}
+
+func (s *Scheduler) sortedLocked() []Timer {
+	out := slices.Clone(s.timers)
+	slices.SortStableFunc(out, func(a, b Timer) int { return a.DueAt.Compare(b.DueAt) })
+	return out
+}
+
+// fireDue fires every timer that has come due, removing it from the file
+// before it is announced so a restart cannot fire it again.
+func (s *Scheduler) fireDue() {
+	s.mu.Lock()
+	if !s.started || s.closed {
+		s.mu.Unlock()
+		return
+	}
+	now := s.clock.Now().Round(0)
+	var due, keep []Timer
+	for _, t := range s.timers {
+		if t.DueAt.After(now) {
+			keep = append(keep, t)
+		} else {
+			due = append(due, t)
+		}
+	}
+	var err error
+	if len(due) > 0 {
+		s.timers = keep
+		err = s.saveLocked()
+	}
+	s.armLocked()
+	onFire, onError := s.onFire, s.onError
+	s.mu.Unlock()
+	if err != nil && onError != nil {
+		onError(err)
+	}
+	slices.SortStableFunc(due, func(a, b Timer) int { return a.DueAt.Compare(b.DueAt) })
+	for _, t := range due {
+		if onFire != nil {
+			onFire(Fired{Timer: t, Late: max(now.Sub(t.DueAt), 0)})
+		}
+	}
+}
+
+func (s *Scheduler) armLocked() {
+	if s.wake != nil {
+		s.wake.Stop()
+		s.wake = nil
+	}
+	if !s.started || s.closed || len(s.timers) == 0 {
+		return
+	}
+	next := s.timers[0].DueAt
+	for _, t := range s.timers[1:] {
+		if t.DueAt.Before(next) {
+			next = t.DueAt
+		}
+	}
+	wait := min(max(next.Sub(s.clock.Now().Round(0)), 0), maxWait)
+	s.wake = s.clock.AfterFunc(wait, s.fireDue)
+}
+
+// saveLocked rewrites the file atomically: a temporary file renamed over it.
+func (s *Scheduler) saveLocked() error {
+	next := s.nextID
+	if len(s.timers) == 0 {
+		next = 0
+	}
+	data, err := json.MarshalIndent(record{NextID: next, Timers: s.sortedLocked()}, "", "  ")
+	if err != nil {
+		return fmt.Errorf("save timers: %w", err)
+	}
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("save timers: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".timers-*.json")
+	if err != nil {
+		return fmt.Errorf("save timers: %w", err)
+	}
+	_, werr := tmp.Write(append(data, '\n'))
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("save timers: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), s.path); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("save timers: %w", err)
+	}
+	s.nextID = next
+	return nil
+}

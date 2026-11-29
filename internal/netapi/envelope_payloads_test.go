@@ -92,6 +92,12 @@ func TestEncodeEventPayloadsRoundTrip(t *testing.T) {
 			event: events.TurnInterrupted{Reason: "client_silent"},
 			want:  map[string]any{"type": "turn_interrupted", "reason": "client_silent", "since_playback_start_ms": float64(0)},
 		},
+		{
+			name:  "timer_fired carries its timer and notice",
+			event: events.TimerFired{ID: "2", Label: "tea", DueAt: time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC), Late: 90 * time.Second, Message: "Reminder from 3:00 PM: tea."},
+			want: map[string]any{"type": "timer_fired", "id": "2", "label": "tea", "due_at": "2026-11-28T15:00:00Z",
+				"late_ms": float64(90000), "message": "Reminder from 3:00 PM: tea."},
+		},
 	}
 
 	for _, tt := range tests {

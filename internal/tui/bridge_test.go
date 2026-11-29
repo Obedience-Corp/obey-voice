@@ -88,6 +88,24 @@ func TestBridgeKeepsLatestContextAndTerminalProgressUnderFlood(t *testing.T) {
 	}
 }
 
+func TestBridgeForwardsTimerFiredToTheChat(t *testing.T) {
+	bus := events.NewBus()
+	bridge := newEventBridge(4)
+	bridge.attach(bus)
+	want := events.TimerFired{ID: "1", Label: "tea", Message: "Timer: tea."}
+	bus.Emit(want)
+	msg := (<-bridge.ch).(busEventMsg)
+	if msg.event != want || !isDurableBridgeMsg(msg) {
+		t.Fatalf("timer event=%#v durable=%t, want %#v kept under pressure", msg.event, isDurableBridgeMsg(msg), want)
+	}
+	m := sizedConversation(t, 80, 24)
+	m.handleEvent(want)
+	last := m.items[len(m.items)-1]
+	if last.kind != chatItemSys || !strings.Contains(last.hang, "Timer: tea.") {
+		t.Fatalf("last chat item = %+v, want the timer notice", last)
+	}
+}
+
 func TestBridgePreservesOrder(t *testing.T) {
 	bus := events.NewBus()
 	bridge := newEventBridge(64)
