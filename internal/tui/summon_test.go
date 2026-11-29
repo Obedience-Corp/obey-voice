@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"github.com/Obedience-Corp/obey-voice/internal/namegate"
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
 	"strings"
 	"testing"
@@ -183,8 +184,8 @@ func TestNameSummonOffInstallsNothing(t *testing.T) {
 // summon in front of its persona selector, which otherwise answers everything.
 func TestNameSummonGatesAProductSessionWithPersonaSelection(t *testing.T) {
 	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
-	orig := listCast
-	listCast = func() ([]*persona.Profile, error) {
+	orig := namegate.ListCast
+	namegate.ListCast = func() ([]*persona.Profile, error) {
 		return []*persona.Profile{
 			{ID: "obey", DisplayName: "Obey", Aliases: []string{"Obi"}},
 			{ID: "jarvis", DisplayName: "Jarvis"},
@@ -192,7 +193,7 @@ func TestNameSummonGatesAProductSessionWithPersonaSelection(t *testing.T) {
 			nil,
 		}, nil
 	}
-	t.Cleanup(func() { listCast = orig })
+	t.Cleanup(func() { namegate.ListCast = orig })
 
 	rt, infos := nameSummonRuntime(t, &config.Config{
 		NameSummonEnabled: true,

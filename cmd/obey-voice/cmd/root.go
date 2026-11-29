@@ -719,6 +719,7 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 		}
 		fmt.Printf("  Resuming session %s (%d turns)\n", rt.SessionID, len(rt.Seed))
 	}
+	defer installNameGate(rt, os.Stdout)()
 	// Both plain CLI and native desktop/terminal now use the same prepared
 	// binding, restore, selector and persistence boundary.
 	rt.Pipeline.StartTimers()
