@@ -457,6 +457,12 @@ or `yo`. So "Obey, what's the time?" and "hey obey what's the time" both open a
 turn, while "what's for dinner?" and "I told Obey earlier" are dropped, with a
 line in the conversation naming what was ignored.
 
+With several personas, any of their names addresses the conversation:
+"Jarvis, take over" is let through while Samantha is the one talking, and the
+conversation switches to Jarvis. So are the other ways of picking a persona,
+such as "switch to Jarvis". Speech that names nobody is dropped, including a
+follow-up to the persona you were just talking to.
+
 The talk key always bypasses the gate: pressing it *is* addressing the agent, so
 a held key answers whatever you say, name or no name. `Ctrl+G` mute keeps the
 gate deaf — nothing is listening, so there is nothing to summon — and the agent

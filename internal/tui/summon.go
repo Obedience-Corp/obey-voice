@@ -2,8 +2,11 @@ package tui
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"sync/atomic"
+
+	"github.com/Obedience-Corp/obey-voice/internal/persona"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
@@ -22,11 +25,19 @@ type summonGate struct {
 	// keyTurn is shared with the pipeline goroutine that evaluates the gate,
 	// which is why it is atomic and not a plain bool on the model.
 	keyTurn *atomic.Bool
+	// namesAnotherPersona is the session's own test for an utterance that
+	// picks a persona by one of its exact forms ("@jarvis", "switch to
+	// Jarvis"). Nil in a session with no persona selection.
+	namesAnotherPersona func(string) bool
 }
 
 // veto is the pipeline's AddressGate. An empty string lets the turn run.
 func (g *summonGate) veto(text string) string {
 	if g.keyTurn.Load() {
+		return ""
+	}
+	// Picking a persona is addressing one, whatever words it takes.
+	if g.namesAnotherPersona != nil && g.namesAnotherPersona(text) {
 		return ""
 	}
 	return g.gate.Veto(text)
@@ -40,8 +51,11 @@ func (g *summonGate) names() string {
 // addressGate builds this session's name summon and returns the pipeline hook.
 // Nil when the persona has no name to answer to: a matcher with no wake words
 // matches nothing, and installing it would silently swallow every utterance.
-func (m *conversationModel) addressGate(cfg *config.Config) func(string) string {
-	gate, err := summon.NewGate(m.agentName, cfg.NameSummonAliases)
+//
+// others are further names that address the session: the rest of the cast in
+// a session where saying a persona's name selects it.
+func (m *conversationModel) addressGate(cfg *config.Config, others ...string) func(string) string {
+	gate, err := summon.NewGate(m.agentName, append(slices.Clone(cfg.NameSummonAliases), others...))
 	if err != nil {
 		return nil
 	}
@@ -50,6 +64,27 @@ func (m *conversationModel) addressGate(cfg *config.Config) func(string) string 
 	}
 	m.nameSummon = &summonGate{gate: gate, keyTurn: m.talkKeyTurn}
 	return m.nameSummon.veto
+}
+
+// listCast reads the personas on disk; tests replace it.
+var listCast = persona.List
+
+// castNames are the names and aliases of every persona that can be selected.
+// A persona that cannot be read is left out: it cannot answer either.
+func (m *conversationModel) castNames() []string {
+	profiles, err := listCast()
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, p := range profiles {
+		if p == nil || p.Inactive {
+			continue
+		}
+		names = append(names, p.DisplayName)
+		names = append(names, p.Aliases...)
+	}
+	return names
 }
 
 // keyOwnsTurn records whether the talk key opened the turn now in flight.
@@ -75,16 +110,21 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 		a.conversation.emit(events.Info{Message: nameSummonOffMessage})
 		return
 	}
-	// Persistent sessions route finalized input through the shared selector.
-	// Its admission path owns addressing and response identity, so an old
-	// per-turn gate would reject nameless follow-ups after a selection.
+	// A session with persona selection routes what it hears through the
+	// selector, which decides who answers. It does not decide whether anyone
+	// was spoken to: with one persona selected it answers everything. Name
+	// summon is that decision, so it stands in front of the selector, and
+	// there it has to know the whole cast: "Jarvis, ..." is addressed even
+	// while Samantha is the one talking, and the selector then switches.
+	var cast []string
 	if rt.Pipeline.AdmitInput != nil {
-		return
+		cast = a.conversation.castNames()
 	}
-	gate := a.conversation.addressGate(cfg)
+	gate := a.conversation.addressGate(cfg, cast...)
 	if gate == nil {
 		return
 	}
+	a.conversation.nameSummon.namesAnotherPersona = rt.Pipeline.NamesOtherPersona
 	rt.Pipeline.AddressGate = gate
 	a.conversation.appendActivity("name summon", a.conversation.nameSummon.names(), 0)
 }

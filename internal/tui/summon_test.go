@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"github.com/Obedience-Corp/obey-voice/internal/persona"
 	"strings"
 	"testing"
 
@@ -177,7 +178,21 @@ func TestNameSummonOffInstallsNothing(t *testing.T) {
 	}
 }
 
-func TestNameSummonSkipsLegacyGateWhenAdmissionOwnsAddressing(t *testing.T) {
+// A session with persona selection answers everything it hears once a persona
+// is selected, unless name summon stands in front of the selector. It used to
+// be skipped there, which made the setting do nothing in an ordinary chat.
+func TestNameSummonGatesASessionWithPersonaSelection(t *testing.T) {
+	orig := listCast
+	listCast = func() ([]*persona.Profile, error) {
+		return []*persona.Profile{
+			{ID: "obey", DisplayName: "Obey", Aliases: []string{"Obi"}},
+			{ID: "jarvis", DisplayName: "Jarvis"},
+			{ID: "retired", DisplayName: "Retired", Inactive: true},
+			nil,
+		}, nil
+	}
+	t.Cleanup(func() { listCast = orig })
+
 	rt, infos := nameSummonRuntime(t, &config.Config{
 		NameSummonEnabled: true,
 		NameSummonAliases: []string{"computer"},
@@ -186,15 +201,49 @@ func TestNameSummonSkipsLegacyGateWhenAdmissionOwnsAddressing(t *testing.T) {
 	rt.Pipeline.AdmitInput = func(context.Context, string, bool) (pipeline.ResponseAdmission, error) {
 		return pipeline.ResponseAdmission{}, nil
 	}
+	// The selector's own exact forms for picking a persona.
+	rt.Pipeline.NamesOtherPersona = func(input string) bool { return input == "switch to Jarvis" || input == "@jarvis hello" }
 	app := startSession(t, rt)
-	if rt.Pipeline.AddressGate != nil {
-		t.Fatal("legacy address gate remained with shared admission routing")
+
+	gate := rt.Pipeline.AddressGate
+	if gate == nil {
+		t.Fatal("name summon was on and the session answers everything: no gate in front of the selector")
 	}
-	if _, ok := activityDetail(app.conversation, "name summon"); ok {
-		t.Fatal("legacy name-summon activity appeared for shared admission routing")
+	for _, ignored := range []string{unaddressedUtterance, "I told Jarvis earlier", "Retired, are you there?"} {
+		if gate(ignored) == "" {
+			t.Errorf("%q was let through", ignored)
+		}
+	}
+	for _, addressed := range []string{
+		"Obey, what time is it?", "hey Obi what time is it", "computer, what time is it?",
+		"Jarvis, take over", // another persona by name: the selector switches
+		"switch to Jarvis", "@jarvis hello",
+	} {
+		if reason := gate(addressed); reason != "" {
+			t.Errorf("%q was vetoed: %s", addressed, reason)
+		}
+	}
+	detail, ok := activityDetail(app.conversation, "name summon")
+	if !ok || !strings.Contains(detail, "obey") || !strings.Contains(detail, "jarvis") || strings.Contains(detail, "retired") {
+		t.Errorf("activity detail = %q, want the cast's names", detail)
 	}
 	if len(*infos) != 0 {
 		t.Fatalf("unexpected warning: %v", *infos)
+	}
+}
+
+// With name summon off, a session with persona selection is as it was.
+func TestPersonaSelectionWithoutNameSummonHasNoGate(t *testing.T) {
+	rt, _ := nameSummonRuntime(t, &config.Config{VoiceFrontend: config.VoiceFrontendNLMS})
+	rt.Pipeline.AdmitInput = func(context.Context, string, bool) (pipeline.ResponseAdmission, error) {
+		return pipeline.ResponseAdmission{}, nil
+	}
+	app := startSession(t, rt)
+	if rt.Pipeline.AddressGate != nil {
+		t.Fatal("a gate was installed while name summon is off")
+	}
+	if _, ok := activityDetail(app.conversation, "name summon"); ok {
+		t.Error("the activity panel mentions a feature nobody turned on")
 	}
 }
 
