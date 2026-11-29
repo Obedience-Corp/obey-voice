@@ -87,3 +87,82 @@ func TestApplicationStartedFromOutsideTheRepositoryIsTheSameOne(t *testing.T) {
 		t.Errorf("a first run outside the repository did not seed the shipped personas:\n%s", personas)
 	}
 }
+
+// A product is its own thing to the person using it: its name and command in
+// what it prints, and directories that share nothing with Obey Voice's. Text
+// can be checked by reading it, but a stray directory only shows on disk, so
+// after a first run nothing under the home or temp directory may be named for
+// Obey Voice.
+func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the application")
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(t.TempDir(), "built-product")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	build.Dir = filepath.Join(root, "examples/product")
+	if msg, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build in examples/product: %v\n%s", err, msg)
+	}
+
+	home, tmp := t.TempDir(), t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		// Started from the home directory: the launch directory is reported
+		// by `paths`, and this repository's own is named obey-voice.
+		cmd.Dir = home
+		cmd.Env = []string{"HOME=" + home, "TMPDIR=" + tmp, "PATH=" + os.Getenv("PATH"), "NO_COLOR=1"}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+
+	help := run("--help")
+	if !strings.Contains(help, "Example Voice — an example product") || !strings.Contains(help, "example [command]") {
+		t.Errorf("--help does not introduce the product:\n%.500s", help)
+	}
+	if strings.Contains(help, "obey-voice [command]") || strings.Contains(help, "Obey Voice —") {
+		t.Errorf("--help introduces Obey Voice:\n%.500s", help)
+	}
+
+	paths := run("paths", "--json")
+	if !strings.Contains(paths, `"app_slug": "example-voice"`) ||
+		!strings.Contains(paths, filepath.Join(home, ".obey", "agents", "voice", "example-voice")) ||
+		!strings.Contains(paths, filepath.Join(home, ".cache", "example-voice", "models")) {
+		t.Errorf("paths are not the product's own:\n%s", paths)
+	}
+	if strings.Contains(paths, "obey-voice") {
+		t.Errorf("a path is Obey Voice's:\n%s", paths)
+	}
+
+	// A first run that reads, seeds and writes.
+	if personas := run("persona", "list"); strings.TrimSpace(personas) == "" {
+		t.Error("persona list printed nothing")
+	}
+	run("config", "set", "vad_silence_duration", "0.9")
+	if got := run("config", "get", "vad_silence_duration"); !strings.Contains(got, "0.9") {
+		t.Errorf("the setting was not read back from the product's own file: %s", got)
+	}
+	written := 0
+	for _, dir := range []string{home, tmp} {
+		_ = filepath.WalkDir(dir, func(path string, _ os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			written++
+			if strings.Contains(strings.TrimPrefix(path, dir), "obey-voice") {
+				t.Errorf("the product wrote into something named for Obey Voice: %s", path)
+			}
+			return nil
+		})
+	}
+	if _, err := os.Stat(filepath.Join(home, ".obey", "agents", "voice", "example-voice", "config.yaml")); err != nil || written < 5 {
+		t.Errorf("the first run wrote %d paths and no config file (%v), so the check proves nothing", written, err)
+	}
+}

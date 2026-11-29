@@ -60,6 +60,8 @@ func LoadRaw() (*Config, error) {
 func loadLocked() (*Config, error) {
 	mu.Lock()
 	defer mu.Unlock()
+	// From here on the install root is in use; see SetProduct.
+	configRead.Store(true)
 
 	v.SetConfigFile(configFile)
 	v.SetConfigType("yaml")

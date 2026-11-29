@@ -113,3 +113,39 @@ func TestLauncherReducedMotionDoesNotTick(t *testing.T) {
 		t.Fatal("reduced motion changed the logo")
 	}
 }
+
+// The launcher is the first thing a product's user sees. It names the running
+// product, in both the full and the compact layout, and never Obey Voice.
+func TestLauncherNamesTheRunningProduct(t *testing.T) {
+	render := func() (full, compact string) {
+		m := newLauncher(&config.Config{}, nil)
+		m.width, m.height = 100, 32
+		return stripANSI(m.brandPlate(m.width)), stripANSI(m.compactView(40))
+	}
+	full, compact := render()
+	if !strings.Contains(full, "OBEY VOICE") || !strings.Contains(full, "voice · speed · signal") || !strings.Contains(compact, "OBEY VOICE") {
+		t.Fatalf("Obey Voice's own launcher changed:\n%s\n%s", full, compact)
+	}
+
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Tagline: "answers to its name"})
+	full, compact = render()
+	if !strings.Contains(full, "NORA") || !strings.Contains(full, "answers to its name") || !strings.Contains(compact, "NORA") {
+		t.Errorf("the product is not named:\n%s\n%s", full, compact)
+	}
+	if strings.Contains(full+compact, "OBEY") || strings.Contains(full, "speed") {
+		t.Errorf("the launcher still shows Obey Voice:\n%s\n%s", full, compact)
+	}
+
+	// No tagline: no empty line where it would have been. Measured on a
+	// terminal too short for the mark, where the plate is all there is.
+	plate := func() int {
+		m := newLauncher(&config.Config{}, nil)
+		m.width, m.height = 100, 10
+		return len(strings.Split(m.brandPlate(m.width), "\n"))
+	}
+	withTagline := plate()
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
+	if got := plate(); got != withTagline-1 {
+		t.Errorf("a product with no tagline drew a %d-line plate, want %d", got, withTagline-1)
+	}
+}

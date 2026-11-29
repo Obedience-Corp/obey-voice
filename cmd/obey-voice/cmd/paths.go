@@ -95,7 +95,7 @@ func collectPaths() pathsReport {
 	campaign := config.CampaignFor(workDir.Dir)
 	return pathsReport{
 		SchemaVersion: pathsSchemaVersion,
-		AppSlug:       config.AppSlug,
+		AppSlug:       config.CurrentProduct().Slug,
 		InstallRoot:   root,
 		ConfigFile:    config.ConfigFile(),
 		ServeDir:      filepath.Join(root, "serve"),
@@ -145,7 +145,7 @@ func runPaths(cmd *cobra.Command, report pathsReport, asJSON bool) error {
 		{"Work dir source", report.WorkDirSource + " (" + report.WorkDirSourceDetail + ")"},
 		{"Campaign", humanCampaign(report.Campaign)},
 	}
-	fmt.Fprintf(out, "\n  %s\n", titleStyle.Render("Obey Voice Paths"))
+	fmt.Fprintf(out, "\n  %s\n", titleStyle.Render(config.CurrentProduct().Name+" Paths"))
 	fmt.Fprintf(out, "  %s\n\n", dimStyle.Render("app slug: "+report.AppSlug))
 	for _, r := range rows {
 		fmt.Fprintf(out, "  %s  %s\n", keyStyle.Render(fmt.Sprintf("%-17s", r.label)), valueStyle.Render(r.path))

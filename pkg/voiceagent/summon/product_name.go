@@ -3,6 +3,7 @@ package summon
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
@@ -10,18 +11,29 @@ import (
 // productNamePattern also accepts the transcriber spellings "Obey-Voice",
 // "Obey - Voice", "Obey—Voice", "Obey_Voice" and "ObeyVoice". A comma, period
 // or line break never joins the words.
-var productNamePattern = func() *regexp.Regexp {
-	words := strings.Fields(config.AppName)
+//
+// The name is the running product's, which is fixed for the life of the
+// process outside tests, so the compiled pattern is kept per name.
+func productNamePattern() *regexp.Regexp {
+	name := config.CurrentProduct().Name
+	if cached, ok := productNamePatterns.Load(name); ok {
+		return cached.(*regexp.Regexp)
+	}
+	words := strings.Fields(name)
 	for i, word := range words {
 		words[i] = regexp.QuoteMeta(word)
 	}
-	return regexp.MustCompile(`(?i)\b` + strings.Join(words, `(?:[ \t]*[-_‐‑–—][ \t]*|[ \t]*)`) + `\b`)
-}()
+	pattern := regexp.MustCompile(`(?i)\b` + strings.Join(words, `(?:[ \t]*[-_‐‑–—][ \t]*|[ \t]*)`) + `\b`)
+	productNamePatterns.Store(name, pattern)
+	return pattern
+}
+
+var productNamePatterns sync.Map
 
 // productNameCovers reports whether text opens with the product name and the
 // opening name, consumed bytes long, is only part of it.
 func productNameCovers(text string, consumed int) bool {
-	loc := productNamePattern.FindStringIndex(text)
+	loc := productNamePattern().FindStringIndex(text)
 	return loc != nil && loc[0] == 0 && loc[1] > consumed
 }
 
@@ -32,7 +44,8 @@ func (r *Roster) NamedOnlyInProductName(text, personaID string) bool {
 	if r == nil {
 		return false
 	}
-	if !productNamePattern.MatchString(text) {
+	pattern, productName := productNamePattern(), config.CurrentProduct().Name
+	if !pattern.MatchString(text) {
 		return false
 	}
 	var names []string
@@ -50,17 +63,17 @@ func (r *Roster) NamedOnlyInProductName(text, personaID string) bool {
 		}
 		return false
 	}
-	canonical := productNamePattern.ReplaceAllLiteralString(text, config.AppName)
+	canonical := pattern.ReplaceAllLiteralString(text, productName)
 	if !mentioned(canonical) {
 		return false
 	}
-	product, haystack := mentionWords(config.AppName), mentionWords(canonical)
+	product, haystack := mentionWords(productName), mentionWords(canonical)
 	for _, name := range names {
 		if strings.Contains(name, product) && strings.Contains(haystack, name) {
 			return false
 		}
 	}
-	for _, segment := range productNamePattern.Split(text, -1) {
+	for _, segment := range pattern.Split(text, -1) {
 		if mentioned(segment) {
 			return false
 		}
