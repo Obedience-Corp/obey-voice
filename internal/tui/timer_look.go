@@ -80,6 +80,45 @@ func timerNameUpTo(t events.TimerView, limit int) string {
 	return string(name)
 }
 
+// stopwatchNameUpTo is a stopwatch's upper-case name cut to limit runes.
+func stopwatchNameUpTo(w events.StopwatchView, limit int) string {
+	name := []rune(strings.ToUpper(stopwatchEntryName(w)))
+	if len(name) > limit {
+		name = append(name[:limit-1], '…')
+	}
+	return string(name)
+}
+
+// stopwatchSweep is a stopwatch's running bar: one lit cell that steps along
+// the timer bar's cells each second, so a stopwatch reads as counting up
+// beside timers draining down.
+func stopwatchSweep(elapsed time.Duration) (before, lit, after string) {
+	at := int(max(elapsed, 0)/time.Second) % timerBarCells
+	return strings.Repeat("▱", at), "▰", strings.Repeat("▱", timerBarCells-at-1)
+}
+
+// stopwatchClock is a stopwatch's time so far, the way stripClock shows a
+// timer's time left.
+func stopwatchClock(elapsed time.Duration) string {
+	secs := int(max(elapsed, 0) / time.Second)
+	switch {
+	case secs >= 24*3600:
+		return fmt.Sprintf("%dd %02dh", secs/(24*3600), secs%(24*3600)/3600)
+	case secs >= 3600:
+		return fmt.Sprintf("%d:%02d:%02d", secs/3600, secs%3600/60, secs%60)
+	}
+	return fmt.Sprintf("%02d:%02d", secs/60, secs%60)
+}
+
+// renderStopwatch is one running stopwatch in the strip: name, a sweeping
+// cell where a timer's bar is, and the time so far counting up.
+func renderStopwatch(w events.StopwatchView, shownName string, now time.Time) string {
+	style := lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
+	elapsed := now.Sub(w.StartedAt)
+	before, lit, after := stopwatchSweep(elapsed)
+	return style.Render(shownName) + " " + timerEmptyStyle.Render(before) + style.Render(lit) + timerEmptyStyle.Render(after) + " " + style.Render(stopwatchClock(elapsed))
+}
+
 // timerFraction is how much of a timer is left, from 1 down to 0.
 func timerFraction(t events.TimerView, now time.Time) float64 {
 	if t.Length <= 0 {

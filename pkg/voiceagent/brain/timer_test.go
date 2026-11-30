@@ -124,6 +124,9 @@ func TestTimerDecodesEachAction(t *testing.T) {
 		"list ignores rest": {map[string]any{"action": "list", "label": "x"}, TimerRequest{Action: TimerList}},
 		"cancel":            {map[string]any{"action": "cancel", "id": "2"}, TimerRequest{Action: TimerCancel, ID: "2"}},
 		"cancel, no id":     {map[string]any{"action": "cancel"}, TimerRequest{Action: TimerCancel}},
+		"stopwatch start":   {map[string]any{"action": "start_stopwatch", "label": " run ", "in": "5m"}, TimerRequest{Action: StopwatchStart, Label: "run"}},
+		"stopwatch stop":    {map[string]any{"action": "stop_stopwatch", "id": "4"}, TimerRequest{Action: StopwatchStop, ID: "4"}},
+		"stopwatch, no id":  {map[string]any{"action": "stop_stopwatch"}, TimerRequest{Action: StopwatchStop}},
 	} {
 		got := decodeTimer([]api.ToolCall{timerCall(tc.args)}, true, true, "")
 		if got.Request == nil || *got.Request != tc.want {

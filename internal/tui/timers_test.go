@@ -211,7 +211,7 @@ func TestTimersCommandListsAndCancels(t *testing.T) {
 		}
 		return nil, nil, nil
 	}
-	if got := m.timersNotice(stripNow); !strings.Contains(got, "1. tea, 4:32 left") || !strings.Contains(got, "3. call the vet, at 5:00 PM") {
+	if got := strings.Join(m.timersNotices(stripNow), "\n"); !strings.Contains(got, "1. tea, 4:32 left") || !strings.Contains(got, "3. call the vet, at 5:00 PM") {
 		t.Fatalf("notice = %q", got)
 	}
 	for _, tc := range []struct {
@@ -284,5 +284,97 @@ func TestScheduledPromptShowsAsTheTimers(t *testing.T) {
 	last := stripANSI(m.items[len(m.items)-1].sys)
 	if !strings.Contains(last, "⏰ Scheduled · due 4:01 PM") || !strings.Contains(last, "draw a cat") {
 		t.Fatalf("chat line = %q", last)
+	}
+}
+
+// A running stopwatch has its own row after the timers, counting up, and
+// keeps the strip and its tick alive with no timer set.
+func TestStopwatchRowCountsUp(t *testing.T) {
+	m := sizedConversation(t, 100, 30)
+	run := events.StopwatchView{ID: "4", Label: "run", StartedAt: stripNow.Add(-(12*time.Minute + 3*time.Second))}
+	m.handleEvent(events.TimersChanged{Stopwatches: []events.StopwatchView{run}})
+	if m.ensureTimerTick() == nil {
+		t.Fatal("no tick with only a stopwatch running")
+	}
+	lines := m.timerLines(stripNow)
+	if len(lines) != 1 || stripANSI(lines[0]) != "TIMERS ▸ RUN ▱▱▱▰▱▱▱▱▱▱ 12:03" {
+		t.Fatalf("stopwatch row = %q", stripANSI(strings.Join(lines, " / ")))
+	}
+	if got := stripANSI(m.timerLines(stripNow.Add(time.Second))[0]); got != "TIMERS ▸ RUN ▱▱▱▱▰▱▱▱▱▱ 12:04" {
+		t.Fatalf("a second later = %q", got)
+	}
+
+	m.handleEvent(events.TimersChanged{Timers: stripTimers(), Stopwatches: []events.StopwatchView{run, {ID: "5", StartedAt: stripNow.Add(-2 * time.Hour)}}})
+	lines = m.timerLines(stripNow)
+	want := []string{
+		"TIMERS ▸ TEA          ▰▰▰▰▰▱▱▱▱▱ 04:32",
+		"       ▸ TIMER        ▰▰▰▰▰▰▰▰▱▱ 00:45",
+		"       ▸ CALL THE VET @ 5:00 PM",
+		"       ▸ RUN          ▱▱▱▰▱▱▱▱▱▱ 12:03",
+		"       ▸ STOPWATCH    ▰▱▱▱▱▱▱▱▱▱ 2:00:00",
+	}
+	if len(lines) != len(want) {
+		t.Fatalf("rows = %q", stripANSI(strings.Join(lines, " / ")))
+	}
+	for i, w := range want {
+		if got := stripANSI(lines[i]); got != w {
+			t.Fatalf("row %d = %q, want %q", i, got, w)
+		}
+	}
+	if got := strings.Join(m.timersNotices(stripNow), "\n"); !strings.Contains(got, "1. tea, 4:32 left") || !strings.Contains(got, "Stopwatches: 4. run, 12:03 so far; 5. stopwatch, 2:00:00 so far · /stopwatch stop N") {
+		t.Fatalf("notice = %q", got)
+	}
+
+	short := sizedConversation(t, 100, 15)
+	short.handleEvent(events.TimersChanged{Timers: stripTimers(), Stopwatches: []events.StopwatchView{run}})
+	if lines := short.timerLines(stripNow); len(lines) != 3 || !strings.Contains(stripANSI(lines[2]), "+2 more") {
+		t.Fatalf("a stopwatch is not counted when the rows run out: %q", stripANSI(strings.Join(lines, " / ")))
+	}
+}
+
+func TestStopwatchCommandStartsAndStops(t *testing.T) {
+	m := sizedConversation(t, 100, 30)
+	var started []string
+	var stopRefs []string
+	m.deps.startStopwatch = func(label string) (timers.Stopwatch, error) {
+		started = append(started, label)
+		if label == "broken" {
+			return timers.Stopwatch{}, errors.New("disk full")
+		}
+		return timers.Stopwatch{ID: "4", Label: label, StartedAt: time.Now()}, nil
+	}
+	m.deps.stopStopwatch = func(ref string) (*timers.Stopwatch, []timers.Stopwatch, error) {
+		stopRefs = append(stopRefs, ref)
+		switch ref {
+		case "4":
+			return &timers.Stopwatch{ID: "4", Label: "run", StartedAt: time.Now().Add(-(3*time.Minute + 2*time.Second))}, nil, nil
+		case "":
+			return nil, []timers.Stopwatch{{ID: "4", Label: "run"}, {ID: "5"}}, nil
+		}
+		return nil, nil, nil
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"the", "run"}, "Started 4. the run · /stopwatch stop 4"},
+		{nil, "Started 4. stopwatch"},
+		{[]string{"broken"}, "disk full"},
+		{[]string{"stop", "4"}, "Stopped run at 3:02"},
+		{[]string{"stop"}, "2 stopwatches are running"},
+		{[]string{"stop", "walk"}, `No stopwatch matches "walk"`},
+	} {
+		m.runStopwatchCommand(tc.args)
+		if got := stripANSI(m.View()); !strings.Contains(got, tc.want) {
+			t.Fatalf("/stopwatch %v: view lacks %q", tc.args, tc.want)
+		}
+	}
+	if strings.Join(started, ",") != "the run,,broken" || strings.Join(stopRefs, ",") != "4,,walk" {
+		t.Fatalf("started %q, stopped %q", started, stopRefs)
+	}
+	m.deps.startStopwatch, m.deps.stopStopwatch = nil, nil
+	m.runStopwatchCommand(nil)
+	if !strings.Contains(stripANSI(m.View()), "Stopwatches are not available") {
+		t.Fatal("no message without timers")
 	}
 }
