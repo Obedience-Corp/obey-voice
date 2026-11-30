@@ -90,3 +90,62 @@ func TestStandingAsidePausesTheVoiceLoopWithoutEndingIt(t *testing.T) {
 		t.Fatal("the loop did not shut down")
 	}
 }
+
+// lapsingRest lets the loop listen for a moment at a time: nobody ever speaks,
+// so every listen lapses.
+type lapsingRest struct{ rests chan struct{} }
+
+func (r lapsingRest) Rest(ctx context.Context, idle func()) (context.Context, func() bool, bool) {
+	idle()
+	select {
+	case r.rests <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, false
+	}
+	listen, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	return listen, func() bool {
+		lapsed := listen.Err() != nil && ctx.Err() == nil
+		cancel()
+		return lapsed
+	}, true
+}
+
+// An assistant that is asleep listens only when there is a reason to, and
+// stops when nobody turns out to be speaking to it. That stop is not a failed
+// turn and not a shutdown.
+func TestListeningThatLapsesReturnsTheLoopToResting(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	source := &listeningSTT{started: make(chan struct{}, 64)}
+	bus := events.NewBus()
+	var complaints []string
+	events.Subscribe(bus, func(e events.Error) { complaints = append(complaints, e.Message) })
+	events.Subscribe(bus, func(e events.Info) { complaints = append(complaints, e.Message) })
+	p := &pipeline.Pipeline{Brain: &appTestBrain{}, STT: source, Events: bus}
+	rest := lapsingRest{rests: make(chan struct{})}
+
+	ended := make(chan error, 1)
+	go func() { ended <- RunWith(ctx, p, strings.NewReader(""), false, true, Hooks{Rest: rest}) }()
+	// More rounds than the three failures that switch a voice loop to text.
+	for round := range 6 {
+		select {
+		case <-rest.rests:
+		case err := <-ended:
+			t.Fatalf("the loop ended (%v) in round %d", err, round)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("round %d: the loop did not go back to resting", round)
+		}
+	}
+	if len(complaints) != 0 {
+		t.Fatalf("lapsed listening was reported as a failure: %q", complaints)
+	}
+	cancel()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the loop did not shut down while resting")
+	}
+}

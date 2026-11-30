@@ -295,3 +295,28 @@ func TestSleepClosesTheWakeAndFollowUpWindows(t *testing.T) {
 	var none *Gate
 	none.Sleep()
 }
+
+func TestAwakeUntilIsTheLaterOfTheTwoWindows(t *testing.T) {
+	now := time.Unix(1000, 0)
+	gate, _ := NewGate("Juno", nil, WithWake(20*time.Second), WithFollowUp(8*time.Second), withClock(func() time.Time { return now }))
+	if !gate.AwakeUntil().IsZero() {
+		t.Fatal("a gate nobody has spoken to is awake")
+	}
+	gate.Woke()
+	if got := gate.AwakeUntil(); !got.Equal(now.Add(20 * time.Second)) {
+		t.Fatalf("after the name: awake until %v", got)
+	}
+	now = now.Add(18 * time.Second)
+	gate.ReplyEnded()
+	if got := gate.AwakeUntil(); !got.Equal(now.Add(8 * time.Second)) {
+		t.Fatalf("after a reply: awake until %v, want the follow-up window's end", got)
+	}
+	now = now.Add(9 * time.Second)
+	if !gate.AwakeUntil().IsZero() {
+		t.Fatal("still awake after both windows closed")
+	}
+	var none *Gate
+	if !none.AwakeUntil().IsZero() {
+		t.Fatal("no gate is awake")
+	}
+}

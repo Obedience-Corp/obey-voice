@@ -55,6 +55,9 @@ type liveWake struct {
 	logf     func(string, ...any)
 	now      func() time.Time
 
+	// stopped is told once if the listener stops hearing; may be nil.
+	stopped func(error)
+
 	lastPlayback time.Time
 	failed       bool
 }
@@ -128,6 +131,9 @@ func (w *liveWake) write(samples []float32) {
 		if !w.failed {
 			w.failed = true
 			w.logf("live name listener stopped hearing: %v", err)
+			if w.stopped != nil {
+				w.stopped(err)
+			}
 		}
 		return
 	}
@@ -158,6 +164,38 @@ func installLiveWake(p *pipeline.Pipeline, bus *events.Bus, gate *summon.Gate, l
 	}
 	w.heard = func(hit kws.Hit, at time.Time) {
 		gate.Woke()
+		bus.Emit(events.NameHeard{Name: hit.Name, At: at})
+	}
+	return startLiveWake(p.Capture, w), nil
+}
+
+// ListenForNames runs the keyword listener on p's microphone for a host that
+// owns its own name summon (Options.ExternalAddressing), where
+// Options.NameSummonLive does not apply. Each of names it hears becomes an
+// events.NameHeard on bus; names the keyword model cannot spell are left out,
+// and it is an error if that leaves none. The agent's own voice is not
+// reported. Nothing is decided here: the host chooses what a name heard
+// means. stopped, if not nil, is called once if the listener stops hearing.
+// The returned function ends the listener and releases its model.
+func ListenForNames(p *pipeline.Pipeline, bus *events.Bus, cfg *config.Config, names []string, stopped func(error)) (stop func(), err error) {
+	if p == nil || p.Capture == nil {
+		return nil, errors.New("voiceagent: no microphone to listen for names on")
+	}
+	var spellable []string
+	for _, name := range names {
+		if kws.CheckName(name) == nil {
+			spellable = append(spellable, name)
+		}
+	}
+	listener, err := openNameListener(cfg, spellable)
+	if err != nil {
+		return nil, err
+	}
+	w := &liveWake{listener: listener, logf: func(string, ...any) {}, stopped: stopped}
+	if p.Player != nil {
+		w.playing = p.Player.IsPlaying
+	}
+	w.heard = func(hit kws.Hit, at time.Time) {
 		bus.Emit(events.NameHeard{Name: hit.Name, At: at})
 	}
 	return startLiveWake(p.Capture, w), nil
