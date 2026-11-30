@@ -261,6 +261,7 @@ func newConversation(agentName string) conversationModel {
 	input.KeyMap.InsertNewline.SetKeys("ctrl+j", "ctrl+enter", "alt+enter", "shift+enter")
 	input.KeyMap.InsertNewline.SetHelp("ctrl+j", "new line")
 	input.SetHeight(conversationInputHeight)
+	paintComposer(&input)
 	input.Focus()
 
 	return conversationModel{

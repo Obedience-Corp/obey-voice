@@ -30,10 +30,17 @@ const (
 )
 
 var (
-	timerLabelStyle = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
-	timerDoneStyle  = lipgloss.NewStyle().Bold(true).Foreground(colorSelect)
-	timerEmptyStyle = lipgloss.NewStyle().Foreground(colorDim)
+	timerLabelStyle lipgloss.Style
+	timerDoneStyle  lipgloss.Style
+	timerEmptyStyle lipgloss.Style
 )
+
+// buildTimerStyles rebuilds the timer strip's styles.
+func buildTimerStyles() {
+	timerLabelStyle = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
+	timerDoneStyle = lipgloss.NewStyle().Bold(true).Foreground(colorSelect)
+	timerEmptyStyle = lipgloss.NewStyle().Foreground(colorDim)
+}
 
 // timerScrambleGlyphs are what a fired timer's name cycles through before
 // it resolves.
