@@ -308,6 +308,13 @@ resolves into `NAME ▸ DONE` for a few seconds while its notice is spoken.
 one at once, without asking the persona. The desktop app shows the timers in
 its conversation too, with a button to cancel each one.
 
+A running stopwatch shows under the timers with its time so far counting up
+and a cell stepping along where a timer's bar is. Ask the persona to time
+something, or type `/stopwatch run` to start one and `/stopwatch stop` to stop
+it and see how long it ran; with several running, `/stopwatch stop N` or
+`/stopwatch stop run` picks one. `/timers` lists them with the timers. The
+desktop app does not show stopwatches yet.
+
 `/help` lists every available command. `/settings` opens the TUI settings
 screen and returns to the conversation when you press `Esc` or `q`. Slash
 commands are local. Opening a manager pauses listening; leaving it restores
