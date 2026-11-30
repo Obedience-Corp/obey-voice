@@ -137,7 +137,9 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		m.activityFocused = false
 		m.followChat = true
 		label := e.Speaker
-		if label == "" {
+		if e.Scheduled != "" {
+			label = "⏰ " + e.Scheduled
+		} else if label == "" {
 			label = m.currentLiveSpeakerLabel()
 		}
 		display := utterance.DisplayText(e.Text, e.Utterance)

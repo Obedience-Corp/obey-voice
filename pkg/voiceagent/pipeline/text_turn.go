@@ -75,6 +75,8 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	// heard last, not whoever typed.
 	if isContinuation {
 		input = continuation.admission.Request
+	} else if due, ok := duePromptFrom(ctx); ok && !background && !isRetry {
+		p.emitResponse(metrics, events.UserInput{Text: due.Prompt, Scheduled: due.shownAs})
 	} else if !background && !isRetry {
 		p.emitResponse(metrics, events.UserInput{Text: input})
 	}
@@ -182,6 +184,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 
 	// Peer replies and group discussions have tools disabled; their prose
 	// cannot become a fresh user work request through promise repair.
+	_, scheduled := duePromptFrom(ctx)
 	repair := &promiseRepairState{enabled: len(chatmedia.Input(ctx)) == 0 && !isContinuation && admission.Discussion == nil && p.failedRouteRepairEnabled()}
 	streamOpts := brain.StreamOptions{
 		RetryInput:        isRetry,
@@ -199,7 +202,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
 		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
-		Timers:            !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers(),
+		Timers:            !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers() && !scheduled,
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),

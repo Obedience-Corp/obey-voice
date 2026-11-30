@@ -27,3 +27,18 @@ func Speaker(ctx context.Context) string {
 	speaker, _ := ctx.Value(speakerKey{}).(string)
 	return speaker
 }
+
+type personaKey struct{}
+
+// WithPersona asks admission to answer with the persona id names, as when a
+// timer that persona set runs its prompt, instead of reading an address from
+// the input's text.
+func WithPersona(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, personaKey{}, id)
+}
+
+// Persona is the persona WithPersona asked for; empty when none was.
+func Persona(ctx context.Context) string {
+	id, _ := ctx.Value(personaKey{}).(string)
+	return id
+}

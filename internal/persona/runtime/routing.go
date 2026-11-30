@@ -42,7 +42,9 @@ func (s *Selector) Route(ctx context.Context, input string, background bool) (pi
 	}
 	admitted.AgentMentionName = agentMentionName(roster)
 	bare := false
-	if !background {
+	if id := admission.Persona(ctx); id != "" && !background {
+		s.selectScheduled(ctx, id)
+	} else if !background {
 		exact := roster.ResolveForegroundControl(input)
 		switch exact.Kind {
 		case summon.ExactControlValid:
@@ -87,6 +89,23 @@ func (s *Selector) Route(ctx context.Context, input string, background bool) (pi
 		admitted.LocalReply = envelope.DisplayName + " here."
 	}
 	return admitted, nil
+}
+
+// selectScheduled hands the conversation to the persona whose timer prompt
+// is running, when it can take it and hand it back. Otherwise the selected
+// persona answers: a timer never makes a one-way switch.
+func (s *Selector) selectScheduled(ctx context.Context, id string) {
+	if id == s.Snapshot().PersonaID {
+		return
+	}
+	profile, err := s.opts.Catalog.Load(id)
+	if err != nil || profile.Inactive {
+		return
+	}
+	if _, ok := s.canTakeOver(profile); !ok || s.refuseOneWaySwitch(summon.Address{PersonaID: id}) != nil {
+		return
+	}
+	_, _ = s.Select(ctx, id, "timer")
 }
 
 // NamesOtherPersona reports whether input addresses a known persona other
