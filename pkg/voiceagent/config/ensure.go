@@ -50,6 +50,11 @@ func EnsureRuntimeAssetsProgress(ctx context.Context, cfg *Config, req AssetRequ
 		return err
 	}
 	dir := ModelsDirFrom(cfg)
+	// Said before anything is put there, so the other products sharing the
+	// folder know this one uses it even if it never records what it needs.
+	if err := NoteModelsFolder(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not note the models folder in %s: %v\n", ConfigDir(), err)
+	}
 	// A product that downloaded its own copy before products shared a folder
 	// brings it along, so nothing below is fetched a second time. A failure
 	// costs a download, not the run.

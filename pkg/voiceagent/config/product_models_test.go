@@ -241,17 +241,30 @@ func TestAdoptProductModels(t *testing.T) {
 	if err := os.Link(filepath.Join(shared, "parakeet/encoder.onnx"), filepath.Join(old, "parakeet/encoder.onnx")); err != nil {
 		t.Skipf("no hard links here: %v", err)
 	}
+	// A cache's link to its blob, the same in both: the old link goes. One
+	// that points somewhere else stays.
+	for _, dir := range []string{shared, old} {
+		if err := os.Symlink("../encoder.onnx", filepath.Join(dir, "parakeet", "snapshot")); err != nil {
+			t.Skipf("no symlinks here: %v", err)
+		}
+	}
 	// Both have it and they are separate copies: the old stays, untouched,
 	// and nothing is merged into the shared one.
 	writeModel(t, filepath.Join(shared, "phonon/model.bin"))
 	writeModel(t, filepath.Join(old, "phonon/model.bin"))
 	writeModel(t, filepath.Join(old, "phonon/extra.bin"))
+	if err := os.Symlink("model.bin", filepath.Join(shared, "phonon", "current")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("extra.bin", filepath.Join(old, "phonon", "current")); err != nil {
+		t.Fatal(err)
+	}
 
 	done, err := AdoptProductModels(old, shared)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(done.Moved, []string{"speaker"}) || done.Duplicates != 1 || !slices.Equal(done.Left, []string{"phonon"}) {
+	if !slices.Equal(done.Moved, []string{"speaker"}) || done.Duplicates != 2 || !slices.Equal(done.Left, []string{"phonon"}) {
 		t.Fatalf("adoption = %+v", done)
 	}
 	for _, want := range []string{"speaker/titanet.onnx", "parakeet/encoder.onnx", "phonon/model.bin"} {
@@ -267,8 +280,8 @@ func TestAdoptProductModels(t *testing.T) {
 			t.Errorf("old %s is still there", gone)
 		}
 	}
-	for _, kept := range []string{"phonon/model.bin", "phonon/extra.bin"} {
-		if _, err := os.Stat(filepath.Join(old, kept)); err != nil {
+	for _, kept := range []string{"phonon/model.bin", "phonon/extra.bin", "phonon/current"} {
+		if _, err := os.Lstat(filepath.Join(old, kept)); err != nil {
 			t.Errorf("a separate copy was removed: %s", kept)
 		}
 	}
@@ -307,4 +320,70 @@ func TestAdoptOwnModelsOnlyForAProductOnTheSharedFolder(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(old, "speaker/titanet.onnx")); err != nil {
 		t.Fatalf("the old folder was touched: %v", err)
 	}
+}
+
+// A product says which folder it downloads into before its first download.
+// From then on it shares the folder, record or no record: one that never got
+// as far as recording what it needs must not be read as needing nothing.
+func TestAProductThatNotedTheFolderSharesItBeforeItRecords(t *testing.T) {
+	root, models := installs(t)
+	writeModel(t, filepath.Join(models, "keyword/model.onnx"))
+	elsewhere := filepath.Join(t.TempDir(), "models")
+
+	asObeyVoice := func(t *testing.T) RequiredSet {
+		SetProductForTest(t, Product{Name: AppName, Slug: AppSlug})
+		SetConfigDirForTest(t, filepath.Join(root, AppSlug))
+		set := setNeeding(models)
+		if err := set.KeepForSiblings(); err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+
+	t.Run("noted, never recorded", func(t *testing.T) {
+		runAs(t, root, Product{Name: "Nora", Slug: "nora"})
+		if err := NoteModelsFolder(models); err != nil {
+			t.Fatal(err)
+		}
+		set := asObeyVoice(t)
+		if got := candidateNames(t, set); len(got) != 0 || !slices.Equal(set.LeftoversOnly, []string{"nora"}) {
+			t.Fatalf("candidates = %q, leftovers only = %q", got, set.LeftoversOnly)
+		}
+	})
+	t.Run("recorded for another folder, then moved here", func(t *testing.T) {
+		runAs(t, root, Product{Name: "Nora", Slug: "nora"})
+		if err := setNeeding(elsewhere, "keyword").Record(); err != nil {
+			t.Fatal(err)
+		}
+		if err := NoteModelsFolder(models); err != nil {
+			t.Fatal(err)
+		}
+		set := asObeyVoice(t)
+		if got := candidateNames(t, set); len(got) != 0 || !slices.Equal(set.LeftoversOnly, []string{"nora"}) {
+			t.Fatalf("candidates = %q, leftovers only = %q", got, set.LeftoversOnly)
+		}
+	})
+	t.Run("recorded here", func(t *testing.T) {
+		runAs(t, root, Product{Name: "Nora", Slug: "nora"})
+		if err := setNeeding(models).Record(); err != nil {
+			t.Fatal(err)
+		}
+		set := asObeyVoice(t)
+		if got := candidateNames(t, set); !slices.Equal(got, []string{"keyword"}) || len(set.LeftoversOnly) != 0 {
+			t.Fatalf("candidates = %q, leftovers only = %q", got, set.LeftoversOnly)
+		}
+	})
+	t.Run("noted for another folder", func(t *testing.T) {
+		runAs(t, root, Product{Name: "Nora", Slug: "nora"})
+		if err := os.Remove(filepath.Join(root, "nora", modelClaimsFile)); err != nil {
+			t.Fatal(err)
+		}
+		if err := NoteModelsFolder(elsewhere); err != nil {
+			t.Fatal(err)
+		}
+		set := asObeyVoice(t)
+		if got := candidateNames(t, set); !slices.Equal(got, []string{"keyword"}) || len(set.LeftoversOnly) != 0 {
+			t.Fatalf("candidates = %q, leftovers only = %q", got, set.LeftoversOnly)
+		}
+	})
 }

@@ -81,12 +81,23 @@ func AdoptProductModels(from, into string) (ModelsAdoption, error) {
 }
 
 // removeSameFiles removes each file under old that is the same file as its
-// counterpart under shared, then the folders that emptied. It never follows a
-// link and never compares by size or name alone.
+// counterpart under shared, and each link that reads the same as the shared
+// one, then the folders that emptied. It never follows a link and never
+// compares by size or name alone.
 func removeSameFiles(old, shared string) (int, error) {
 	info, err := os.Lstat(old)
 	if err != nil {
 		return 0, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		// A model cache links its files to the blobs that hold them. A link
+		// that says the same as the shared folder's link is the same entry.
+		target, err := os.Readlink(old)
+		other, otherErr := os.Readlink(shared)
+		if err != nil || otherErr != nil || target != other {
+			return 0, nil
+		}
+		return 1, os.Remove(old)
 	}
 	if !info.IsDir() {
 		other, err := os.Lstat(shared)

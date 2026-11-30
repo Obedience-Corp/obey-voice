@@ -45,6 +45,45 @@ type ModelClaims struct {
 	RecordedAt  time.Time `json:"recorded_at"`
 }
 
+// modelsFolderFile names the folder a product downloads into, in its install
+// folder. It is written before the first download, so a product is known to
+// use a folder from the moment it can have put anything there, whether or not
+// it ever gets as far as recording what it needs.
+const modelsFolderFile = "models-folder.json"
+
+type modelsFolderNote struct {
+	ModelsDir string `json:"models_dir"`
+}
+
+// NoteModelsFolder writes down that the running product keeps models in dir.
+func NoteModelsFolder(dir string) error {
+	dir = filepath.Clean(dir)
+	path := filepath.Join(ConfigDir(), modelsFolderFile)
+	if noted, ok := notedModelsFolder(ConfigDir()); ok && noted == dir {
+		return nil
+	}
+	data, err := json.Marshal(modelsFolderNote{ModelsDir: dir})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, append(data, '\n'))
+}
+
+func notedModelsFolder(install string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(install, modelsFolderFile))
+	if err != nil {
+		return "", false
+	}
+	var note modelsFolderNote
+	if json.Unmarshal(data, &note) != nil || strings.TrimSpace(note.ModelsDir) == "" {
+		return "", false
+	}
+	return note.ModelsDir, true
+}
+
 // Record writes this product's claims on its models folder to its install
 // folder, for the other products that share the folder to read.
 func (rs RequiredSet) Record() error {
@@ -66,19 +105,10 @@ func (rs RequiredSet) Record() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, modelClaimsFile+".*.tmp")
-	if err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, modelClaimsFile), append(data, '\n')); err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, modelClaimsFile))
+	return NoteModelsFolder(rs.ModelsDir)
 }
 
 // SiblingModels is what the other products installed for this user need from
@@ -115,36 +145,54 @@ func SiblingModelClaims(modelsDir string) (SiblingModels, error) {
 			continue
 		}
 		install := filepath.Join(root, slug)
-		data, err := os.ReadFile(filepath.Join(install, modelClaimsFile))
+		claims, recorded, err := readModelClaims(install, slug)
+		if err != nil {
+			return found, err
+		}
+		noted, hasNote := notedModelsFolder(install)
 		switch {
-		case err == nil:
-			var claims ModelClaims
-			if err := json.Unmarshal(data, &claims); err != nil {
-				return found, fmt.Errorf("%s's record of the models it needs (%s) cannot be read: %w", slug, filepath.Join(install, modelClaimsFile), err)
+		case recorded && sameFolder(claims.ModelsDir, modelsDir):
+			found.Claims = append(found.Claims, claims)
+		case hasNote:
+			// It downloads here and its record, if any, is for another
+			// folder: what it needs from this one is unknown.
+			if sameFolder(noted, modelsDir) {
+				found.Unrecorded = append(found.Unrecorded, slug)
 			}
-			if claims.Slug == "" {
-				claims.Slug = slug
-			}
-			if claims.Product == "" {
-				claims.Product = slug
-			}
-			if claims.Command == "" {
-				claims.Command = slug
-			}
-			if sameFolder(claims.ModelsDir, modelsDir) {
-				found.Claims = append(found.Claims, claims)
-			}
-		case errors.Is(err, os.ErrNotExist):
-			// A product with no record was built before products shared a
-			// folder. It keeps its models where it always did.
+		case !recorded:
+			// Neither file: built before products shared a folder. It keeps
+			// its models where it always did.
 			if sameFolder(unrecordedModelsDir(install, slug), modelsDir) {
 				found.Unrecorded = append(found.Unrecorded, slug)
 			}
-		default:
-			return found, fmt.Errorf("%s's record of the models it needs: %w", slug, err)
 		}
 	}
 	return found, nil
+}
+
+func readModelClaims(install, slug string) (ModelClaims, bool, error) {
+	path := filepath.Join(install, modelClaimsFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ModelClaims{}, false, nil
+	}
+	if err != nil {
+		return ModelClaims{}, false, fmt.Errorf("%s's record of the models it needs: %w", slug, err)
+	}
+	var claims ModelClaims
+	if err := json.Unmarshal(data, &claims); err != nil {
+		return ModelClaims{}, false, fmt.Errorf("%s's record of the models it needs (%s) cannot be read: %w", slug, path, err)
+	}
+	if claims.Slug == "" {
+		claims.Slug = slug
+	}
+	if claims.Product == "" {
+		claims.Product = slug
+	}
+	if claims.Command == "" {
+		claims.Command = slug
+	}
+	return claims, true, nil
 }
 
 // unrecordedModelsDir is where a product built before the shared folder keeps
