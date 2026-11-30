@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,17 @@ const (
 
 	lineLimit = 256
 )
+
+// ErrUnsupported means this system has no standby yet. Windows needs a
+// loopback port and a token where the others use a socket in a private
+// directory, and that is not built.
+var ErrUnsupported = errors.New("standby: not available on this system")
+
+var supported = runtime.GOOS != "windows"
+
+// redialEvery is how often a chat with nobody to hold looks again, for a
+// background conversation started after it. A var so tests can shrink it.
+var redialEvery = 2 * time.Second
 
 // ErrTaken means another background conversation for this product already
 // listens.
@@ -59,6 +71,9 @@ type Listener struct {
 // the socket lives in is 0700, which is the access check: only this user can
 // pause this user's assistant.
 func Listen(ctx context.Context, slug string, gate *Gate) (*Listener, error) {
+	if !supported {
+		return nil, ErrUnsupported
+	}
 	path := socketPath(slug)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("standby: create %s: %w", filepath.Dir(path), err)
@@ -147,28 +162,66 @@ func (l *Listener) serve(ctx context.Context, conn net.Conn) {
 	_, _ = io.Copy(io.Discard, conn)
 }
 
-// Hold pauses the product's background conversation, if one is running, until
-// release is called or this process ends. It returns after that conversation
-// has released the microphone. held is false when none is running, which is
-// the ordinary case and costs at most the dial timeout.
-func Hold(ctx context.Context, slug string) (release func(), held bool) {
-	release = func() {}
+// Keep holds the product's background conversation paused for as long as the
+// chat calling it runs, whichever of the two started first. It returns after
+// a background conversation already running has released the microphone;
+// usually none is, which costs at most the dial timeout. After that it keeps
+// looking, so one started later, or restarted, is paused too. release ends
+// it, and so does this process ending.
+func Keep(ctx context.Context, slug string) (release func()) {
+	if !supported {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	conn := hold(ctx, slug)
+	go func() {
+		defer close(done)
+		for {
+			if conn != nil {
+				stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+				// Held until the background conversation goes away or the
+				// chat does: any read result is one or the other.
+				_, _ = io.Copy(io.Discard, conn)
+				stop()
+				_ = conn.Close()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(redialEvery):
+			}
+			conn = hold(ctx, slug)
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
+}
+
+// hold dials the background conversation and asks it to stand aside. It
+// returns the connection that keeps it there, once the microphone is
+// released, or nil when nobody is listening.
+func hold(ctx context.Context, slug string) net.Conn {
 	dialer := net.Dialer{Timeout: dialTimeout}
 	conn, err := dialer.DialContext(ctx, "unix", socketPath(slug))
 	if err != nil {
-		return release, false
+		return nil
 	}
 	_ = conn.SetDeadline(time.Now().Add(2 * parkTimeout))
 	if _, err := io.WriteString(conn, "hold\n"); err != nil {
 		_ = conn.Close()
-		return release, false
+		return nil
 	}
 	reply, err := bufio.NewReader(io.LimitReader(conn, lineLimit)).ReadString('\n')
 	if err != nil || strings.TrimSpace(reply) != "ok" {
 		_ = conn.Close()
-		return release, false
+		return nil
 	}
 	_ = conn.SetDeadline(time.Time{})
-	var once sync.Once
-	return func() { once.Do(func() { _ = conn.Close() }) }, true
+	return conn
 }

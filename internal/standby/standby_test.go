@@ -2,6 +2,7 @@ package standby
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -136,6 +137,9 @@ func TestATurnThatEndsOnItsOwnIsNotAnInterruption(t *testing.T) {
 
 func socketDir(t *testing.T) {
 	t.Helper()
+	if !supported {
+		t.Skip("standby is not built for this system")
+	}
 	// Unix socket paths are short; the test's own temporary directory is not.
 	dir, err := os.MkdirTemp("", "sb")
 	if err != nil {
@@ -155,10 +159,7 @@ func TestAChatHoldsTheBackgroundConversationForAsLongAsItRuns(t *testing.T) {
 	}
 	defer listener.Close()
 
-	release, held := Hold(t.Context(), "nora")
-	if !held {
-		t.Fatal("the chat did not find the background conversation")
-	}
+	release := Keep(t.Context(), "nora")
 	select {
 	case <-l.pauses:
 	default:
@@ -197,14 +198,48 @@ func TestAChatThatDiesLetsGo(t *testing.T) {
 func TestNoBackgroundConversationIsTheOrdinaryCase(t *testing.T) {
 	socketDir(t)
 	start := time.Now()
-	release, held := Hold(t.Context(), "nora")
-	release()
-	if held {
-		t.Fatal("held a conversation that is not running")
-	}
+	release := Keep(t.Context(), "nora")
 	if took := time.Since(start); took > dialTimeout+100*time.Millisecond {
 		t.Fatalf("finding nobody took %s", took)
 	}
+	start = time.Now()
+	release()
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("letting go of nobody took %s", took)
+	}
+}
+
+// The chat can be the one that was opened first. A background conversation
+// started while it runs is paused too, and so is one that restarts.
+func TestABackgroundConversationStartedAfterTheChatIsPaused(t *testing.T) {
+	socketDir(t)
+	redialEvery = 20 * time.Millisecond
+	t.Cleanup(func() { redialEvery = 2 * time.Second })
+	release := Keep(t.Context(), "nora")
+	defer release()
+
+	for range 2 {
+		gate := NewGate()
+		l := startLoop(t, gate)
+		listener, err := Listen(t.Context(), "nora", gate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		within(t, "the pause of a conversation started under an open chat", l.pauses)
+		never(t, "a resume while the chat runs", l.resumes)
+		listener.Close()
+	}
+
+	gate := NewGate()
+	l := startLoop(t, gate)
+	listener, err := Listen(t.Context(), "nora", gate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	within(t, "the pause", l.pauses)
+	release()
+	within(t, "the resume after the chat closed", l.resumes)
 }
 
 func TestProductsDoNotPauseEachOther(t *testing.T) {
@@ -216,9 +251,7 @@ func TestProductsDoNotPauseEachOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if _, held := Hold(t.Context(), "juno"); held {
-		t.Fatal("another product's chat paused this one")
-	}
+	defer Keep(t.Context(), "juno")()
 	never(t, "a pause", l.pauses)
 }
 
@@ -228,7 +261,7 @@ func TestASecondBackgroundConversationIsRefusedAndAStaleSocketIsNot(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Listen(t.Context(), "nora", NewGate()); err != ErrTaken {
+	if _, err := Listen(t.Context(), "nora", NewGate()); !errors.Is(err, ErrTaken) {
 		t.Fatalf("second listener: %v, want ErrTaken", err)
 	}
 	first.Close()

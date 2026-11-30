@@ -36,6 +36,9 @@ type backgroundPause struct {
 	mic    microphone
 	summon *summon.Gate
 	out    io.Writer
+	// muted is whether pausing is what silenced the voice, so resuming does
+	// not unmute a conversation that was muted before.
+	muted bool
 }
 
 func (b *backgroundPause) Turn(ctx context.Context) (context.Context, func() bool) {
@@ -48,11 +51,19 @@ func (b *backgroundPause) Park(ctx context.Context) bool {
 
 func (b *backgroundPause) pause() {
 	b.rt.Pipeline.StopPlayback()
+	// Silent as well as deaf: a timer that comes due while the chat is open
+	// is the chat's to announce, not this conversation's.
+	if b.muted = !b.rt.Pipeline.OutputMuted(); b.muted {
+		b.rt.Pipeline.SetOutputMuted(true)
+	}
 	b.mic.Stop()
 	fmt.Fprintf(b.out, "  Paused: the %s chat is open. The microphone is released.\n", config.CurrentProduct().Name)
 }
 
 func (b *backgroundPause) resume(ctx context.Context) {
+	if b.muted {
+		b.rt.Pipeline.SetOutputMuted(false)
+	}
 	if err := b.mic.Start(ctx); err != nil {
 		fmt.Fprintf(b.out, "  The chat closed, but the microphone would not reopen: %v\n", err)
 		return
@@ -80,6 +91,9 @@ func standAsideForChat(ctx context.Context, rt *appTUI.ConversationRuntime, name
 	gate := standby.NewGate()
 	listener, err := standby.Listen(ctx, config.CurrentProduct().Slug, gate)
 	if err != nil {
+		if errors.Is(err, standby.ErrUnsupported) {
+			return nil, stop
+		}
 		if errors.Is(err, standby.ErrTaken) {
 			fmt.Fprintf(out, "  Another %s is already listening in the background. This one will not step aside for the chat.\n", config.CurrentProduct().Name)
 		} else {
@@ -93,12 +107,12 @@ func standAsideForChat(ctx context.Context, rt *appTUI.ConversationRuntime, name
 
 // holdBackground pauses the product's background conversation, if one is
 // running, for as long as the chat this process is about to open runs. It
-// returns once that conversation has released the microphone. release is
-// also what happens if this process dies.
+// returns once that conversation has released the microphone, and goes on to
+// pause one started while the chat is open. release is also what happens if
+// this process dies.
 func holdBackground() (release func()) {
 	if config.IsObeyVoice() {
 		return func() {}
 	}
-	release, _ = standby.Hold(context.Background(), config.CurrentProduct().Slug)
-	return release
+	return standby.Keep(context.Background(), config.CurrentProduct().Slug)
 }
