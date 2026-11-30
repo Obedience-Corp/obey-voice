@@ -307,11 +307,22 @@ func jsonNumberAt(s string, i int) (string, int) {
 }
 
 var (
-	jsonKeyStyle    = lipgloss.NewStyle().Foreground(colorAccent)
+	jsonKeyStyle    lipgloss.Style
+	jsonStringStyle lipgloss.Style
+	jsonNumberStyle lipgloss.Style
+	jsonBoolStyle   lipgloss.Style
+	jsonNullStyle   lipgloss.Style
+	jsonPunctStyle  lipgloss.Style
+	sectionStyle    lipgloss.Style
+)
+
+// buildWorkerStyles rebuilds the styles for a job's structured output.
+func buildWorkerStyles() {
+	jsonKeyStyle = lipgloss.NewStyle().Foreground(colorAccent)
 	jsonStringStyle = lipgloss.NewStyle().Foreground(colorAgent)
 	jsonNumberStyle = lipgloss.NewStyle().Foreground(colorHearing)
-	jsonBoolStyle   = lipgloss.NewStyle().Foreground(colorSpeak)
-	jsonNullStyle   = lipgloss.NewStyle().Foreground(colorDim).Italic(true)
-	jsonPunctStyle  = lipgloss.NewStyle().Foreground(colorDim)
-	sectionStyle    = lipgloss.NewStyle().Foreground(colorDim).Bold(true)
-)
+	jsonBoolStyle = lipgloss.NewStyle().Foreground(colorSpeak)
+	jsonNullStyle = lipgloss.NewStyle().Foreground(colorDim).Italic(true)
+	jsonPunctStyle = lipgloss.NewStyle().Foreground(colorDim)
+	sectionStyle = lipgloss.NewStyle().Foreground(colorDim).Bold(true)
+}

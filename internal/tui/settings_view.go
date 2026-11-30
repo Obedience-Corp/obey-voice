@@ -26,7 +26,11 @@ var sectionNames = [settingsSectionCount]string{
 }
 
 // groupStyle heads a list inside a section.
-var groupStyle = lipgloss.NewStyle().Foreground(colorNormal).Bold(true)
+var groupStyle lipgloss.Style
+
+func buildSettingsStyles() {
+	groupStyle = lipgloss.NewStyle().Foreground(colorNormal).Bold(true)
+}
 
 func (m settingsModel) View() string {
 	width := m.renderWidth()

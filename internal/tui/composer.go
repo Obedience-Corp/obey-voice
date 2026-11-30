@@ -355,6 +355,9 @@ func (m conversationModel) vimInputLabel(label string) string {
 		mode = "VISUAL"
 		color = lipgloss.Color("13")
 	}
+	if productPalette {
+		color = map[string]lipgloss.Color{"INSERT": colorStatus, "NORMAL": colorAccent, "VISUAL": colorSelect}[mode]
+	}
 	badge := lipgloss.NewStyle().Bold(true).Foreground(color).Render(mode)
 	return badge + "  " + label
 }

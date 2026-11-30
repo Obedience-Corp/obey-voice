@@ -47,6 +47,9 @@ import (
 // config.Product for the fields.
 type Product = config.Product
 
+// Palette is a product's colours in the terminal; see config.Palette.
+type Palette = config.Palette
+
 // Run is Main as product p. It has to be the first thing the program does:
 // the product decides where settings are read from.
 func Run(p Product) int {
