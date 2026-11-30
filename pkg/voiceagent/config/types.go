@@ -339,6 +339,9 @@ type Config struct {
 	// direct live turns, for timers and reminders the host keeps and
 	// announces. On by default.
 	VoiceTimers bool `mapstructure:"voice_timers"`
+	// VoiceTimerSound plays a short chime before a due timer's spoken line,
+	// or asks a text-only display to ring its bell. On by default.
+	VoiceTimerSound bool `mapstructure:"voice_timer_sound"`
 	// VoiceTodos offers the speaking Ollama persona the todo tool on its
 	// direct live turns: a working checklist it keeps for the conversation
 	// session. On by default.

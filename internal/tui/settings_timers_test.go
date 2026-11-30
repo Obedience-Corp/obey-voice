@@ -36,3 +36,15 @@ func TestTodoRowTogglesVoiceTodos(t *testing.T) {
 		t.Fatalf("row after toggle = %q", row.value)
 	}
 }
+
+func TestTimerSoundRowTogglesVoiceTimerSound(t *testing.T) {
+	saved := map[string]any{}
+	m := talkSettings(t, &config.Config{VoiceTimerSound: true}, saved)
+	if row := toolRowNamed(t, &m, "Timer sound"); row.key != "voice_timer_sound" || row.value != onOff(true) {
+		t.Fatalf("timer sound row = %+v", row)
+	}
+	m = enter(m)
+	if saved["voice_timer_sound"] != false || m.cfg.VoiceTimerSound || !strings.Contains(m.message, "Timer sound OFF") {
+		t.Fatalf("saved %v cfg %v message %q", saved["voice_timer_sound"], m.cfg.VoiceTimerSound, m.message)
+	}
+}

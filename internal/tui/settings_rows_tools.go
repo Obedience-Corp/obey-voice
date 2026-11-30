@@ -86,6 +86,12 @@ func (m settingsModel) toolRows() []settingRow {
 		run:  func(m *settingsModel) tea.Cmd { return m.toggleTimers() },
 	})
 	rows = append(rows, settingRow{
+		key: "voice_timer_sound", name: "Timer sound", kind: rowToggle,
+		value: onOff(cfg.VoiceTimerSound), applies: appliesNextConversation,
+		help: "Chime just before a due timer is said; the terminal bell where nothing is said.",
+		run:  func(m *settingsModel) tea.Cmd { return m.toggleTimerSound() },
+	})
+	rows = append(rows, settingRow{
 		key: "voice_todos", name: "Persona todo list", kind: rowToggle,
 		value: onOff(cfg.VoiceTodos), applies: appliesNextConversation,
 		help: "Let an Ollama persona keep a working checklist for the conversation.",
@@ -113,5 +119,16 @@ func (m *settingsModel) toggleTimers() tea.Cmd {
 	}
 	m.cfg.VoiceTimers = value
 	m.message = fmt.Sprintf("Timers and reminders %s; applies to the next conversation", enabledLabel(value))
+	return nil
+}
+
+func (m *settingsModel) toggleTimerSound() tea.Cmd {
+	value := !m.cfg.VoiceTimerSound
+	if err := m.save("voice_timer_sound", value); err != nil {
+		m.message = fmt.Sprintf("Failed to save the timer sound: %v", err)
+		return nil
+	}
+	m.cfg.VoiceTimerSound = value
+	m.message = fmt.Sprintf("Timer sound %s; applies to the next conversation", enabledLabel(value))
 	return nil
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,9 @@ func (m *conversationModel) timersChanged(e events.TimersChanged) {
 }
 
 func (m *conversationModel) timerFired(e events.TimerFired) {
+	if e.Sound == events.TimerBell && m.bell != nil {
+		_, _ = io.WriteString(m.bell, "\a")
+	}
 	now := time.Now()
 	m.timerStrip.done = e.Label
 	if m.timerStrip.done == "" {

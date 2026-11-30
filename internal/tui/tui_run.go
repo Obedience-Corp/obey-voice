@@ -58,6 +58,7 @@ func run(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, start
 		graphics := detectMediaGraphics(os.Getenv, os.Stdout)
 		defer graphics.close()
 		app.conversation.adoptGraphics(graphics)
+		app.conversation.bell = os.Stdout
 		return tea.NewProgram(app, tea.WithAltScreen(), tea.WithReportFocus()).Run()
 	})
 }

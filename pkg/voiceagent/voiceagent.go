@@ -584,6 +584,7 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 		logf("warning: %v", err)
 	}
 	p.Timers = sched
+	p.TimerSound = cfg.VoiceTimerSound
 	p.TodosDir = config.SessionsDir()
 	cleanups = append(cleanups, sched.Close)
 

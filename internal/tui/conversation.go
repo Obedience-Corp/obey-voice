@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
+	"io"
 	"sync/atomic"
 	"time"
 
@@ -32,8 +33,11 @@ type voiceTickMsg time.Time
 // input line. It renders purely from injected state — turn dispatch and event
 // bus wiring are layered on by later slices.
 type conversationModel struct {
-	media             mediaState
-	graphics          *mediaGraphics
+	media    mediaState
+	graphics *mediaGraphics
+	// bell is the terminal a due timer rings when nothing will be said; nil
+	// rings nothing, as in the desktop app.
+	bell              io.Writer
 	agentName         string
 	cfg               *config.Config
 	selection         events.PersonaSelection

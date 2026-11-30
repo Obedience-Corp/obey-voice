@@ -714,6 +714,10 @@
       "value": "direct",
       "source": "default"
     },
+    "voice_timer_sound": {
+      "value": true,
+      "source": "default"
+    },
     "voice_timers": {
       "value": true,
       "source": "default"
