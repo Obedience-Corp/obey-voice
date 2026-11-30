@@ -227,6 +227,29 @@ func ReplyProse(text string) string {
 	return strings.TrimSpace(strings.Join(kept, "\n"))
 }
 
+// WithoutCaptions omits the lines that only repeat the caption of a complete
+// image directive in the same reply. Such a line labels its picture; it is
+// not a sentence, so it says nothing about where the prose ended.
+func WithoutCaptions(text string) string {
+	if !strings.Contains(text, "![") {
+		return text
+	}
+	lines := strings.Split(SeparateImageReferences(text), "\n")
+	captions := map[string]bool{}
+	for _, line := range lines {
+		if m := replyImage.FindStringSubmatch(line); m != nil && strings.TrimSpace(m[1]) != "" {
+			captions[strings.TrimSpace(m[1])] = true
+		}
+	}
+	kept := lines[:0]
+	for _, line := range lines {
+		if !captions[strings.TrimSpace(line)] {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
+
 // SeparateImageReferences moves the references that end a line of prose onto
 // their own lines after it. Code, mentions followed by other text, and every
 // other line are left as written.
