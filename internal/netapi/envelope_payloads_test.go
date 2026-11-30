@@ -402,11 +402,11 @@ func TestTodoChangedEnvelopeCarriesThePersonaAndItsItems(t *testing.T) {
 	}
 }
 
-func TestTimersChangedEnvelopeCarriesThePendingTimers(t *testing.T) {
+func TestTimersChangedEnvelopeCarriesTimersAndStopwatches(t *testing.T) {
 	data, err := marshalEvent(events.TimersChanged{Timers: []events.TimerView{
 		{ID: "1", Label: "tea", DueAt: time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC), Length: 10 * time.Minute},
 		{ID: "2", DueAt: time.Date(2026, 11, 28, 16, 0, 0, 0, time.UTC)},
-	}})
+	}, Stopwatches: []events.StopwatchView{{ID: "3", Label: "run", StartedAt: time.Date(2026, 11, 28, 14, 30, 0, 0, time.UTC)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,6 +417,8 @@ func TestTimersChangedEnvelopeCarriesThePendingTimers(t *testing.T) {
 	want := map[string]any{"type": "timers_changed", "timers": []any{
 		map[string]any{"id": "1", "label": "tea", "due_at": "2026-11-28T15:00:00Z", "length_ms": float64(600000)},
 		map[string]any{"id": "2", "label": "", "due_at": "2026-11-28T16:00:00Z", "length_ms": float64(0)},
+	}, "stopwatches": []any{
+		map[string]any{"id": "3", "label": "run", "started_at": "2026-11-28T14:30:00Z"},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("envelope = %v, want %v", got, want)

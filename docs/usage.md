@@ -297,14 +297,23 @@ tasks; use **Stop all** for that. The same toggle is in **Settings → Worker**.
 Task details report when termination is unconfirmed. The chat footer also shows
 compact counts and a `/workers` hint instead of the task and tool summary.
 
-Pending timers and reminders show in a row above the composer, soonest first:
-each timer's name, a bar that drains as its time runs out, and its countdown,
-or a reminder's name and the time it is due. A timer turns amber in its last
+Pending timers and reminders show above the composer, one to a row, soonest
+first: each timer's name, a bar that drains as its time runs out, and its
+countdown, or a reminder's name and the time it is due. They take at most a
+fifth of the terminal's height; past that, the last row counts the rest and
+`/timers` lists them all. A timer turns amber in its last
 minute and pulses red in its last ten seconds. When one goes off, its name
 resolves into `NAME ▸ DONE` for a few seconds while its notice is spoken.
 `/timers` lists them, and `/timers cancel N` or `/timers cancel tea` cancels
-one at once, without asking the persona. The desktop app shows the same row in
-its conversation, with a button to cancel each timer.
+one at once, without asking the persona. The desktop app shows the timers in
+its conversation too, with a button to cancel each one.
+
+A running stopwatch shows under the timers with its time so far counting up
+and a cell stepping along where a timer's bar is. Ask the persona to time
+something, or type `/stopwatch run` to start one and `/stopwatch stop` to stop
+it and see how long it ran; with several running, `/stopwatch stop N` or
+`/stopwatch stop run` picks one. `/timers` lists them with the timers. The
+desktop app does not show stopwatches yet.
 
 `/help` lists every available command. `/settings` opens the TUI settings
 screen and returns to the conversation when you press `Esc` or `q`. Slash

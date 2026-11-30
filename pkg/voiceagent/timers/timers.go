@@ -1,5 +1,6 @@
-// Package timers keeps the user's timers and reminders: a file of pending
-// moments, and a scheduler that fires each one once when it comes due.
+// Package timers keeps the user's timers, reminders and stopwatches: a file
+// of pending moments, and a scheduler that fires each one once when it comes
+// due. A stopwatch never fires; it counts up until it is stopped.
 package timers
 
 import (
@@ -37,6 +38,19 @@ type Timer struct {
 	Persona string        `json:"persona,omitempty"`
 }
 
+// Stopwatch is a running stopwatch: it counts up from StartedAt, a wall
+// clock time, so it keeps counting across a restart or a sleep.
+type Stopwatch struct {
+	ID        string    `json:"id"`
+	Label     string    `json:"label,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// Elapsed is how long the stopwatch has run at now.
+func (w Stopwatch) Elapsed(now time.Time) time.Duration {
+	return max(now.Round(0).Sub(w.StartedAt.Round(0)), 0)
+}
+
 // Fired is a timer that came due, Late after DueAt.
 type Fired struct {
 	Timer
@@ -62,8 +76,9 @@ func (systemClock) AfterFunc(d time.Duration, f func()) Stopper { return time.Af
 func SystemClock() Clock { return systemClock{} }
 
 type record struct {
-	NextID int     `json:"next_id"`
-	Timers []Timer `json:"timers"`
+	NextID      int         `json:"next_id"`
+	Timers      []Timer     `json:"timers"`
+	Stopwatches []Stopwatch `json:"stopwatches,omitempty"`
 }
 
 // Scheduler holds the pending timers, saves them to its file on every
@@ -75,6 +90,7 @@ type Scheduler struct {
 
 	mu      sync.Mutex
 	timers  []Timer
+	watches []Stopwatch
 	nextID  int
 	onFire  func(Fired)
 	onError func(error)
@@ -104,9 +120,16 @@ func Open(path string, clock Clock, loc *time.Location) (*Scheduler, error) {
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return s, fmt.Errorf("read timers %s: %w", path, err)
 	}
-	s.timers, s.nextID = rec.Timers, rec.NextID
+	s.timers, s.watches, s.nextID = rec.Timers, rec.Stopwatches, rec.NextID
+	ids := make([]string, 0, len(s.timers)+len(s.watches))
 	for _, t := range s.timers {
-		if n, err := strconv.Atoi(t.ID); err == nil && n > s.nextID {
+		ids = append(ids, t.ID)
+	}
+	for _, w := range s.watches {
+		ids = append(ids, w.ID)
+	}
+	for _, id := range ids {
+		if n, err := strconv.Atoi(id); err == nil && n > s.nextID {
 			s.nextID = n
 		}
 	}
@@ -197,27 +220,79 @@ func (s *Scheduler) Cancel(ref string) (cancelled *Timer, matches []Timer, err e
 }
 
 func (s *Scheduler) matchLocked(ref string) []Timer {
-	all := s.sortedLocked()
+	return matchRef(s.sortedLocked(), ref, func(t Timer) (string, string) { return t.ID, t.Label })
+}
+
+// StartStopwatch starts a stopwatch counting up from now and saves it.
+func (s *Scheduler) StartStopwatch(label string) (Stopwatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextID++
+	w := Stopwatch{ID: strconv.Itoa(s.nextID), Label: strings.TrimSpace(label), StartedAt: s.clock.Now().Round(0).In(s.loc)}
+	s.watches = append(s.watches, w)
+	if err := s.saveLocked(); err != nil {
+		s.watches = s.watches[:len(s.watches)-1]
+		return Stopwatch{}, err
+	}
+	return w, nil
+}
+
+// Stopwatches is the running stopwatches, the first started first.
+func (s *Scheduler) Stopwatches() []Stopwatch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sortedWatchesLocked()
+}
+
+// StopStopwatch stops and removes the one stopwatch ref names, as Cancel
+// does for a timer; an empty ref names every stopwatch, so it stops the only
+// one running. It returns the stopwatch as it stood when stopped.
+func (s *Scheduler) StopStopwatch(ref string) (stopped *Stopwatch, matches []Stopwatch, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches = matchRef(s.sortedWatchesLocked(), ref, func(w Stopwatch) (string, string) { return w.ID, w.Label })
+	if len(matches) != 1 {
+		return nil, matches, nil
+	}
+	before := s.watches
+	s.watches = slices.DeleteFunc(slices.Clone(s.watches), func(w Stopwatch) bool { return w.ID == matches[0].ID })
+	if err := s.saveLocked(); err != nil {
+		s.watches = before
+		return nil, matches, err
+	}
+	return &matches[0], matches, nil
+}
+
+func (s *Scheduler) sortedWatchesLocked() []Stopwatch {
+	out := slices.Clone(s.watches)
+	slices.SortStableFunc(out, func(a, b Stopwatch) int { return a.StartedAt.Compare(b.StartedAt) })
+	return out
+}
+
+// matchRef is the entries ref names: its number, else the entries whose label
+// is ref, else those whose label holds it. An empty ref names them all.
+func matchRef[T any](all []T, ref string, key func(T) (id, label string)) []T {
 	ref = strings.ToLower(strings.Join(strings.Fields(ref), " "))
-	for _, prefix := range []string{"timer ", "reminder ", "number ", "#"} {
+	for _, prefix := range []string{"timer ", "reminder ", "stopwatch ", "number ", "#"} {
 		ref = strings.TrimPrefix(ref, prefix)
 	}
 	if ref == "" {
 		return all
 	}
-	for _, t := range all {
-		if t.ID == ref {
-			return []Timer{t}
+	for _, e := range all {
+		if id, _ := key(e); id == ref {
+			return []T{e}
 		}
 	}
-	var exact, partial []Timer
-	for _, t := range all {
-		label := strings.ToLower(t.Label)
+	var exact, partial []T
+	for _, e := range all {
+		_, label := key(e)
+		label = strings.ToLower(label)
 		switch {
 		case label == ref:
-			exact = append(exact, t)
+			exact = append(exact, e)
 		case label != "" && strings.Contains(label, ref):
-			partial = append(partial, t)
+			partial = append(partial, e)
 		}
 	}
 	if len(exact) > 0 {
@@ -289,10 +364,10 @@ func (s *Scheduler) armLocked() {
 // saveLocked rewrites the file atomically: a temporary file renamed over it.
 func (s *Scheduler) saveLocked() error {
 	next := s.nextID
-	if len(s.timers) == 0 {
+	if len(s.timers) == 0 && len(s.watches) == 0 {
 		next = 0
 	}
-	data, err := json.MarshalIndent(record{NextID: next, Timers: s.sortedLocked()}, "", "  ")
+	data, err := json.MarshalIndent(record{NextID: next, Timers: s.sortedLocked(), Stopwatches: s.sortedWatchesLocked()}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("save timers: %w", err)
 	}

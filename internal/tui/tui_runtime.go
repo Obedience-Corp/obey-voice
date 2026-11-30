@@ -222,11 +222,13 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 				msg.rt.Pipeline.OnTurn()
 			}
 		},
-		workSnapshot:  func() work.Snapshot { return msg.rt.Pipeline.WorkSnapshot() },
-		journalHealth: msg.rt.Pipeline.JournalHealth,
-		workScope:     msg.rt.Pipeline.ConversationScope,
-		workers:       workers,
-		cancelTimer:   msg.rt.Pipeline.CancelTimer,
+		workSnapshot:   func() work.Snapshot { return msg.rt.Pipeline.WorkSnapshot() },
+		journalHealth:  msg.rt.Pipeline.JournalHealth,
+		workScope:      msg.rt.Pipeline.ConversationScope,
+		workers:        workers,
+		cancelTimer:    msg.rt.Pipeline.CancelTimer,
+		startStopwatch: msg.rt.Pipeline.StartStopwatch,
+		stopStopwatch:  msg.rt.Pipeline.StopStopwatch,
 		workersSummary: func() string {
 			running, queued := 0, 0
 			for _, item := range workers() {
@@ -257,7 +259,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		wg:                  a.wg,
 	})
 	msg.rt.Pipeline.StartTimers()
-	a.conversation.handleEvent(events.TimersChanged{Timers: msg.rt.Pipeline.TimerViews()})
+	a.conversation.handleEvent(events.TimersChanged{Timers: msg.rt.Pipeline.TimerViews(), Stopwatches: msg.rt.Pipeline.StopwatchViews()})
 	// Seed the visible projection from durable/live coordinator state. This
 	// is display-only; restored results remain held and are never spoken or
 	// acknowledged merely because the TUI started.

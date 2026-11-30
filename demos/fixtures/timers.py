@@ -44,7 +44,8 @@ def seeded_timers(now):
     def timer(n, label, seconds, length):
         due = (now + timedelta(seconds=seconds)).astimezone().isoformat()
         return {'id': str(n), 'label': label, 'due_at': due, 'length': int(length * 1e9)}
-    return {'next_id': 4, 'timers': [
+    started = (now - timedelta(minutes=12, seconds=3)).astimezone().isoformat()
+    return {'next_id': 5, 'stopwatches': [{'id': '5', 'label': 'run', 'started_at': started}], 'timers': [
         timer(1, 'tea', 412, 600),
         timer(2, 'pasta', 50, 480),
         timer(3, 'stretch', 24, 60),

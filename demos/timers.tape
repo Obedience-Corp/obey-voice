@@ -1,12 +1,14 @@
-# Real TUI with seeded timers: draining bars, amber and red urgency, a timer
-# firing on camera, /timers and /timers cancel. Run: just demo-timers.
+# Real TUI with seeded timers and a stopwatch stacked one to a row: draining
+# bars, amber and red urgency, a timer firing on camera, the stopwatch
+# counting up, /timers, /timers cancel and /stopwatch stop.
+# Run: just build && vhs demos/timers.tape
 # No personal config, audio or live inference.
 Output demos/timers.gif
 Set Shell "bash"
 Set FontFamily "JetBrainsMono Nerd Font"
 Set FontSize 16
 Set Width 1300
-Set Height 560
+Set Height 680
 Set Padding 18
 Set Margin 0
 Set BorderRadius 0
@@ -36,6 +38,11 @@ Type "/timers cancel pasta"
 Enter
 Sleep 3s
 Screenshot demos/frames/timers-cancelled.png
+Sleep 1s
+Type "/stopwatch stop run"
+Enter
+Sleep 3s
+Screenshot demos/frames/timers-stopwatch.png
 Sleep 1s
 Hide
 Ctrl+C

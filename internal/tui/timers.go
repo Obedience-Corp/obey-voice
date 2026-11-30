@@ -18,9 +18,11 @@ import (
 const timerDoneShown = 5 * time.Second
 
 // timerStrip is what the conversation shows of the user's timers: the
-// pending ones, soonest first, and the one that just fired.
+// pending ones, soonest first, the one that just fired, and the running
+// stopwatches.
 type timerStrip struct {
 	pending   []events.TimerView
+	watches   []events.StopwatchView
 	done      string
 	doneUntil time.Time
 	ticking   bool
@@ -30,12 +32,18 @@ type timerTickMsg struct{}
 
 type timerCanceller func(ref string) (*timers.Timer, []timers.Timer, error)
 
+type (
+	stopwatchStarter func(label string) (timers.Stopwatch, error)
+	stopwatchStopper func(ref string) (*timers.Stopwatch, []timers.Stopwatch, error)
+)
+
 func (s timerStrip) shown(now time.Time) bool {
-	return len(s.pending) > 0 || now.Before(s.doneUntil)
+	return len(s.pending) > 0 || len(s.watches) > 0 || now.Before(s.doneUntil)
 }
 
 func (m *conversationModel) timersChanged(e events.TimersChanged) {
 	m.timerStrip.pending = slices.Clone(e.Timers)
+	m.timerStrip.watches = slices.Clone(e.Stopwatches)
 	m.reflowTimers(time.Now())
 }
 
@@ -53,7 +61,7 @@ func (m *conversationModel) timerFired(e events.TimerFired) {
 }
 
 // reflowTimers lays the conversation out again when the strip gains or loses
-// its timer row, and otherwise only moves the strip's clock.
+// a timer row, and otherwise only moves the strip's clock.
 func (m *conversationModel) reflowTimers(now time.Time) {
 	if m.workStripRows(now) != m.workStripReservedRows {
 		m.reflowAt(now)
@@ -98,43 +106,68 @@ func (s timerStrip) fast(now time.Time) bool {
 	return false
 }
 
+// timerRowsPerHeight is how many terminal rows share one timer row: the
+// stacked timers take at most a fifth of the screen.
+const timerRowsPerHeight = 5
+
 func (m conversationModel) timerRows(now time.Time) int {
-	if !m.timerStrip.shown(now) || m.height < 10 {
-		return 0
-	}
-	return 1
+	return len(m.timerLines(now))
 }
 
-// timerLine is the strip's timer row, cut to the width with a count of the
-// timers left out.
-func (m conversationModel) timerLine(now time.Time) string {
-	if m.timerRows(now) == 0 {
-		return ""
-	}
-	var parts []string
-	if now.Before(m.timerStrip.doneUntil) {
-		fired := m.timerStrip.doneUntil.Add(-timerDoneShown)
-		parts = append(parts, timerDoneStyle.Render(timerDoneText(m.timerStrip.done, now.Sub(fired))))
-	}
-	for _, t := range m.timerStrip.pending {
-		parts = append(parts, renderTimer(t, now))
+// timerLines is the strip's timers, one to a row with their bars lined up:
+// the timer that just fired, the pending ones soonest first, then the
+// running stopwatches. When they outgrow a fifth of the screen the last row
+// counts the ones left out.
+func (m conversationModel) timerLines(now time.Time) []string {
+	if !m.timerStrip.shown(now) || m.height < 10 {
+		return nil
 	}
 	width := max(m.width, 1)
-	sep := dimStyle.Render("  │  ")
-	line := timerLabelStyle.Render("TIMERS") + dimStyle.Render(" ▸ ") + parts[0]
-	for i := 1; i < len(parts); i++ {
-		next := line + sep + parts[i]
-		more := ""
-		if left := len(parts) - i - 1; left > 0 {
-			more = fmt.Sprintf("  │  +%d more", left)
-		}
-		if ansi.StringWidth(next)+ansi.StringWidth(more) > width {
-			line += sep + dimStyle.Render(fmt.Sprintf("+%d more", len(parts)-i))
-			break
-		}
-		line = next
+	var rows []string
+	if now.Before(m.timerStrip.doneUntil) {
+		fired := m.timerStrip.doneUntil.Add(-timerDoneShown)
+		rows = append(rows, timerDoneStyle.Render(timerDoneText(m.timerStrip.done, now.Sub(fired))))
 	}
-	return ansi.Truncate(line, width, "…")
+	nameCap := min(max(width-30, timerNameRunes), 2*timerNameRunes)
+	type entry struct {
+		name   string
+		render func(name string) string
+	}
+	var entries []entry
+	for _, t := range m.timerStrip.pending {
+		entries = append(entries, entry{timerNameUpTo(t, nameCap), func(name string) string { return renderTimer(t, name, now) }})
+	}
+	for _, w := range m.timerStrip.watches {
+		entries = append(entries, entry{stopwatchNameUpTo(w, nameCap), func(name string) string { return renderStopwatch(w, name, now) }})
+	}
+	limit := m.height / timerRowsPerHeight
+	left := 0
+	if len(rows)+len(entries) > limit {
+		keep := max(limit-len(rows)-1, 0)
+		left = len(entries) - keep
+		entries = entries[:keep]
+	}
+	nameWidth := 0
+	for _, e := range entries {
+		nameWidth = max(nameWidth, ansi.StringWidth(e.name))
+	}
+	for _, e := range entries {
+		rows = append(rows, e.render(e.name+strings.Repeat(" ", nameWidth-ansi.StringWidth(e.name))))
+	}
+	if left > 0 {
+		more := dimStyle.Render(fmt.Sprintf("+%d more · /timers", left))
+		rows = append(rows, more)
+	}
+	label := timerLabelStyle.Render("TIMERS") + dimStyle.Render(" ▸ ")
+	indent := strings.Repeat(" ", ansi.StringWidth("TIMERS")) + dimStyle.Render(" ▸ ")
+	for i := range rows {
+		lead := indent
+		if i == 0 {
+			lead = label
+		}
+		rows[i] = ansi.Truncate(lead+rows[i], width, "…")
+	}
+	return rows
 }
 
 // countdown is time left as 4:32, 1:04:32, or 2d 3h past a day.
@@ -168,7 +201,9 @@ func dueClock(due, now time.Time) string {
 // or label without a model round.
 func (m *conversationModel) runTimersCommand(args []string) tea.Cmd {
 	if len(args) == 0 {
-		m.commandNotice(m.timersNotice(time.Now()))
+		for _, notice := range m.timersNotices(time.Now()) {
+			m.commandNotice(notice)
+		}
 		return m.resumeListening()
 	}
 	if !strings.EqualFold(args[0], "cancel") {
@@ -205,15 +240,85 @@ func (m *conversationModel) runTimersCommand(args []string) tea.Cmd {
 	return m.resumeListening()
 }
 
-func (m conversationModel) timersNotice(now time.Time) string {
-	if len(m.timerStrip.pending) == 0 {
-		return "No timers or reminders."
+// timersNotices is what /timers shows: a line of timers and a line of
+// stopwatches.
+func (m conversationModel) timersNotices(now time.Time) []string {
+	if len(m.timerStrip.pending) == 0 && len(m.timerStrip.watches) == 0 {
+		return []string{"No timers, reminders or stopwatches."}
 	}
-	listed := make([]string, len(m.timerStrip.pending))
-	for i, t := range m.timerStrip.pending {
-		listed[i] = timerListed(t, now)
+	var parts []string
+	if len(m.timerStrip.pending) > 0 {
+		listed := make([]string, len(m.timerStrip.pending))
+		for i, t := range m.timerStrip.pending {
+			listed[i] = timerListed(t, now)
+		}
+		parts = append(parts, "Timers: "+strings.Join(listed, "; ")+" · /timers cancel N")
 	}
-	return "Timers: " + strings.Join(listed, "; ") + " · /timers cancel N"
+	if len(m.timerStrip.watches) > 0 {
+		listed := make([]string, len(m.timerStrip.watches))
+		for i, w := range m.timerStrip.watches {
+			listed[i] = stopwatchListed(w, now)
+		}
+		parts = append(parts, "Stopwatches: "+strings.Join(listed, "; ")+" · /stopwatch stop N")
+	}
+	return parts
+}
+
+func stopwatchListed(w events.StopwatchView, now time.Time) string {
+	return fmt.Sprintf("%s. %s, %s so far", w.ID, stopwatchEntryName(w), countdown(now.Sub(w.StartedAt)))
+}
+
+func stopwatchEntryName(w events.StopwatchView) string {
+	if w.Label != "" {
+		return w.Label
+	}
+	return "stopwatch"
+}
+
+// runStopwatchCommand starts a stopwatch, or stops one by its number or
+// label, without a model round.
+func (m *conversationModel) runStopwatchCommand(args []string) tea.Cmd {
+	if m.deps.startStopwatch == nil || m.deps.stopStopwatch == nil {
+		m.commandError("Stopwatches are not available in this conversation")
+		return nil
+	}
+	now := time.Now()
+	if len(args) > 0 && strings.EqualFold(args[0], "stop") {
+		ref := strings.TrimSpace(strings.Join(args[1:], " "))
+		stopped, matches, err := m.deps.stopStopwatch(ref)
+		switch {
+		case err != nil:
+			m.commandError("Couldn't stop the stopwatch: " + err.Error())
+			return nil
+		case stopped != nil:
+			m.commandNotice(fmt.Sprintf("Stopped %s at %s", stopwatchEntryName(stopwatchView(*stopped)), countdown(stopped.Elapsed(now))))
+		case len(matches) > 1:
+			listed := make([]string, len(matches))
+			for i, w := range matches {
+				listed[i] = stopwatchListed(stopwatchView(w), now)
+			}
+			m.commandError(fmt.Sprintf("%d stopwatches are running: %s. Stop one by its number.", len(matches), strings.Join(listed, "; ")))
+			return nil
+		case ref == "":
+			m.commandError("No stopwatch is running")
+			return nil
+		default:
+			m.commandError(fmt.Sprintf("No stopwatch matches %q", ref))
+			return nil
+		}
+		return m.resumeListening()
+	}
+	w, err := m.deps.startStopwatch(strings.TrimSpace(strings.Join(args, " ")))
+	if err != nil {
+		m.commandError("Couldn't start the stopwatch: " + err.Error())
+		return nil
+	}
+	m.commandNotice(fmt.Sprintf("Started %s. %s · /stopwatch stop %s", w.ID, stopwatchEntryName(stopwatchView(w)), w.ID))
+	return m.resumeListening()
+}
+
+func stopwatchView(w timers.Stopwatch) events.StopwatchView {
+	return events.StopwatchView{ID: w.ID, Label: w.Label, StartedAt: w.StartedAt}
 }
 
 func timerListed(t events.TimerView, now time.Time) string {

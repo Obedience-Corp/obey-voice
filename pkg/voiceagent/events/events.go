@@ -675,9 +675,18 @@ const (
 func (e TimerFired) eventType() string { return "timer_fired" }
 
 // TimersChanged reports the user's pending timers and reminders, soonest
-// first: when the app starts, and whenever one is set, cancelled or fires.
+// first, and the running stopwatches, the first started first: when the app
+// starts, and whenever one is set, cancelled, started, stopped or fires.
 type TimersChanged struct {
-	Timers []TimerView
+	Timers      []TimerView
+	Stopwatches []StopwatchView
+}
+
+// StopwatchView is one running stopwatch, counting up from StartedAt.
+type StopwatchView struct {
+	ID        string
+	Label     string
+	StartedAt time.Time
 }
 
 // TimerView is one pending timer. Length is a timer's length, zero for a

@@ -17,6 +17,7 @@ const (
 	timerNotLiveNotice = "A timer request arrived after its turn stopped, so no timer was changed."
 	timerUnreadable    = "I couldn't read that timer request."
 	noTimersLine       = "You have no timers."
+	noStopwatchLine    = "No stopwatch is running."
 )
 
 // keepsTimers reports whether a turn may offer the timer tool: there is a
@@ -48,6 +49,46 @@ func (p *Pipeline) TimerViews() []events.TimerView {
 	return views
 }
 
+// StopwatchViews is the running stopwatches, the first started first; nil
+// without a scheduler.
+func (p *Pipeline) StopwatchViews() []events.StopwatchView {
+	if p == nil || p.Timers == nil {
+		return nil
+	}
+	list := p.Timers.Stopwatches()
+	views := make([]events.StopwatchView, len(list))
+	for i, w := range list {
+		views[i] = events.StopwatchView{ID: w.ID, Label: w.Label, StartedAt: w.StartedAt}
+	}
+	return views
+}
+
+// StartStopwatch starts a stopwatch, as the timer tool does.
+func (p *Pipeline) StartStopwatch(label string) (timers.Stopwatch, error) {
+	if p == nil || p.Timers == nil {
+		return timers.Stopwatch{}, errors.New("timers are not available")
+	}
+	w, err := p.Timers.StartStopwatch(label)
+	if err == nil {
+		p.emitTimers()
+	}
+	return w, err
+}
+
+// StopStopwatch stops the one stopwatch ref names, by number or label, or
+// the only one running when ref is empty. With several matches it stops none
+// and returns them.
+func (p *Pipeline) StopStopwatch(ref string) (*timers.Stopwatch, []timers.Stopwatch, error) {
+	if p == nil || p.Timers == nil {
+		return nil, nil, errors.New("timers are not available")
+	}
+	stopped, matches, err := p.Timers.StopStopwatch(ref)
+	if stopped != nil {
+		p.emitTimers()
+	}
+	return stopped, matches, err
+}
+
 // CancelTimer cancels the one timer ref names, by number or label, as the
 // timer tool does. With several matches it cancels none and returns them.
 func (p *Pipeline) CancelTimer(ref string) (*timers.Timer, []timers.Timer, error) {
@@ -64,7 +105,7 @@ func (p *Pipeline) CancelTimer(ref string) (*timers.Timer, []timers.Timer, error
 // emitTimers shows the pending timers after a change.
 func (p *Pipeline) emitTimers() {
 	if p.Timers != nil {
-		p.emit(events.TimersChanged{Timers: p.TimerViews()})
+		p.emit(events.TimersChanged{Timers: p.TimerViews(), Stopwatches: p.StopwatchViews()})
 	}
 }
 
@@ -149,16 +190,41 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, not
 	case brain.TimerSet:
 		return p.setTimer(req, now, persona)
 	case brain.TimerList:
-		list := p.Timers.List()
-		if len(list) == 0 {
-			return noTimersLine, ""
+		return listLine(p.Timers.List(), p.Timers.Stopwatches(), now), ""
+	case brain.StopwatchStart:
+		w, err := p.StartStopwatch(req.Label)
+		if err != nil {
+			p.emit(events.Error{Stage: "timers", Message: err.Error()})
+			return "I couldn't start the stopwatch.", ""
 		}
-		if len(list) == 1 {
-			return "One timer: " + listedTimer(list[0], now) + ".", ""
+		line = "Stopwatch started."
+		if w.Label != "" {
+			line = "Stopwatch started: " + w.Label + "."
 		}
-		return fmt.Sprintf("%d timers: %s.", len(list), listedTimers(list, now)), ""
+		return line, fmt.Sprintf("Stopwatch %s started at %s.", w.ID, timers.SpokenClock(w.StartedAt, now))
+	case brain.StopwatchStop:
+		stopped, matches, err := p.StopStopwatch(req.ID)
+		switch {
+		case err != nil:
+			p.emit(events.Error{Stage: "timers", Message: err.Error()})
+			return "I couldn't stop the stopwatch.", ""
+		case stopped != nil:
+			return stoppedLine(*stopped, now), ""
+		case len(matches) > 1:
+			return "Which one? " + capitalize(listedStopwatches(matches, now)) + ".", ""
+		case req.ID == "" || len(p.Timers.Stopwatches()) == 0:
+			return noStopwatchLine, ""
+		}
+		return fmt.Sprintf("I have no stopwatch matching %s.", req.ID), ""
 	case brain.TimerCancel:
 		cancelled, matches, err := p.CancelTimer(req.ID)
+		if err == nil && cancelled == nil && len(matches) == 0 && req.ID != "" {
+			// A cancel naming a stopwatch stops it: numbers are shared, so
+			// the model reaching for cancel cannot mean a timer here.
+			if stopped, _, serr := p.StopStopwatch(req.ID); serr == nil && stopped != nil {
+				return stoppedLine(*stopped, now), ""
+			}
+		}
 		switch {
 		case err != nil:
 			p.emit(events.Error{Stage: "timers", Message: err.Error()})
@@ -232,6 +298,57 @@ func firedLine(f timers.Fired, now time.Time) string {
 		return "Your " + adjectiveLength(f.Length) + " timer is done."
 	}
 	return "Reminder for " + timers.SpokenClock(f.DueAt, now) + "."
+}
+
+// listLine reads out the pending timers, soonest first, then the running
+// stopwatches.
+func listLine(list []timers.Timer, watches []timers.Stopwatch, now time.Time) string {
+	var counts, parts []string
+	switch len(list) {
+	case 0:
+	case 1:
+		counts = append(counts, "One timer")
+	default:
+		counts = append(counts, fmt.Sprintf("%d timers", len(list)))
+	}
+	switch len(watches) {
+	case 0:
+	case 1:
+		counts = append(counts, "one stopwatch")
+	default:
+		counts = append(counts, fmt.Sprintf("%d stopwatches", len(watches)))
+	}
+	if len(counts) == 0 {
+		return noTimersLine
+	}
+	if len(list) > 0 {
+		parts = append(parts, listedTimers(list, now))
+	}
+	if len(watches) > 0 {
+		parts = append(parts, listedStopwatches(watches, now))
+	}
+	return capitalize(strings.Join(counts, " and ")) + ": " + strings.Join(parts, "; ") + "."
+}
+
+func listedStopwatches(list []timers.Stopwatch, now time.Time) string {
+	parts := make([]string, len(list))
+	for i, w := range list {
+		name := "stopwatch"
+		if w.Label != "" {
+			name = "stopwatch for " + w.Label
+		}
+		parts[i] = "number " + w.ID + ", " + name + ", " + timers.SpokenLength(w.Elapsed(now)) + " so far"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// stoppedLine is what stopping a stopwatch says: how long it ran.
+func stoppedLine(w timers.Stopwatch, now time.Time) string {
+	ran := timers.SpokenLength(w.Elapsed(now))
+	if w.Label != "" {
+		return "Stopped the stopwatch for " + w.Label + " at " + ran + "."
+	}
+	return "Stopped the stopwatch at " + ran + "."
 }
 
 func listedTimers(list []timers.Timer, now time.Time) string {
