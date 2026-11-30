@@ -152,6 +152,13 @@ func TestEndsMidSentence(t *testing.T) {
 		"Here it is: ![x](/w/x":       true,
 		"![a](/w/a.png) Next one:":    true,
 		"Here is the first: ![a](/w/a.png) and here is the second:": true,
+		"Like it?\n\na red kite\n\n![a red kite](/w/k.png)":         false,
+		"Like it?\n\n![a red kite](/w/k.png)\n\na red kite":         false,
+		"Here it is:\n![a red kite](/w/k.png)\na red kite":          false,
+		"a red kite\n![a red kite](/w/k.png)":                       false,
+		"Here is a red kite\n\n![a red kite](/w/k.png)":             true,
+		"Here it is\n\na red kite\n\n![a red kite](/w/k.png)":       true,
+		"Like it?\n\na red kite\n\n![a red kite](/w/k":              true,
 	} {
 		if got := endsMidSentence(text); got != want {
 			t.Errorf("endsMidSentence(%q) = %v, want %v", text, got, want)

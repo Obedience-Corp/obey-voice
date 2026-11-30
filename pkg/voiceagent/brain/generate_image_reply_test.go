@@ -144,6 +144,36 @@ func TestPictureTheReplyShowsIsNotAddedAgain(t *testing.T) {
 	}
 }
 
+// A model that writes the picture's caption where its line belongs has
+// finished its reply: the line is added and nothing more is asked of it.
+func TestPictureReplyEndingOnItsCaptionIsComplete(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	o, sent := toolModel(t, false, func(w http.ResponseWriter, n int, req api.ChatRequest) {
+		reply := toolResponse([]api.ToolCall{drawCall("a paper boat on a still pond")})
+		switch {
+		case n == 2:
+			result := req.Messages[len(req.Messages)-1].Content
+			caption := result[strings.Index(result, "![")+2 : strings.Index(result, "](<")]
+			reply = answerResponse("Want to see more?\n\n" + caption)
+		case n > 2:
+			reply = answerResponse("And more.")
+		}
+		_ = json.NewEncoder(w).Encode(reply)
+	})
+	usePictureMaker(t, o, &fakeGenerator{})
+	turn := runRoutedTurn(t, o, "Draw a paper boat on a still pond.", pictureTurn)
+	if turn.result.Err != nil {
+		t.Fatal(turn.result.Err)
+	}
+	showsOnce(t, turn.answer, madeFiles(t, o))
+	if got := lastAssistant(t, o); strings.Contains(got, "[incomplete response]") {
+		t.Errorf("reply was recorded as cut off: %q", got)
+	}
+	if n := len(sent()); n != 2 {
+		t.Errorf("requests = %d, want 2: the reply was asked to continue", n)
+	}
+}
+
 // A picture that was not made adds nothing.
 func TestFailedPictureAddsNoLine(t *testing.T) {
 	gen := &fakeGenerator{err: errors.New("the picture maker is not answering")}
