@@ -66,6 +66,11 @@ straight into the conversation, with no launcher menu, and leaving the
 conversation leaves the program. `ChatCommands` names the slash commands the
 conversation keeps; `/help` and `/quit` are always there.
 
+A product with its own look sets `Palette`: hex colours by what each is used
+for (`Accent`, `User`, `Agent`, `Text`, `Dim`, `Hearing` and so on). The
+conversation and command output are painted in them. A role left empty keeps
+Obey Voice's colour, and the terminal's own background is never repainted.
+
 What that does not change yet: many messages inside the application still say
 "Obey Voice" or tell the user to run an `obey-voice` command, environment
 variables are still `OBEY_VOICE_*`, the settings screen offers everything
