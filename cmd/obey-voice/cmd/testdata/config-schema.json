@@ -2005,6 +2005,20 @@
       "editable": true
     },
     {
+      "key": "voice_timer_sound",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Timer sound",
+      "help": "Plays a short chime just before a due timer or reminder is said. Where nothing can be said, as in a text-only terminal, the terminal bell rings instead.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "VOICE_TIMER_SOUND",
+      "editable": true
+    },
+    {
       "key": "voice_timers",
       "type": "bool",
       "default": true,
