@@ -18,6 +18,7 @@ func applyProduct() {
 		return
 	}
 	running := config.CurrentProduct()
+	addProductCommands()
 	if len(running.Commands) > 0 {
 		for _, command := range rootCmd.Commands() {
 			if !keptCommand(command.Name(), running.Commands) {
@@ -47,7 +48,9 @@ func keptCommand(name string, kept []string) bool {
 // the application, so a product's list cannot quietly name nothing.
 func CheckCommands(names []string) error {
 	for _, name := range names {
-		found := name == "completion" || name == "help"
+		// background is added to a product's tree when it starts; see
+		// addProductCommands.
+		found := name == "completion" || name == "help" || name == "background"
 		for _, command := range rootCmd.Commands() {
 			found = found || command.Name() == name
 		}

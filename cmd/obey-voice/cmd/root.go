@@ -729,7 +729,7 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 	rt.Pipeline.StartTimers()
 	rest, stopResting := restUntilNamed(rt, nameGate, os.Stdout)
 	defer stopResting()
-	return app.RunWith(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, app.Hooks{Pause: pause, Rest: rest})
+	return app.RunWith(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, app.Hooks{Pause: pause, Rest: rest, StayRunning: runningAsBackground})
 }
 
 // buildPipeline constructs the interactive pipeline through the library, so the
