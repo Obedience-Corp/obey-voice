@@ -541,6 +541,21 @@ func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback 
 	}
 }
 
+// dropReplySound trims the capture buffer to what arrived after a reply was
+// stopped by a key, a typed message or another control. Nobody interrupted
+// that reply by speaking, so everything buffered up to the stop, and the
+// echo tail just after it, is the reply's own sound. A caller that keeps the
+// buffer for the next listen then keeps only what was said after the stop.
+// A reply stopped before any of it played left no sound to drop.
+func (p *Pipeline) dropReplySound(metrics *turnMetrics) {
+	at, stopped := metrics.speechStoppedAt()
+	retained, ok := p.Capture.(CaptureRetention)
+	if !stopped || !ok || metrics.playbackStart.IsZero() || at.Before(metrics.playbackStart) {
+		return
+	}
+	retained.ResetKeeping(time.Since(at) - p.bargeInTailGuard())
+}
+
 func (p *Pipeline) applyStartupAdmission(ctx context.Context) {
 	adm := p.startup.Swap(nil)
 	if adm == nil || len(adm.residual) == 0 {
