@@ -986,6 +986,15 @@ is announced once when the app starts, with the time it was due ("Reminder
 from 3:00 PM: call the vet."). With speech muted or unavailable, only the
 notice shows.
 
+`voice_timer_sound: true`, the default, plays a short chime just before the
+line is said, so a timer is noticed even across the room. It is part of the
+announcement, so it waits for the same pause and never plays over you or a
+reply. Timers that fall due together, as at startup, chime once. Where
+nothing will be said (a text-only terminal, or voice work on) the terminal
+bell rings when the notice shows instead. With speech muted there is no
+sound. `obey-voice config set voice_timer_sound false`, `VOICE_TIMER_SOUND`,
+or Settings → Timer sound turns it off.
+
 `obey-voice config set voice_timers false` stops offering the tool, and
 `VOICE_TIMERS` sets it from the environment. Timers already set still fire.
 The tool is never offered under `route_only`, `json_route`, `single_call` or

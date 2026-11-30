@@ -29,6 +29,8 @@ type pendingDelivery struct {
 	// the host's next idle point a background turn that speaks it, so it
 	// does not wait for the next conversation turn to end.
 	announcement bool
+	// chime plays the timer chime before the announcement.
+	chime bool
 }
 
 // queueResult queues a finished job's answer for history and idle speech and
@@ -99,11 +101,12 @@ func (a *Agency) heldResultWaiting() bool {
 
 func (a *Agency) enqueueSummary(id, text string) { a.enqueueSpeech(id, text, nil) }
 
-// enqueueAnnouncement queues a timer's line for the next idle point.
-func (a *Agency) enqueueAnnouncement(id, text string) {
+// enqueueAnnouncement queues a timer's line for the next idle point, after
+// the timer chime when chime is set.
+func (a *Agency) enqueueAnnouncement(id, text string, chime bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.pending = append(a.pending, pendingDelivery{JobID: id, Text: strings.TrimSpace(text), announcement: true})
+	a.pending = append(a.pending, pendingDelivery{JobID: id, Text: strings.TrimSpace(text), announcement: true, chime: chime})
 }
 
 func (a *Agency) enqueueSpeech(id, text string, result *events.JobResultDelivered) {
@@ -148,8 +151,12 @@ func (a *Agency) tryFlushPending() {
 		}
 		next := a.pending[0]
 		a.pending = a.pending[1:]
+		chime := next.chime && a.takeChimeLocked(time.Now())
 		a.mu.Unlock()
 		ctx := context.Background()
+		if chime {
+			a.pipeline.playTimerChime(ctx)
+		}
 		var metrics *turnMetrics
 		if origin := next.origin; origin != nil {
 			if origin.Scope.Valid() && (origin.Scope != a.pipeline.ConversationScope() || a.pipeline.ConversationRetired()) {

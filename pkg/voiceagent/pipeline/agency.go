@@ -39,6 +39,8 @@ type Agency struct {
 
 	mu             sync.Mutex
 	pending        []pendingDelivery
+	// lastChime is when the timer chime last played.
+	lastChime time.Time
 	workerReplies  []workerReply
 	workerThreads  map[string][]brain.Turn
 	workerOrigins  map[string]workerOrigin

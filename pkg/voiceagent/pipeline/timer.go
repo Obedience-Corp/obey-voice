@@ -69,20 +69,33 @@ func (p *Pipeline) emitTimers() {
 }
 
 // timerFired shows a due timer at once and queues its announcement for the
-// next pause, the way a finished job's summary is spoken.
+// next pause, the way a finished job's summary is spoken, after the timer
+// chime.
 func (p *Pipeline) timerFired(f timers.Fired) {
 	message := firedLine(f, p.Timers.Now())
-	p.emit(events.TimerFired{ID: f.ID, Label: f.Label, DueAt: f.DueAt, Late: f.Late, Message: message})
-	p.emitTimers()
 	a := p.Agency
-	if a == nil || a.workEnabled() {
+	primary, _ := p.ttsProviders()
+	spoken := a != nil && !a.workEnabled() && p.canSpeak(primary)
+	sound := p.timerSound(spoken)
+	p.emit(events.TimerFired{ID: f.ID, Label: f.Label, DueAt: f.DueAt, Late: f.Late, Message: message, Sound: sound})
+	p.emitTimers()
+	if !spoken {
 		return
 	}
-	if primary, _ := p.ttsProviders(); !p.canSpeak(primary) {
-		return
-	}
-	a.enqueueAnnouncement("timer:"+f.ID, message)
+	a.enqueueAnnouncement("timer:"+f.ID, message, sound == events.TimerChime)
 	go a.tryFlushPending()
+}
+
+// timerSound is how a due timer is heard: the chime before its spoken line,
+// or the display's bell when nothing will be said.
+func (p *Pipeline) timerSound(spoken bool) events.TimerSound {
+	switch {
+	case !p.TimerSound || p.OutputMuted():
+		return events.TimerSilent
+	case spoken:
+		return events.TimerChime
+	}
+	return events.TimerBell
 }
 
 // handleTimer settles the timer call a live turn ended at and speaks one line

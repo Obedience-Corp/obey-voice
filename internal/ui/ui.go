@@ -464,7 +464,11 @@ func (u *UI) onInfo(e events.Info) {
 }
 
 func (u *UI) onTimerFired(e events.TimerFired) {
-	fmt.Fprintf(u.out, "  ⏰ %s\n", e.Message)
+	bell := ""
+	if e.Sound == events.TimerBell {
+		bell = "\a"
+	}
+	fmt.Fprintf(u.out, "%s  ⏰ %s\n", bell, e.Message)
 }
 
 // onTodoChanged prints a persona's working list after it changed.

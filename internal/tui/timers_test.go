@@ -203,3 +203,19 @@ func TestDesktopStripCarriesTheTimers(t *testing.T) {
 		t.Fatalf("done after it left = %q", done)
 	}
 }
+
+// The terminal bell rings only for a timer nothing will say.
+func TestUnspokenTimerRingsTheTerminalBell(t *testing.T) {
+	for _, tc := range []struct {
+		sound events.TimerSound
+		want  string
+	}{{events.TimerBell, "\a"}, {events.TimerChime, ""}, {events.TimerSilent, ""}} {
+		m := sizedConversation(t, 100, 30)
+		var bell strings.Builder
+		m.bell = &bell
+		m.handleEvent(events.TimerFired{ID: "1", Label: "tea", Message: "Timer: tea.", Sound: tc.sound})
+		if bell.String() != tc.want {
+			t.Fatalf("sound %q rang %q, want %q", tc.sound, bell.String(), tc.want)
+		}
+	}
+}

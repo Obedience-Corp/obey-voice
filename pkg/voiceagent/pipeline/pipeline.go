@@ -195,6 +195,8 @@ type Pipeline struct {
 	Agency *Agency
 	// Timers keeps the user's timers and reminders; nil offers no timer tool.
 	Timers *timers.Scheduler
+	// TimerSound plays the timer chime before a due timer's line.
+	TimerSound bool
 	// TodosDir holds each session's persona todo lists, beside its session
 	// file; empty keeps them in memory only.
 	TodosDir    string

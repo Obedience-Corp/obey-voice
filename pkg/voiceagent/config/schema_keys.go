@@ -549,6 +549,11 @@ func toolKeys() []KeySpec {
 			Help: "Lets the speaking Ollama persona set, list and cancel timers and reminders, on the direct router. Obey Voice keeps them, shows a notice when one is due and says it at the next pause.",
 		},
 		{
+			Key: "voice_timer_sound", Type: TypeBool, Default: true,
+			Group: GroupTools, Title: "Timer sound",
+			Help: "Plays a short chime just before a due timer or reminder is said. Where nothing can be said, as in a text-only terminal, the terminal bell rings instead.",
+		},
+		{
 			Key: "voice_todos", Type: TypeBool, Default: true,
 			Group: GroupTools, Title: "Persona todo list",
 			Help: "Lets the speaking Ollama persona keep a short working checklist for the conversation, on the direct router. Each persona has its own list per session; the chat shows it when it changes.",

@@ -645,14 +645,27 @@ func (e Info) eventType() string { return "info" }
 
 // TimerFired reports a timer or reminder coming due. Late is how long after
 // DueAt it fired, as when it fell due while the app was closed. Message is
-// the notice the user is shown.
+// the notice the user is shown. Sound is how it is heard.
 type TimerFired struct {
 	ID      string
 	Label   string
 	DueAt   time.Time
 	Late    time.Duration
 	Message string
+	Sound   TimerSound
 }
+
+// TimerSound is how a due timer is heard.
+type TimerSound string
+
+const (
+	// TimerSilent: no sound, as with the timer sound off or output muted.
+	TimerSilent TimerSound = ""
+	// TimerChime: Obey Voice plays a chime just before it says the line.
+	TimerChime TimerSound = "chime"
+	// TimerBell: nothing will be said, so the display rings its own bell.
+	TimerBell TimerSound = "bell"
+)
 
 func (e TimerFired) eventType() string { return "timer_fired" }
 
