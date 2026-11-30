@@ -227,6 +227,13 @@ func (m *turnMetrics) speechStopRecord() *events.SpeechStop {
 	}
 }
 
+// speechStoppedAt is when this turn's speech was first stopped.
+func (m *turnMetrics) speechStoppedAt() (time.Time, bool) {
+	m.bargeInMu.Lock()
+	defer m.bargeInMu.Unlock()
+	return m.stopAt, m.speechStop
+}
+
 func (m *turnMetrics) speechStopped() bool {
 	m.bargeInMu.Lock()
 	defer m.bargeInMu.Unlock()

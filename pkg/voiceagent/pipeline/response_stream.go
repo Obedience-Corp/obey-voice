@@ -873,6 +873,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		return strings.TrimSpace(fullResponse.String()), false, err
 	}
 	if metrics.speechStopped() {
+		if !interrupted && captureOwner == nil {
+			p.dropReplySound(metrics)
+		}
 		interrupted = true
 		metrics.interrupted = true
 	}
