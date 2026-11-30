@@ -174,6 +174,15 @@ type nlmsEchoCanceller struct {
 	pos    int
 	step   float64
 	leak   float64
+	// quiet counts the zero reference samples in a row, up to the length of
+	// the history. At that length the whole history is zero: nothing is
+	// playing and nothing that was played is still in the filter's reach.
+	quiet int
+	// owed is how many leak steps the coefficients have not had applied.
+	// While the history is all zero the leak is the only thing that would
+	// change them, so it is counted and applied in one go when playback
+	// returns.
+	owed int
 }
 
 func newNLMSEchoCanceller(taps int, step, leak float64) nlmsEchoCanceller {
@@ -192,6 +201,22 @@ func (n *nlmsEchoCanceller) Process(mic, ref float64) float64 {
 
 	n.hist[n.pos] = ref
 	n.pos = (n.pos + 1) % len(n.hist)
+
+	if ref != 0 {
+		n.quiet = 0
+	} else if n.quiet < len(n.hist) {
+		n.quiet++
+	}
+	if n.quiet == len(n.hist) {
+		// With an all-zero history the full computation below estimates no
+		// echo, returns the microphone sample unchanged and only leaks the
+		// coefficients. That is every sample between replies, and in a
+		// conversation left running it is nearly all of them: two passes
+		// over the taps per sample cost a sixth of a core to change nothing.
+		n.owed++
+		return mic
+	}
+	n.settle()
 
 	estimated := 0.0
 	energy := 1e-6
@@ -214,6 +239,18 @@ func (n *nlmsEchoCanceller) Process(mic, ref float64) float64 {
 	}
 
 	return err
+}
+
+// settle applies the leak steps skipped while the history was all zero.
+func (n *nlmsEchoCanceller) settle() {
+	if n.owed == 0 {
+		return
+	}
+	decay := math.Pow(n.leak, float64(n.owed))
+	for i := range n.coeffs {
+		n.coeffs[i] *= decay
+	}
+	n.owed = 0
 }
 
 type noiseSuppressor struct {
