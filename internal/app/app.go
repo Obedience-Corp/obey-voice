@@ -112,6 +112,24 @@ var clearPhrases = []string{
 // Run drives the conversation loop until the user exits or ctx is cancelled.
 // Text input is read from in cancellably so a stdin read never blocks shutdown.
 func Run(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, noVoice bool) error {
+	return RunPausable(ctx, p, in, textMode, noVoice, nil)
+}
+
+// Pauser takes the voice loop out of the way for a while without ending it:
+// another program has the user's attention and the microphone.
+type Pauser interface {
+	// Park is called between voice turns. It returns at once unless the loop
+	// is being held aside, and then only when it is let go. False means ctx
+	// ended first.
+	Park(ctx context.Context) bool
+	// Turn returns the context for one voice turn, which ends when the loop
+	// is asked to stand aside. done reports whether that is what ended it.
+	Turn(ctx context.Context) (turnCtx context.Context, done func() (interrupted bool))
+}
+
+// RunPausable is Run with a voice loop that pause can hold aside. A nil pause
+// is Run.
+func RunPausable(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, noVoice bool, pause Pauser) error {
 	var input *lineReader // started lazily so voice mode never touches stdin
 	voiceAvailable := p.HasCaptureProvider()
 	voiceFailures := 0
@@ -144,10 +162,22 @@ func Run(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, noVo
 				continue
 			}
 		} else {
-			if err := runPendingBackground(ctx, p); err != nil && !errors.Is(err, context.Canceled) {
+			turnCtx, turnDone := ctx, func() bool { return false }
+			if pause != nil {
+				if !pause.Park(ctx) {
+					return nil
+				}
+				turnCtx, turnDone = pause.Turn(ctx)
+			}
+			if err := runPendingBackground(turnCtx, p); err != nil && !errors.Is(err, context.Canceled) {
 				p.Events.Emit(events.Error{Message: err.Error()})
 			}
-			turnText, err := runVoiceTurn(ctx, p)
+			turnText, err := runVoiceTurn(turnCtx, p)
+			if turnDone() {
+				// Asked to stand aside mid-turn. That is neither a failure nor
+				// a shutdown, and whatever was half heard is dropped.
+				continue
+			}
 			if err != nil {
 				if strings.TrimSpace(turnText) != "" {
 					// STT captured speech successfully; response-stage errors

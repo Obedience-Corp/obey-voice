@@ -235,6 +235,19 @@ func (g *Gate) Woke() {
 	g.hasWoken = true
 }
 
+// Sleep closes the wake window and the follow-up window, so the next thing
+// heard has to carry the name again. A host calls it when the conversation
+// was taken away from this agent for a while and is now handed back.
+func (g *Gate) Sleep() {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.hasWoken = false
+	g.hasReplied = false
+}
+
 // Awake reports whether the wake window is open: a wake word was heard no
 // longer ago than WithWake allows. A host with no transcript to show the gate
 // (its model takes audio directly) can gate on this alone.

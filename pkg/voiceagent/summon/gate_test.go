@@ -271,3 +271,27 @@ func TestGateWakeWindowTakesTheBareNameAsAWake(t *testing.T) {
 		t.Fatal("a gate with no wake window stopped answering its name")
 	}
 }
+
+// A host that takes the conversation away and hands it back puts the gate to
+// sleep: neither window may carry over what was said to someone else.
+func TestSleepClosesTheWakeAndFollowUpWindows(t *testing.T) {
+	now := time.Unix(1000, 0)
+	gate, _ := NewGate("Juno", nil, WithWake(20*time.Second), WithFollowUp(20*time.Second), withClock(func() time.Time { return now }))
+	gate.Woke()
+	gate.ReplyEnded()
+	if !gate.Awake() || gate.Veto("what time is it") != "" {
+		t.Fatal("test setup: the gate is not awake")
+	}
+	gate.Sleep()
+	if gate.Awake() {
+		t.Fatal("the wake window survived Sleep")
+	}
+	if gate.Veto("what time is it") == "" {
+		t.Fatal("a request with no name was let through after Sleep")
+	}
+	if gate.Veto("Juno, what time is it") != "" {
+		t.Fatal("the name no longer wakes it after Sleep")
+	}
+	var none *Gate
+	none.Sleep()
+}

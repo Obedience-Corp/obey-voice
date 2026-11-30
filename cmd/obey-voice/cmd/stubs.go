@@ -334,6 +334,7 @@ var continueCmd = &cobra.Command{
 // screen with history seeded. Gate matches root useConversationTUI (D3).
 func startResumed(cfg *config.Config, sess *session.Session) error {
 	if useConversationTUI() {
+		defer holdBackground()()
 		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess))
 	}
 	return startPipeline(cfg, sess)
