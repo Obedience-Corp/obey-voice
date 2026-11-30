@@ -50,6 +50,12 @@ func EnsureRuntimeAssetsProgress(ctx context.Context, cfg *Config, req AssetRequ
 		return err
 	}
 	dir := ModelsDirFrom(cfg)
+	// A product that downloaded its own copy before products shared a folder
+	// brings it along, so nothing below is fetched a second time. A failure
+	// costs a download, not the run.
+	if _, err := AdoptOwnModels(cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not reuse the models in %s: %v\n", ProductModelsDir(), err)
+	}
 	if err := ensureManifestProgress(ctx, manifest, dir, onProgress); err != nil {
 		return err
 	}

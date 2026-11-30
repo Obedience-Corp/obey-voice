@@ -71,6 +71,11 @@ for (`Accent`, `User`, `Agent`, `Text`, `Dim`, `Hearing` and so on). The
 conversation and command output are painted in them. A role left empty keeps
 Obey Voice's colour, and the terminal's own background is never repainted.
 
+Every product downloads its models into the same folder,
+`~/.cache/obey-voice/models`, so a second product on a machine downloads
+nothing the first already has. Each product records the models it needs in its
+install folder, and `models clean` keeps what any of them recorded.
+
 What that does not change yet: many messages inside the application still say
 "Obey Voice" or tell the user to run an `obey-voice` command, environment
 variables are still `OBEY_VOICE_*`, the settings screen offers everything
