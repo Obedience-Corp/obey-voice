@@ -986,6 +986,21 @@ is announced once when the app starts, with the time it was due ("Reminder
 from 3:00 PM: call the vet."). With speech muted or unavailable, only the
 notice shows.
 
+A timer can also carry a prompt: something to do when it comes due, such as
+"in 10 minutes, draw me a cat" or "at 9am, summarize the news". The persona
+passes your request as the tool's `prompt`, and Obey Voice says "Scheduled in
+10 minutes: draw a cat." When it comes due, the notice shows ("Scheduled
+prompt: draw a cat.") and, at the next pause, the prompt runs as a turn of its
+own. The chat shows it under ⏰ Scheduled rather than as your words. It is
+answered by the persona that set it, even if you have switched since, and the
+conversation stays with that persona afterwards, as after an @mention. If
+that persona is gone, or switching to it could not be undone, the selected
+persona answers instead. That turn is not offered the timer tool, so a prompt
+cannot keep setting itself again. One that fell due while the app was closed
+runs once when the app starts, labelled with the time it was due. A prompt
+that has come due but not yet run, because the app was quit before the
+pause, or Esc stopped it, does not run again.
+
 `voice_timer_sound: true`, the default, plays a short chime just before the
 line is said, so a timer is noticed even across the room. It is part of the
 announcement, so it waits for the same pause and never plays over you or a

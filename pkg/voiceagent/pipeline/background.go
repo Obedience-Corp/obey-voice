@@ -28,7 +28,7 @@ func (p *Pipeline) BackgroundReady() <-chan struct{} {
 	return nil
 }
 func (p *Pipeline) BackgroundPending() bool {
-	if p.hasWorkerReplies() || p.heldResultWaiting() {
+	if p.hasWorkerReplies() || p.heldResultWaiting() || p.DuePromptWaiting() {
 		return true
 	}
 	if c := p.WorkCoordinator(); c != nil {
@@ -49,7 +49,8 @@ func (p *Pipeline) BackgroundPending() bool {
 }
 
 // RunBackgroundTurn first speaks held legacy answers and commits delivered
-// replies at the host's idle boundary.
+// replies at the host's idle boundary, then runs a due timer's prompt as a
+// full turn, the one case here that shows a user line and offers tools.
 // Other background work uses the ordinary model, speech queue and turn events,
 // without emitting a fictional UserInput or granting a new tool-calling turn.
 func (p *Pipeline) RunBackgroundTurn(ctx context.Context) error {
@@ -67,6 +68,9 @@ func (p *Pipeline) RunBackgroundTurn(ctx context.Context) error {
 	}
 	if p.hasWorkerReplies() {
 		return p.commitWorkerReplies()
+	}
+	if due, ok := p.takeDuePrompt(); ok {
+		return p.runDuePrompt(ctx, due)
 	}
 	if p.WorkCoordinator() != nil {
 		var err error

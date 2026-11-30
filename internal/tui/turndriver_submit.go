@@ -156,7 +156,7 @@ func (m *conversationModel) stopTurnFromEsc() {
 	m.cancelTurn(pipeline.StopSource{Name: "escape"})
 	m.appendActivity("turn", "stopped with Esc", 0)
 	m.escStatus = "Stopped with Esc"
-	if m.backgroundTurn {
+	if m.backgroundTurn && !m.scheduledTurn {
 		// The result stays pending; without the hold it would start again at once.
 		m.backgroundHeld = true
 		m.escStatus = "Stopped with Esc. The result waits for your next message."
@@ -452,7 +452,7 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 
 func (m *conversationModel) handleTextTurnDone(msg textTurnDoneMsg) tea.Cmd {
 	m.turnCancel = nil
-	m.backgroundTurn = false
+	m.backgroundTurn, m.scheduledTurn = false, false
 	m.finishEscStop()
 	m.keyOwnsTurn(false)
 	held := m.holdRefusedDraft(msg)

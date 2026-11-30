@@ -309,7 +309,7 @@ func RunWith(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, 
 }
 
 func runPendingBackground(ctx context.Context, p *pipeline.Pipeline) error {
-	if p.WorkCoordinator() == nil || !p.BackgroundPending() || p.HasCapturedInput() || !p.BackgroundCaptureReady() {
+	if (p.WorkCoordinator() == nil && !p.DuePromptWaiting()) || !p.BackgroundPending() || p.HasCapturedInput() || !p.BackgroundCaptureReady() {
 		return nil
 	}
 	return p.RunBackgroundTurn(ctx)

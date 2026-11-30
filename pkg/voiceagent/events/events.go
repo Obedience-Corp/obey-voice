@@ -38,6 +38,9 @@ type UserInput struct {
 	// Speaker is the stable live label for this turn (speaker-1) when live
 	// analysis attributed the utterance. Empty for text-only or unlabeled.
 	Speaker string
+	// Scheduled names the timer whose prompt this is, for the chat's label;
+	// empty for input a person gave.
+	Scheduled string
 }
 
 func (e UserInput) eventType() string { return "user_input" }
@@ -645,7 +648,8 @@ func (e Info) eventType() string { return "info" }
 
 // TimerFired reports a timer or reminder coming due. Late is how long after
 // DueAt it fired, as when it fell due while the app was closed. Message is
-// the notice the user is shown. Sound is how it is heard.
+// the notice the user is shown. Sound is how it is heard. Prompt is the
+// request it runs, if any.
 type TimerFired struct {
 	ID      string
 	Label   string
@@ -653,6 +657,7 @@ type TimerFired struct {
 	Late    time.Duration
 	Message string
 	Sound   TimerSound
+	Prompt  string
 }
 
 // TimerSound is how a due timer is heard.
@@ -682,6 +687,7 @@ type TimerView struct {
 	Label  string
 	DueAt  time.Time
 	Length time.Duration
+	Prompt string
 }
 
 func (e TimersChanged) eventType() string { return "timers_changed" }

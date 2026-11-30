@@ -197,6 +197,8 @@ type Pipeline struct {
 	Timers *timers.Scheduler
 	// TimerSound plays the timer chime before a due timer's line.
 	TimerSound bool
+	promptMu   sync.Mutex
+	duePrompts []duePrompt
 	// TodosDir holds each session's persona todo lists, beside its session
 	// file; empty keeps them in memory only.
 	TodosDir    string

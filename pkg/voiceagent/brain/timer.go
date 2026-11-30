@@ -13,7 +13,7 @@ const timerToolName = "timer"
 // StreamResult.Timer carries the call or its refusal.
 const TimerRoute = "timer"
 
-const timerDescription = `Set, list or cancel the user's timers and reminders. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. action "list" reads out the pending ones. action "cancel" takes "id", the timer's number or its label. Call this tool alone and say nothing else; the host tells the user what happened.`
+const timerDescription = `Set, list or cancel the user's timers and reminders. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. "prompt" is for something the user wants done when it comes due rather than only a reminder, such as "draw a cat" or "summarize the news": give the request in the user's words, and it is sent to you as a new request at that time. action "list" reads out the pending ones. action "cancel" takes "id", the timer's number or its label. Call this tool alone and say nothing else; the host tells the user what happened.`
 
 func timerTool() api.Tool {
 	return api.Tool{Type: "function", Function: api.ToolFunction{
@@ -27,6 +27,7 @@ func timerTool() api.Tool {
 				"in":     {Type: api.PropertyType{"string"}},
 				"at":     {Type: api.PropertyType{"string"}},
 				"label":  {Type: api.PropertyType{"string"}},
+				"prompt": {Type: api.PropertyType{"string"}},
 				"id":     {Type: api.PropertyType{"string"}},
 			}),
 		},
@@ -43,12 +44,13 @@ const (
 )
 
 // TimerRequest is one decoded timer call, its fields as the model wrote them.
-// A set has exactly one of In and At.
+// A set has exactly one of In and At; Prompt is what to run when it is due.
 type TimerRequest struct {
 	Action TimerAction
 	In     string
 	At     string
 	Label  string
+	Prompt string
 	ID     string
 }
 
@@ -146,7 +148,7 @@ func decodeTimerArgs(args map[string]any) (*TimerRequest, bool) {
 	fields := map[string]string{}
 	for key, raw := range args {
 		switch key {
-		case "action", "in", "at", "label", "id":
+		case "action", "in", "at", "label", "prompt", "id":
 		default:
 			return nil, false
 		}
@@ -162,7 +164,7 @@ func decodeTimerArgs(args map[string]any) (*TimerRequest, bool) {
 	req := &TimerRequest{Action: TimerAction(fields["action"])}
 	switch req.Action {
 	case TimerSet:
-		req.In, req.At, req.Label = fields["in"], fields["at"], fields["label"]
+		req.In, req.At, req.Label, req.Prompt = fields["in"], fields["at"], fields["label"], fields["prompt"]
 		if (req.In == "") == (req.At == "") {
 			return nil, false
 		}

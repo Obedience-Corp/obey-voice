@@ -119,7 +119,7 @@ func (m *conversationModel) startConversation(deps conversationDeps) tea.Cmd {
 	m.backgroundPauseGeneration++
 	m.pendingPause = false
 	m.backgroundPauseAcknowledged = false
-	m.backgroundTurn, m.backgroundHeld, m.escStatus = false, false, ""
+	m.backgroundTurn, m.scheduledTurn, m.backgroundHeld, m.escStatus = false, false, false, ""
 	m.startedAt = time.Now()
 	m.activity = nil
 	m.voiceEnabled = deps.voice
@@ -408,7 +408,7 @@ func (m *conversationModel) recoverTurnState() tea.Cmd {
 		m.pendingText = ""
 		m.pendingMoved = false
 		m.pendingCompact = false
-		m.backgroundTurn = false
+		m.backgroundTurn, m.scheduledTurn = false, false
 		m.escStatus = ""
 		m.turnState = turnIdle
 		if m.canCancelVoice != nil {

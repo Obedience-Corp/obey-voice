@@ -219,3 +219,14 @@ func TestUnspokenTimerRingsTheTerminalBell(t *testing.T) {
 		}
 	}
 }
+
+// A timer's prompt shows in the chat under the timer's label, not as the
+// person's own words.
+func TestScheduledPromptShowsAsTheTimers(t *testing.T) {
+	m := sizedConversation(t, 100, 30)
+	m.handleEvent(events.UserInput{Text: "draw a cat", Scheduled: "Scheduled · due 4:01 PM"})
+	last := stripANSI(m.items[len(m.items)-1].sys)
+	if !strings.Contains(last, "⏰ Scheduled · due 4:01 PM") || !strings.Contains(last, "draw a cat") {
+		t.Fatalf("chat line = %q", last)
+	}
+}

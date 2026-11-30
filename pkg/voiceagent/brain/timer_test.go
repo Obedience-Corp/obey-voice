@@ -117,6 +117,7 @@ func TestTimerDecodesEachAction(t *testing.T) {
 	}{
 		"set in":            {map[string]any{"action": "set", "in": "10m", "label": " tea "}, TimerRequest{Action: TimerSet, In: "10m", Label: "tea"}},
 		"set at":            {map[string]any{"action": "set", "at": "3pm"}, TimerRequest{Action: TimerSet, At: "3pm"}},
+		"set with prompt":   {map[string]any{"action": "set", "in": "1m", "prompt": " draw a cat "}, TimerRequest{Action: TimerSet, In: "1m", Prompt: "draw a cat"}},
 		"set, empty other":  {map[string]any{"action": "set", "in": "", "at": "tomorrow 9am", "id": ""}, TimerRequest{Action: TimerSet, At: "tomorrow 9am"}},
 		"set, null other":   {map[string]any{"action": "set", "in": "5m", "at": nil}, TimerRequest{Action: TimerSet, In: "5m"}},
 		"list":              {map[string]any{"action": "list"}, TimerRequest{Action: TimerList}},

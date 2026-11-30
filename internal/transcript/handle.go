@@ -153,7 +153,7 @@ func encodeEvent(e events.Event) (record, bool) {
 	case events.PipelineTrace:
 		return record{Type: "trace_span", Span: &x.Span}, true
 	case events.UserInput:
-		return record{Type: "user", Text: x.Text, Utterance: x.Utterance.Clone()}, true
+		return record{Type: "user", Text: x.Text, Name: x.Scheduled, Utterance: x.Utterance.Clone()}, true
 	case events.InputTranscriptUpdated:
 		return record{Type: "input_transcript", InputTranscript: &x}, true
 	case events.ResponseDelta:

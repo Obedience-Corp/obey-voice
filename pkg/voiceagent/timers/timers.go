@@ -26,12 +26,15 @@ const LateAfter = time.Minute
 const maxWait = 30 * time.Second
 
 // Timer is one pending timer or reminder. Length is what an "in" timer was
-// set for; it is zero for a reminder at a clock time.
+// set for; it is zero for a reminder at a clock time. Prompt, when set, is a
+// request to run when it comes due, for the persona Persona names.
 type Timer struct {
-	ID     string        `json:"id"`
-	Label  string        `json:"label,omitempty"`
-	DueAt  time.Time     `json:"due_at"`
-	Length time.Duration `json:"length,omitempty"`
+	ID      string        `json:"id"`
+	Label   string        `json:"label,omitempty"`
+	DueAt   time.Time     `json:"due_at"`
+	Length  time.Duration `json:"length,omitempty"`
+	Prompt  string        `json:"prompt,omitempty"`
+	Persona string        `json:"persona,omitempty"`
 }
 
 // Fired is a timer that came due, Late after DueAt.
@@ -145,10 +148,17 @@ func (s *Scheduler) Close() {
 
 // Set adds a timer due at due and saves it.
 func (s *Scheduler) Set(due time.Time, label string, length time.Duration) (Timer, error) {
+	return s.Add(Timer{DueAt: due, Label: label, Length: length})
+}
+
+// Add saves t as a new timer, numbered by the scheduler.
+func (s *Scheduler) Add(t Timer) (Timer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nextID++
-	t := Timer{ID: strconv.Itoa(s.nextID), Label: strings.TrimSpace(label), DueAt: due.Round(0).In(s.loc), Length: length}
+	t.ID = strconv.Itoa(s.nextID)
+	t.Label, t.Prompt = strings.TrimSpace(t.Label), strings.TrimSpace(t.Prompt)
+	t.DueAt = t.DueAt.Round(0).In(s.loc)
 	s.timers = append(s.timers, t)
 	if err := s.saveLocked(); err != nil {
 		s.timers = s.timers[:len(s.timers)-1]

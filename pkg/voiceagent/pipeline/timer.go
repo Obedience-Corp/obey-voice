@@ -43,7 +43,7 @@ func (p *Pipeline) TimerViews() []events.TimerView {
 	list := p.Timers.List()
 	views := make([]events.TimerView, len(list))
 	for i, t := range list {
-		views[i] = events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length}
+		views[i] = events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length, Prompt: t.Prompt}
 	}
 	return views
 }
@@ -72,6 +72,10 @@ func (p *Pipeline) emitTimers() {
 // next pause, the way a finished job's summary is spoken, after the timer
 // chime.
 func (p *Pipeline) timerFired(f timers.Fired) {
+	if f.Prompt != "" {
+		p.promptFired(f)
+		return
+	}
 	message := firedLine(f, p.Timers.Now())
 	a := p.Agency
 	primary, _ := p.ttsProviders()
@@ -117,7 +121,7 @@ func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics
 		p.emit(events.Info{Message: timerNotLiveNotice})
 		return
 	}
-	line, result := p.settleTimer(call)
+	line, result := p.settleTimer(call, metrics.response.PersonaID)
 	if call != nil && call.Request != nil {
 		if result == "" {
 			result = line
@@ -131,7 +135,8 @@ func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics
 
 // settleTimer carries out a timer call and returns the line the user hears,
 // and the tool result kept for the model when it says more than that line.
-func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
+// persona is who made the call, and runs a prompt the timer carries.
+func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, note string) {
 	if call == nil || call.Request == nil || p.Timers == nil {
 		if call != nil && call.Refusal == brain.TimerMalformed {
 			return timerUnreadable, ""
@@ -142,7 +147,7 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
 	req := call.Request
 	switch req.Action {
 	case brain.TimerSet:
-		return p.setTimer(req, now)
+		return p.setTimer(req, now, persona)
 	case brain.TimerList:
 		list := p.Timers.List()
 		if len(list) == 0 {
@@ -170,7 +175,7 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall) (line, note string) {
 	return controlFailedLine, ""
 }
 
-func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time) (line, note string) {
+func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
 	var due time.Time
 	var length time.Duration
 	if req.In != "" {
@@ -189,13 +194,16 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time) (line, note 
 		}
 		due = at
 	}
-	t, err := p.Timers.Set(due, req.Label, length)
+	t, err := p.Timers.Add(timers.Timer{DueAt: due, Label: req.Label, Length: length, Prompt: req.Prompt, Persona: persona})
 	if err != nil {
 		p.emit(events.Error{Stage: "timers", Message: err.Error()})
 		return "I couldn't save that timer.", ""
 	}
 	p.emitTimers()
 	note = fmt.Sprintf("Timer %s is set, due %s.", t.ID, timers.SpokenClock(t.DueAt, now))
+	if t.Prompt != "" {
+		return scheduledLine(t, now), fmt.Sprintf("Timer %s is set, due %s. Its prompt is sent to you then; do not carry it out now.", t.ID, timers.SpokenClock(t.DueAt, now))
+	}
 	if length > 0 {
 		line = "Timer set for " + timers.SpokenLength(length)
 	} else {
@@ -265,7 +273,7 @@ func adjectiveLength(d time.Duration) string { return singularUnits.Replace(time
 // timerTurnCall is a timer request as the model's tool call, for history.
 func timerTurnCall(req *brain.TimerRequest, responseID string) brain.TurnToolCall {
 	args := map[string]string{"action": string(req.Action)}
-	for key, value := range map[string]string{"in": req.In, "at": req.At, "label": req.Label, "id": req.ID} {
+	for key, value := range map[string]string{"in": req.In, "at": req.At, "label": req.Label, "prompt": req.Prompt, "id": req.ID} {
 		if value != "" {
 			args[key] = value
 		}
