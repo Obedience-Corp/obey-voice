@@ -142,6 +142,16 @@ type Rester interface {
 type Hooks struct {
 	Pause Pauser
 	Rest  Rester
+	// StayRunning makes spoken goodbyes ("stop", "goodbye", "good night")
+	// ordinary speech. They end a conversation someone sat down to have; an
+	// assistant left running as a service must not quit on one, least of
+	// all "stop" said over a reply.
+	StayRunning bool
+}
+
+// endsOn reports whether saying cmd, already normalized, ends the loop.
+func (h Hooks) endsOn(cmd string) bool {
+	return exitPhrases[cmd] && !h.StayRunning
 }
 
 // RunPausable is Run with a voice loop that pause can hold aside. A nil pause
@@ -261,7 +271,7 @@ func RunWith(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, 
 		cmd := NormalizeCommand(text)
 
 		// Exit check
-		if exitPhrases[cmd] {
+		if hooks.endsOn(cmd) {
 			return nil
 		}
 

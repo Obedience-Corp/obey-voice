@@ -46,8 +46,60 @@ func TestEveryCommandIsKeptUnlessAProductNamesItsOwn(t *testing.T) {
 	}
 	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
 	applyProduct()
-	if got := commandNames(); !slices.Equal(got, before) {
-		t.Errorf("a product with no list lost commands: %q", got)
+	// A product has everything Obey Voice has, and its background assistant.
+	got := commandNames()
+	for _, name := range before {
+		if !slices.Contains(got, name) {
+			t.Errorf("a product with no list lost %q", name)
+		}
+	}
+	if !slices.Contains(got, "background") || len(got) != len(before)+1 {
+		t.Errorf("a product with no list has %q, want Obey Voice's commands and background", got)
+	}
+}
+
+// The background assistant is a product's: started at login, answering to its
+// name. Obey Voice has no such command, and a product that names its
+// commands has it only by naming it.
+func TestBackgroundIsAProductCommand(t *testing.T) {
+	restoreRoot(t)
+	applyProduct()
+	if slices.Contains(commandNames(), "background") {
+		t.Fatal("Obey Voice has a background command")
+	}
+	if err := CheckCommands([]string{"config", "background"}); err != nil {
+		t.Fatalf("a product cannot name background: %v", err)
+	}
+
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Command: "nora", Commands: []string{"config"}})
+	applyProduct()
+	if slices.Contains(commandNames(), "background") {
+		t.Fatal("a product that did not name background has it")
+	}
+
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Command: "nora", Commands: []string{"config", "background"}})
+	applyProduct()
+	applyProduct() // twice must not add it twice
+	var background *cobra.Command
+	count := 0
+	for _, command := range rootCmd.Commands() {
+		if command.Name() == "background" {
+			background, count = command, count+1
+		}
+	}
+	if count != 1 {
+		t.Fatalf("background appears %d times", count)
+	}
+	var subs []string
+	for _, sub := range background.Commands() {
+		subs = append(subs, sub.Name())
+	}
+	slices.Sort(subs)
+	if want := []string{"install", "run", "start", "status", "stop", "uninstall"}; !slices.Equal(subs, want) {
+		t.Fatalf("background has %q, want %q", subs, want)
+	}
+	if !strings.Contains(background.Long, "nora background install") || strings.Contains(background.Long, "obey-voice") {
+		t.Fatalf("background help does not speak for the product:\n%s", background.Long)
 	}
 }
 

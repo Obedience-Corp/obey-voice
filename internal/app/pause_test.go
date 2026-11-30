@@ -149,3 +149,20 @@ func TestListeningThatLapsesReturnsTheLoopToResting(t *testing.T) {
 		t.Fatal("the loop did not shut down while resting")
 	}
 }
+
+// "Stop" and "good night" end a conversation someone sat down to have. An
+// assistant left running as a service hears them as ordinary speech.
+func TestSpokenGoodbyesDoNotEndALoopThatStaysRunning(t *testing.T) {
+	for _, phrase := range []string{"Stop.", "Good night!", "goodbye", "That's all."} {
+		cmd := NormalizeCommand(phrase)
+		if !(Hooks{}).endsOn(cmd) {
+			t.Errorf("%q does not end an ordinary conversation", phrase)
+		}
+		if (Hooks{StayRunning: true}).endsOn(cmd) {
+			t.Errorf("%q ends a loop that stays running", phrase)
+		}
+	}
+	if (Hooks{}).endsOn(NormalizeCommand("What time is it?")) {
+		t.Error("an ordinary question ends the conversation")
+	}
+}
