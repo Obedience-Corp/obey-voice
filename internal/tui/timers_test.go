@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,38 +71,93 @@ func TestFiredTimerNameResolves(t *testing.T) {
 	}
 }
 
-// Timers add one row under the work strip; it fits the width and counts the
-// timers it leaves out.
-func TestTimerRowJoinsTheStrip(t *testing.T) {
+// Timers stack under the work strip, one to a row with their bars lined up,
+// and each row fits the width.
+func TestTimersStackOneToARow(t *testing.T) {
 	m := sizedConversation(t, 100, 30)
 	if rows := m.workStripRows(stripNow); rows != 0 {
 		t.Fatalf("rows with no timers = %d", rows)
 	}
 	m.handleEvent(events.TimersChanged{Timers: stripTimers()})
-	now := time.Now()
-	if rows := m.workStripRows(now); rows != 1 {
-		t.Fatalf("rows with timers = %d", rows)
+	if rows := m.workStripRows(stripNow); rows != 3 {
+		t.Fatalf("rows with three timers = %d", rows)
 	}
-	line := stripANSI(m.timerLine(stripNow))
-	for _, want := range []string{"TIMERS ▸ TEA ▰▰▰▰▰▱▱▱▱▱ 04:32", "TIMER ▰▰▰▰▰▰▰▰▱▱ 00:45", "CALL THE VET @ 5:00 PM"} {
-		if !strings.Contains(line, want) {
-			t.Fatalf("line %q lacks %q", line, want)
+	lines := m.timerLines(stripNow)
+	want := []string{
+		"TIMERS ▸ TEA          ▰▰▰▰▰▱▱▱▱▱ 04:32",
+		"       ▸ TIMER        ▰▰▰▰▰▰▰▰▱▱ 00:45",
+		"       ▸ CALL THE VET @ 5:00 PM",
+	}
+	for i, w := range want {
+		if got := stripANSI(lines[i]); got != w {
+			t.Fatalf("row %d = %q, want %q", i, got, w)
 		}
 	}
-	if !strings.Contains(stripANSI(m.View()), "TIMERS ▸") {
-		t.Fatal("the view does not show the timer row")
+	view := stripANSI(m.View())
+	for _, w := range []string{"TIMERS ▸ TEA          ", "       ▸ TIMER        ", "       ▸ CALL THE VET @ "} {
+		if !strings.Contains(view, w) {
+			t.Fatalf("the view lacks %q", w)
+		}
 	}
 
-	narrow := sizedConversation(t, 50, 30)
+	narrow := sizedConversation(t, 30, 30)
 	narrow.handleEvent(events.TimersChanged{Timers: stripTimers()})
-	line = narrow.timerLine(stripNow)
-	if lipgloss.Width(line) > 50 || !strings.Contains(stripANSI(line), "+2 more") {
-		t.Fatalf("narrow line %q (width %d)", stripANSI(line), lipgloss.Width(line))
+	for _, line := range narrow.timerLines(stripNow) {
+		if lipgloss.Width(line) > 30 {
+			t.Fatalf("narrow row %q is %d wide", stripANSI(line), lipgloss.Width(line))
+		}
 	}
 
 	m.handleEvent(events.TimersChanged{})
 	if rows := m.workStripRows(time.Now()); rows != 0 {
 		t.Fatalf("rows after the last timer went = %d", rows)
+	}
+}
+
+// A long name shows whole on its own row, up to twice the desktop's cap.
+func TestStackedTimerKeepsItsLongName(t *testing.T) {
+	m := sizedConversation(t, 100, 30)
+	m.handleEvent(events.TimersChanged{Timers: []events.TimerView{
+		{ID: "1", Label: "five minute timer", DueAt: stripNow.Add(4 * time.Minute), Length: 5 * time.Minute},
+		{ID: "2", Label: "pick the kids up from school and then the dry cleaning", DueAt: stripNow.Add(time.Hour)},
+	}})
+	lines := m.timerLines(stripNow)
+	if got := stripANSI(lines[0]); !strings.Contains(got, "FIVE MINUTE TIMER ") {
+		t.Fatalf("first row = %q", got)
+	}
+	if got := stripANSI(lines[1]); !strings.Contains(got, "PICK THE KIDS UP FROM SCHOOL AN…") {
+		t.Fatalf("second row = %q", got)
+	}
+}
+
+// Timers that outgrow a fifth of the screen leave a row counting the rest,
+// and a short screen keeps them to one row.
+func TestTooManyTimersCountTheRest(t *testing.T) {
+	var many []events.TimerView
+	for i := range 9 {
+		many = append(many, events.TimerView{ID: strconv.Itoa(i + 1), DueAt: stripNow.Add(time.Duration(i+1) * time.Minute), Length: 10 * time.Minute})
+	}
+	m := sizedConversation(t, 100, 30)
+	m.handleEvent(events.TimersChanged{Timers: many})
+	lines := m.timerLines(stripNow)
+	if len(lines) != 6 {
+		t.Fatalf("rows = %d, want 6 on a 30-row screen", len(lines))
+	}
+	if got := stripANSI(lines[5]); got != "       ▸ +4 more · /timers" {
+		t.Fatalf("last row = %q", got)
+	}
+
+	m.handleEvent(events.TimerFired{ID: "0", Label: "tea"})
+	lines = m.timerLines(time.Now())
+	if len(lines) != 6 || !strings.Contains(stripANSI(lines[5]), "+5 more") {
+		t.Fatalf("with a fired timer: %d rows, last %q", len(lines), stripANSI(lines[len(lines)-1]))
+	}
+
+	short := sizedConversation(t, 100, 12)
+	short.handleEvent(events.TimersChanged{Timers: many})
+	lines = short.timerLines(stripNow)
+	if len(lines) != 2 || !strings.Contains(stripANSI(lines[1]), "+8 more") {
+		t.Fatalf("short screen rows %q", stripANSI(strings.Join(lines, " / ")))
 	}
 }
 
@@ -114,8 +170,8 @@ func TestFiredTimerShowsThenLeaves(t *testing.T) {
 	if m.workStripRows(now) != 1 || !m.timerStrip.fast(now) {
 		t.Fatalf("rows %d, fast %t right after firing", m.workStripRows(now), m.timerStrip.fast(now))
 	}
-	if later := now.Add(timerScramble + 100*time.Millisecond); m.timerStrip.fast(later) || !strings.Contains(stripANSI(m.timerLine(later)), "TEA ▸ DONE") {
-		t.Fatalf("after the scramble: %q", stripANSI(m.timerLine(later)))
+	if later := now.Add(timerScramble + 100*time.Millisecond); m.timerStrip.fast(later) || !strings.Contains(stripANSI(strings.Join(m.timerLines(later), "\n")), "TEA ▸ DONE") {
+		t.Fatalf("after the scramble: %q", stripANSI(strings.Join(m.timerLines(later), "\n")))
 	}
 	if gone := now.Add(timerDoneShown + time.Second); m.workStripRows(gone) != 0 {
 		t.Fatal("the fired timer never left the row")

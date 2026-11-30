@@ -53,7 +53,7 @@ func (m *conversationModel) timerFired(e events.TimerFired) {
 }
 
 // reflowTimers lays the conversation out again when the strip gains or loses
-// its timer row, and otherwise only moves the strip's clock.
+// a timer row, and otherwise only moves the strip's clock.
 func (m *conversationModel) reflowTimers(now time.Time) {
 	if m.workStripRows(now) != m.workStripReservedRows {
 		m.reflowAt(now)
@@ -98,43 +98,67 @@ func (s timerStrip) fast(now time.Time) bool {
 	return false
 }
 
+// timerRowsPerHeight is how many terminal rows share one timer row: the
+// stacked timers take at most a fifth of the screen.
+const timerRowsPerHeight = 5
+
 func (m conversationModel) timerRows(now time.Time) int {
-	if !m.timerStrip.shown(now) || m.height < 10 {
-		return 0
-	}
-	return 1
+	return len(m.timerLines(now))
 }
 
-// timerLine is the strip's timer row, cut to the width with a count of the
-// timers left out.
-func (m conversationModel) timerLine(now time.Time) string {
-	if m.timerRows(now) == 0 {
-		return ""
-	}
-	var parts []string
-	if now.Before(m.timerStrip.doneUntil) {
-		fired := m.timerStrip.doneUntil.Add(-timerDoneShown)
-		parts = append(parts, timerDoneStyle.Render(timerDoneText(m.timerStrip.done, now.Sub(fired))))
-	}
-	for _, t := range m.timerStrip.pending {
-		parts = append(parts, renderTimer(t, now))
+// timerLines is the strip's timers, one to a row with their bars lined up:
+// the timer that just fired, then the pending ones soonest first. When they
+// outgrow a fifth of the screen the last row counts the ones left out.
+func (m conversationModel) timerLines(now time.Time) []string {
+	if !m.timerStrip.shown(now) || m.height < 10 {
+		return nil
 	}
 	width := max(m.width, 1)
-	sep := dimStyle.Render("  │  ")
-	line := timerLabelStyle.Render("TIMERS") + dimStyle.Render(" ▸ ") + parts[0]
-	for i := 1; i < len(parts); i++ {
-		next := line + sep + parts[i]
-		more := ""
-		if left := len(parts) - i - 1; left > 0 {
-			more = fmt.Sprintf("  │  +%d more", left)
-		}
-		if ansi.StringWidth(next)+ansi.StringWidth(more) > width {
-			line += sep + dimStyle.Render(fmt.Sprintf("+%d more", len(parts)-i))
-			break
-		}
-		line = next
+	var rows []string
+	if now.Before(m.timerStrip.doneUntil) {
+		fired := m.timerStrip.doneUntil.Add(-timerDoneShown)
+		rows = append(rows, timerDoneStyle.Render(timerDoneText(m.timerStrip.done, now.Sub(fired))))
 	}
-	return ansi.Truncate(line, width, "…")
+	pending := m.timerStrip.pending
+	limit := max(m.height/timerRowsPerHeight, 1)
+	left := 0
+	if len(rows)+len(pending) > limit {
+		keep := max(limit-len(rows)-1, 0)
+		if limit == 1 && len(rows) == 0 {
+			keep = 1
+		}
+		left = len(pending) - keep
+		pending = pending[:keep]
+	}
+	nameCap := min(max(width-30, timerNameRunes), 2*timerNameRunes)
+	names := make([]string, len(pending))
+	nameWidth := 0
+	for i, t := range pending {
+		names[i] = timerNameUpTo(t, nameCap)
+		nameWidth = max(nameWidth, ansi.StringWidth(names[i]))
+	}
+	for i, t := range pending {
+		pad := strings.Repeat(" ", nameWidth-ansi.StringWidth(names[i]))
+		rows = append(rows, renderTimer(t, names[i]+pad, now))
+	}
+	if left > 0 {
+		more := dimStyle.Render(fmt.Sprintf("+%d more · /timers", left))
+		if len(rows) < limit {
+			rows = append(rows, more)
+		} else {
+			rows[len(rows)-1] += dimStyle.Render("  │  ") + more
+		}
+	}
+	label := timerLabelStyle.Render("TIMERS") + dimStyle.Render(" ▸ ")
+	indent := strings.Repeat(" ", ansi.StringWidth("TIMERS")) + dimStyle.Render(" ▸ ")
+	for i := range rows {
+		lead := indent
+		if i == 0 {
+			lead = label
+		}
+		rows[i] = ansi.Truncate(lead+rows[i], width, "…")
+	}
+	return rows
 }
 
 // countdown is time left as 4:32, 1:04:32, or 2d 3h past a day.

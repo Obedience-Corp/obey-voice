@@ -68,9 +68,14 @@ func timerStyleAt(u timerUrgency, now time.Time) lipgloss.Style {
 
 // timerStripName is a timer's name as the strip shows it: upper case, capped.
 func timerStripName(t events.TimerView) string {
+	return timerNameUpTo(t, timerNameRunes)
+}
+
+// timerNameUpTo is a timer's upper-case name cut to limit runes.
+func timerNameUpTo(t events.TimerView, limit int) string {
 	name := []rune(strings.ToUpper(timerEntryName(t)))
-	if len(name) > timerNameRunes {
-		name = append(name[:timerNameRunes-1], '…')
+	if len(name) > limit {
+		name = append(name[:limit-1], '…')
 	}
 	return string(name)
 }
@@ -106,9 +111,9 @@ func stripClock(t events.TimerView, now time.Time) string {
 
 // renderTimer is one pending timer in the strip: name, draining bar and
 // countdown for a timer; name and due time for a reminder.
-func renderTimer(t events.TimerView, now time.Time) string {
+func renderTimer(t events.TimerView, shownName string, now time.Time) string {
 	style := timerStyleAt(timerUrgencyAt(t, now), now)
-	name := style.Render(timerStripName(t))
+	name := style.Render(shownName)
 	if t.Length <= 0 {
 		return name + dimStyle.Render(" @ ") + style.Render(stripClock(t, now))
 	}

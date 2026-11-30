@@ -1,4 +1,5 @@
-# Real TUI with seeded timers: draining bars, amber and red urgency, a timer
+# Real TUI with seeded timers stacked one to a row: draining bars, amber and
+# red urgency, a timer
 # firing on camera, /timers and /timers cancel. Run: just demo-timers.
 # No personal config, audio or live inference.
 Output demos/timers.gif
