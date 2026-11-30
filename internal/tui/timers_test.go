@@ -130,8 +130,8 @@ func TestStackedTimerKeepsItsLongName(t *testing.T) {
 	}
 }
 
-// Timers that outgrow a fifth of the screen leave a row counting the rest,
-// and a short screen keeps them to one row.
+// Timers that outgrow a fifth of the screen leave a row counting the rest;
+// the shortest screen that shows timers keeps two rows.
 func TestTooManyTimersCountTheRest(t *testing.T) {
 	var many []events.TimerView
 	for i := range 9 {

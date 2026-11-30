@@ -120,13 +120,10 @@ func (m conversationModel) timerLines(now time.Time) []string {
 		rows = append(rows, timerDoneStyle.Render(timerDoneText(m.timerStrip.done, now.Sub(fired))))
 	}
 	pending := m.timerStrip.pending
-	limit := max(m.height/timerRowsPerHeight, 1)
+	limit := m.height / timerRowsPerHeight
 	left := 0
 	if len(rows)+len(pending) > limit {
 		keep := max(limit-len(rows)-1, 0)
-		if limit == 1 && len(rows) == 0 {
-			keep = 1
-		}
 		left = len(pending) - keep
 		pending = pending[:keep]
 	}
@@ -143,11 +140,7 @@ func (m conversationModel) timerLines(now time.Time) []string {
 	}
 	if left > 0 {
 		more := dimStyle.Render(fmt.Sprintf("+%d more · /timers", left))
-		if len(rows) < limit {
-			rows = append(rows, more)
-		} else {
-			rows[len(rows)-1] += dimStyle.Render("  │  ") + more
-		}
+		rows = append(rows, more)
 	}
 	label := timerLabelStyle.Render("TIMERS") + dimStyle.Render(" ▸ ")
 	indent := strings.Repeat(" ", ansi.StringWidth("TIMERS")) + dimStyle.Render(" ▸ ")
