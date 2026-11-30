@@ -168,7 +168,8 @@ func attachTranscriptLog(bus *events.Bus) (func(), error) {
 // Execute runs the root command.
 func Execute() error {
 	applyProduct()
-	return fang.Execute(context.Background(), rootCmd, fang.WithVersion(releaseVersion))
+	options := append([]fang.Option{fang.WithVersion(releaseVersion)}, helpColours(config.CurrentProduct().Palette)...)
+	return fang.Execute(context.Background(), rootCmd, options...)
 }
 
 func modelName(cfg *config.Config) string {

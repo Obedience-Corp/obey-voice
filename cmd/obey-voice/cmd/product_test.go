@@ -177,3 +177,13 @@ func TestProductPaletteColoursCommandOutput(t *testing.T) {
 		t.Errorf("a role the product left empty changed: fail = %v", got)
 	}
 }
+
+// --help takes the product's colours too, and Obey Voice's help is left alone.
+func TestHelpIsColouredOnlyForAProductWithAPalette(t *testing.T) {
+	if got := helpColours(config.Palette{}); got != nil {
+		t.Fatalf("Obey Voice's help got %d colour options", len(got))
+	}
+	if got := helpColours(config.Palette{Accent: "#fb7185"}); len(got) != 1 {
+		t.Fatalf("a product's help got %d colour options, want 1", len(got))
+	}
+}
