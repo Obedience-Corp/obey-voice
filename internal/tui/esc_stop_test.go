@@ -507,3 +507,23 @@ func TestNewConversationDropsAnEscHold(t *testing.T) {
 		t.Fatalf("held=%v delivery=%v notice=%q carried into the new conversation", m.backgroundHeld, m.backgroundTurn, m.escStatus)
 	}
 }
+
+// Esc on a timer's prompt stops it without promising it again: a prompt runs
+// once, so the status says only that it stopped.
+func TestEscOnAScheduledPromptDoesNotPromiseItAgain(t *testing.T) {
+	runner := &pendingResultRunner{}
+	m := sizedConversation(t, 100, 30)
+	m.startConversation(conversationDeps{runner: runner, bus: events.NewBus(), ctx: t.Context()})
+	if cmd := m.resumeListening(); cmd == nil || !m.backgroundTurn {
+		t.Fatalf("setup: state=%d, want a background turn", m.turnState)
+	}
+	m.handleEvent(events.UserInput{Text: "draw a cat", Scheduled: "Scheduled"})
+	m, _ = esc(m)
+	if strings.Contains(m.status, "waits for your next message") || m.backgroundHeld {
+		t.Fatalf("status=%q held=%v", m.status, m.backgroundHeld)
+	}
+	m, _ = m.Update(textTurnDoneMsg{err: context.Canceled})
+	if m.scheduledTurn {
+		t.Fatal("the scheduled mark outlived its turn")
+	}
+}

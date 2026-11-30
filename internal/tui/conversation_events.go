@@ -139,6 +139,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		label := e.Speaker
 		if e.Scheduled != "" {
 			label = "⏰ " + e.Scheduled
+			m.scheduledTurn = m.backgroundTurn
 		} else if label == "" {
 			label = m.currentLiveSpeakerLabel()
 		}
