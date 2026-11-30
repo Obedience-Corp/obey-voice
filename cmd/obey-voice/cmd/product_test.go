@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -28,6 +29,7 @@ func restoreRoot(t *testing.T) {
 	commands := slices.Clone(rootCmd.Commands())
 	completion := rootCmd.CompletionOptions.DisableDefaultCmd
 	t.Cleanup(func() {
+		applyProductColours(config.Palette{})
 		rootCmd.Use, rootCmd.Short, rootCmd.Long = use, short, long
 		rootCmd.CompletionOptions.DisableDefaultCmd = completion
 		rootCmd.RemoveCommand(rootCmd.Commands()...)
@@ -155,4 +157,23 @@ func TestCheckCommands(t *testing.T) {
 		}
 	}
 	var _ *cobra.Command = rootCmd
+}
+
+// A product's palette reaches the command line's own output, and Obey Voice
+// keeps the colours it had.
+func TestProductPaletteColoursCommandOutput(t *testing.T) {
+	restoreRoot(t)
+	before := titleStyle.GetForeground()
+	applyProduct()
+	if titleStyle.GetForeground() != before {
+		t.Fatal("Obey Voice's title colour changed")
+	}
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Palette: config.Palette{Accent: "#fb7185"}})
+	applyProduct()
+	if got := titleStyle.GetForeground(); got != lipgloss.Color("#fb7185") {
+		t.Errorf("title = %v, want the product's accent", got)
+	}
+	if got := failStyle.GetForeground(); got != lipgloss.Color("196") {
+		t.Errorf("a role the product left empty changed: fail = %v", got)
+	}
 }

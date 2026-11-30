@@ -95,6 +95,10 @@ type Product struct {
 	// in the config file or environment, so a product arrives configured and
 	// stays adjustable.
 	Defaults map[string]any
+
+	// Palette is the product's colours in the terminal: the conversation, the
+	// command-line output and the banner. Empty is Obey Voice's look.
+	Palette Palette
 }
 
 var obeyVoice = Product{Name: AppName, Slug: AppSlug, Command: AppSlug, Tagline: "voice · speed · signal"}
@@ -164,6 +168,11 @@ func (p Product) normalized() (Product, error) {
 	if p.StayAwake < 0 {
 		return p, errors.New("config: a product's StayAwake cannot be negative")
 	}
+	palette, err := p.Palette.normalized()
+	if err != nil {
+		return p, err
+	}
+	p.Palette = palette
 	p.DefaultPersona = strings.TrimSpace(p.DefaultPersona)
 	if (p.Personas != nil) != (p.DefaultPersona != "") {
 		return p, errors.New("config: a product sets Personas and DefaultPersona together")

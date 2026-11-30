@@ -18,6 +18,7 @@ func applyProduct() {
 		return
 	}
 	running := config.CurrentProduct()
+	applyProductColours(running.Palette)
 	addProductCommands()
 	if len(running.Commands) > 0 {
 		for _, command := range rootCmd.Commands() {
