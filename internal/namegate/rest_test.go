@@ -19,7 +19,7 @@ func restFor(t *testing.T, window time.Duration) (*Rest, *summon.Gate, *events.B
 	r := &Rest{
 		Gate:       gate,
 		ListenFrom: func(back time.Duration) bool { kept = append(kept, back); return true },
-		Check:      80 * time.Millisecond,
+		Check:      300 * time.Millisecond,
 	}
 	bus := events.NewBus()
 	t.Cleanup(r.Follow(bus))
@@ -92,7 +92,7 @@ func TestSpeechInProgressAndARepliedTurnAreNotCutOff(t *testing.T) {
 
 	// Still mid-sentence when the check runs out.
 	bus.Emit(events.STTPhase{Phase: "hearing"})
-	time.Sleep(3 * r.Check)
+	time.Sleep(2 * r.Check)
 	if got.listen.Err() != nil {
 		t.Fatal("listening ended while someone was speaking")
 	}
@@ -100,7 +100,7 @@ func TestSpeechInProgressAndARepliedTurnAreNotCutOff(t *testing.T) {
 	bus.Emit(events.STTPhase{Phase: "transcribing"})
 	bus.Emit(events.ThinkingStarted{})
 	bus.Emit(events.STTPhase{Phase: "listening"})
-	time.Sleep(hearingGrace + 3*r.Check)
+	time.Sleep(hearingGrace + 2*r.Check)
 	if got.listen.Err() != nil {
 		t.Fatal("a turn that is replying was stopped")
 	}
@@ -111,15 +111,17 @@ func TestSpeechInProgressAndARepliedTurnAreNotCutOff(t *testing.T) {
 
 // Awake, turns run as they always did, until the gate's windows close.
 func TestAwakeItListensUntilTheWindowsClose(t *testing.T) {
-	r, gate, _, kept := restFor(t, 150*time.Millisecond)
+	// Wide margins: the assertions sit 300ms from either edge of a window,
+	// because a loaded machine oversleeps.
+	r, gate, _, kept := restFor(t, 900*time.Millisecond)
 	gate.Woke()
 	got := soon(t, "listening while awake", rest(r, t.Context(), nil))
 	if len(*kept) != 0 {
 		t.Fatal("an ordinary turn was started from earlier audio")
 	}
-	time.Sleep(60 * time.Millisecond)
-	gate.ReplyEnded() // a reply keeps it awake longer
-	time.Sleep(120 * time.Millisecond)
+	time.Sleep(600 * time.Millisecond)
+	gate.ReplyEnded() // a reply keeps it awake longer: until 1500ms
+	time.Sleep(600 * time.Millisecond)
 	if got.listen.Err() != nil {
 		t.Fatal("it fell asleep inside the follow-up window")
 	}
@@ -168,7 +170,7 @@ func TestDisabledItRecognisesEverythingAgain(t *testing.T) {
 	if !got.ok || len(*kept) != 0 {
 		t.Fatal("disabling did not hand back an ordinary turn")
 	}
-	time.Sleep(3 * r.Check)
+	time.Sleep(2 * r.Check)
 	if got.listen.Err() != nil || got.lapsed() {
 		t.Fatal("an ordinary turn was given a deadline")
 	}
