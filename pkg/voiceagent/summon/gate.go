@@ -255,6 +255,31 @@ func (g *Gate) Awake() bool {
 	return g != nil && g.awake()
 }
 
+// AwakeUntil is when the agent goes back to answering only to its name: the
+// later end of the wake window and the follow-up window. Zero means it is
+// asleep now. A host that stops recognising speech while the agent is asleep
+// reads it to know when to stop.
+func (g *Gate) AwakeUntil() time.Time {
+	if g == nil {
+		return time.Time{}
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var until time.Time
+	if g.wake > 0 && g.hasWoken {
+		until = g.wokeAt.Add(g.wake)
+	}
+	if g.followUp > 0 && g.hasReplied {
+		if end := g.repliedAt.Add(g.followUp); end.After(until) {
+			until = end
+		}
+	}
+	if !until.After(g.now()) {
+		return time.Time{}
+	}
+	return until
+}
+
 func (g *Gate) awake() bool {
 	if g.wake <= 0 {
 		return false

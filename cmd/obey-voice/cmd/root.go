@@ -727,7 +727,9 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 	// Both plain CLI and native desktop/terminal now use the same prepared
 	// binding, restore, selector and persistence boundary.
 	rt.Pipeline.StartTimers()
-	return app.RunPausable(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, pause)
+	rest, stopResting := restUntilNamed(rt, nameGate, os.Stdout)
+	defer stopResting()
+	return app.RunWith(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, app.Hooks{Pause: pause, Rest: rest})
 }
 
 // buildPipeline constructs the interactive pipeline through the library, so the

@@ -633,6 +633,22 @@ func (p *Pipeline) prepareNextListen() {
 	p.preparedCapture.Store(false)
 }
 
+// ListenFrom makes the next voice turn start from the newest back of audio
+// already captured, where an ordinary turn starts from now. It is for a host
+// that was not recognising speech and has just learned, from a wake word or a
+// button, that someone began speaking a moment ago: the words already said
+// are still in the capture ring, and the recogniser gets them. It reports
+// false for a source that keeps no audio, where the turn starts from now.
+func (p *Pipeline) ListenFrom(back time.Duration) bool {
+	retained, ok := p.Capture.(CaptureRetention)
+	if !ok || back <= 0 {
+		return false
+	}
+	retained.ResetKeeping(back)
+	p.preparedCapture.Store(true)
+	return true
+}
+
 func (p *Pipeline) clearPreparedCapture() {
 	p.preparedCapture.Store(false)
 }

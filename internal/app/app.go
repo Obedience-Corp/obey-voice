@@ -127,9 +127,32 @@ type Pauser interface {
 	Turn(ctx context.Context) (turnCtx context.Context, done func() (interrupted bool))
 }
 
+// Rester keeps the voice loop from recognising speech until there is a reason
+// to: an assistant left running that is asleep until it hears its name.
+type Rester interface {
+	// Rest is called before each voice turn, with that turn's context. It
+	// returns when the loop should listen, with the context to listen under,
+	// which ends if nobody turns out to be speaking to the assistant. While
+	// it waits it calls idle about once a second. lapsed reports whether
+	// that is how the listening ended. ok is false when ctx ended first.
+	Rest(ctx context.Context, idle func()) (listen context.Context, lapsed func() bool, ok bool)
+}
+
+// Hooks are the optional parts of the voice loop.
+type Hooks struct {
+	Pause Pauser
+	Rest  Rester
+}
+
 // RunPausable is Run with a voice loop that pause can hold aside. A nil pause
 // is Run.
 func RunPausable(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, noVoice bool, pause Pauser) error {
+	return RunWith(ctx, p, in, textMode, noVoice, Hooks{Pause: pause})
+}
+
+// RunWith is Run with hooks. The zero Hooks is Run.
+func RunWith(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMode, noVoice bool, hooks Hooks) error {
+	pause, rest := hooks.Pause, hooks.Rest
 	var input *lineReader // started lazily so voice mode never touches stdin
 	voiceAvailable := p.HasCaptureProvider()
 	voiceFailures := 0
@@ -169,13 +192,29 @@ func RunPausable(ctx context.Context, p *pipeline.Pipeline, in io.Reader, textMo
 				}
 				turnCtx, turnDone = pause.Turn(ctx)
 			}
-			if err := runPendingBackground(turnCtx, p); err != nil && !errors.Is(err, context.Canceled) {
-				p.Events.Emit(events.Error{Message: err.Error()})
+			background := func() {
+				if err := runPendingBackground(turnCtx, p); err != nil && !errors.Is(err, context.Canceled) {
+					p.Events.Emit(events.Error{Message: err.Error()})
+				}
 			}
-			turnText, err := runVoiceTurn(turnCtx, p)
-			if turnDone() {
-				// Asked to stand aside mid-turn. That is neither a failure nor
-				// a shutdown, and whatever was half heard is dropped.
+			listenCtx, lapsed := turnCtx, func() bool { return false }
+			if rest == nil {
+				background()
+			} else {
+				var ok bool
+				if listenCtx, lapsed, ok = rest.Rest(turnCtx, background); !ok {
+					if turnDone() {
+						continue // asked to stand aside while resting
+					}
+					return nil
+				}
+			}
+			turnText, err := runVoiceTurn(listenCtx, p)
+			nobody := lapsed()
+			if turnDone() || nobody {
+				// Asked to stand aside mid-turn, or listened and nobody was
+				// speaking to the assistant. Neither is a failure or a
+				// shutdown, and whatever was half heard is dropped.
 				continue
 			}
 			if err != nil {
