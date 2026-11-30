@@ -1005,7 +1005,8 @@ The same tool runs a stopwatch, for timing something you are doing rather
 than being told when time is up: "time my run" starts one, and "stop the
 stopwatch" stops it and says how long it ran ("Stopped the stopwatch for run
 at 12 minutes 5 seconds."). Asking for your timers also reads out each running
-stopwatch with its time so far. A stopwatch counts from the wall-clock time it
+stopwatch with its time so far. A cancel that names a stopwatch's number or label
+stops it, since timers and stopwatches never share a number. A stopwatch counts from the wall-clock time it
 started, so it keeps counting across a restart or while the computer sleeps,
 and it never fires or makes a sound. It has no pause or laps. In the terminal,
 `/stopwatch [label]` starts one, `/stopwatch stop [N|label]` stops one (the

@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,8 +13,13 @@ import (
 // long it ran and the display hears each change.
 func TestPersonaTimesSomethingWithAStopwatch(t *testing.T) {
 	h := newTimerHarness(t)
+	var mu sync.Mutex
 	var seen []events.TimersChanged
-	events.Subscribe(h.p.Events, func(e events.TimersChanged) { seen = append(seen, e) })
+	events.Subscribe(h.p.Events, func(e events.TimersChanged) {
+		mu.Lock()
+		seen = append(seen, e)
+		mu.Unlock()
+	})
 	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Hour), "tea", time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +52,7 @@ func TestPersonaTimesSomethingWithAStopwatch(t *testing.T) {
 	}
 
 	h.clock.jump(10 * time.Minute)
-	r = h.turn(false, "Stop.", replies(batch(timerToolCall("action", "stop_stopwatch"))))
+	r = h.turn(false, "Stop.", replies(batch(timerToolCall("action", "cancel", "id", "2"))))
 	want := "Stopped the stopwatch for run at 12 minutes 5 seconds."
 	if r.err != nil || !slices.Equal(r.spoken, []string{want}) {
 		t.Fatalf("stop: spoken %q, want %q", r.spoken, want)
@@ -63,6 +69,8 @@ func TestPersonaTimesSomethingWithAStopwatch(t *testing.T) {
 	}
 
 	var started, stopped bool
+	mu.Lock()
+	defer mu.Unlock()
 	for _, e := range seen {
 		if len(e.Stopwatches) == 1 && e.Stopwatches[0].Label == "run" {
 			started = true

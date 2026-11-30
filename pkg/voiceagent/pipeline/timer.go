@@ -218,6 +218,13 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, not
 		return fmt.Sprintf("I have no stopwatch matching %s.", req.ID), ""
 	case brain.TimerCancel:
 		cancelled, matches, err := p.CancelTimer(req.ID)
+		if err == nil && cancelled == nil && len(matches) == 0 && req.ID != "" {
+			// A cancel naming a stopwatch stops it: numbers are shared, so
+			// the model reaching for cancel cannot mean a timer here.
+			if stopped, _, serr := p.StopStopwatch(req.ID); serr == nil && stopped != nil {
+				return stoppedLine(*stopped, now), ""
+			}
+		}
 		switch {
 		case err != nil:
 			p.emit(events.Error{Stage: "timers", Message: err.Error()})
