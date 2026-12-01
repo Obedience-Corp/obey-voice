@@ -49,6 +49,7 @@ const (
 	commandInput
 	commandTimers
 	commandStopwatch
+	commandModel
 )
 
 type slashCommand struct {
@@ -75,6 +76,7 @@ var slashCommands = []slashCommand{
 	{id: commandActivity, name: "/activity", usage: "/activity", description: "Switch between chat and activity", aliases: []string{"/timeline"}},
 	{id: commandThink, name: "/think", usage: "/think [on|off]", description: "Show or hide model thinking in the thread", aliases: []string{"/thinking"}},
 	{id: commandRecord, name: "/record", usage: "/record [off|talk|lab|open]", description: "Record this conversation or open its latest recording"},
+	{id: commandModel, name: "/model", usage: "/model [name]", description: "Show the models you can use, or switch this conversation to one"},
 	{id: commandSettings, name: "/settings", usage: "/settings", description: "Open TUI settings"},
 	{id: commandParticipation, name: "/participation", usage: "/participation [off|invited|open] [all|id,id]", description: "Show or change agent participation and conversation members"},
 	{id: commandPersonas, name: "/personas", usage: "/personas", description: "Browse, select, create, or edit personas"},
@@ -260,15 +262,15 @@ func sharedPrefixLen(a, b string) int {
 }
 
 func (m *conversationModel) executeSlashCommand(command slashCommand, args []string) tea.Cmd {
-	if m.reviewingRecording && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings || command.id == commandPersonas || command.id == commandMenu || command.id == commandSessions) {
+	if m.reviewingRecording && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings || command.id == commandPersonas || command.id == commandMenu || command.id == commandSessions || command.id == commandModel) {
 		m.commandError("Stop recording review before changing this conversation")
 		return nil
 	}
-	if m.selectionPending() && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings) {
+	if m.selectionPending() && (command.id == commandClear || command.id == commandCompact || command.id == commandSettings || command.id == commandModel) {
 		m.commandError("persona selection in progress")
 		return nil
 	}
-	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && command.id != commandTimers && command.id != commandStopwatch && len(args) > 0 {
+	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && command.id != commandTimers && command.id != commandStopwatch && command.id != commandModel && len(args) > 0 {
 		m.commandError(fmt.Sprintf("%s does not take arguments", command.name))
 		return m.resumeListening()
 	}
@@ -358,6 +360,8 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		return func() tea.Msg { return returnToMenuMsg{} }
 	case commandSessions:
 		return func() tea.Msg { return returnToMenuMsg{sessions: true} }
+	case commandModel:
+		return tea.Batch(m.modelCommand(strings.Join(args, " ")), m.resumeListening())
 	case commandImage:
 		return tea.Batch(m.imageCommand(strings.Join(args, " ")), m.resumeListening())
 	default:

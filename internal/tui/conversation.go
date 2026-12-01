@@ -37,9 +37,11 @@ type conversationModel struct {
 	graphics *mediaGraphics
 	// bell is the terminal a due timer rings when nothing will be said; nil
 	// rings nothing, as in the desktop app.
-	bell              io.Writer
-	agentName         string
-	cfg               *config.Config
+	bell      io.Writer
+	agentName string
+	cfg       *config.Config
+	// modelToken marks the model lists this conversation asked for (/model).
+	modelToken        *conversationModelToken
 	selection         events.PersonaSelection
 	selectionRevision uint64
 	selectionRuntime  *ConversationRuntime

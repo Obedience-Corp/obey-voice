@@ -864,38 +864,12 @@ func (m *settingsModel) selectProviderOption(idx int) tea.Cmd {
 
 // selectModel saves a brain model for the current provider.
 func (m *settingsModel) selectModel(model string) tea.Cmd {
-	var field *string
-	var key string
-	switch m.cfg.BrainProvider {
-	case "ollama":
-		field, key = &m.cfg.OllamaModel, "ollama_model"
-	case "grok":
-		field, key = &m.cfg.GrokModel, "grok_model"
-	case "claude":
-		if model == "default" {
-			model = ""
-		}
-		field, key = &m.cfg.ClaudeModel, "claude_model"
-	case "cursor":
-		field, key = &m.cfg.CursorModel, "cursor_model"
-	case "muse-spark":
-		if model == "default" {
-			model = ""
-		}
-		field, key = &m.cfg.MuseSparkModel, "muse_spark_model"
-	case "obey":
-		field, key = &m.cfg.ObeyModel, "obey_model"
-	case "codex":
-		field, key = &m.cfg.CodexModel, "codex_model"
+	saved, err := saveBrainModel(m.cfg, model)
+	if err != nil {
+		m.message = fmt.Sprintf("Failed to save model: %v", err)
+		return nil
 	}
-	if field != nil {
-		if err := config.SetAndSave(key, model); err != nil {
-			m.message = fmt.Sprintf("Failed to save model: %v", err)
-			return nil
-		}
-		*field = model
-	}
-	m.message = fmt.Sprintf("Model set to %s", model)
+	m.message = fmt.Sprintf("Model set to %s", saved)
 	return nil
 }
 

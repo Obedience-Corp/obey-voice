@@ -34,6 +34,13 @@ func (a App) beginMenuTransition() (tea.Model, tea.Cmd) {
 		a.sessions.sessions = nil
 		a.sessions.message, a.sessions.messageErr = "Saving conversation…", false
 	}
+	if a.restartAfterDrain {
+		// The conversation is coming straight back: show its starting screen
+		// through the save, not a menu the person did not ask for.
+		a.screen = screenConversation
+		a.conversation.beginStartup(a.conversation.selection.DisplayName)
+		a.conversation.setBuildStage(BuildStage{Label: "Saving conversation"})
+	}
 	a.menuDone = make(chan struct{})
 	old := a
 	var captureErr error
@@ -72,6 +79,11 @@ func (a App) onMenuReady(msg menuReadyMsg) (tea.Model, tea.Cmd) {
 	next.progress = newEventBridge(16)
 	next.slot, next.meetingSlot = newConversationSlot(), newMeetingSlot()
 	next, resize := next.onWindowSize(tea.WindowSizeMsg{Width: a.width, Height: a.height})
+	if a.restartAfterDrain {
+		model, start := next.Update(startPipelineMsg{sessionID: a.leftSessionID, personaName: a.conversation.selection.DisplayName})
+		next = model.(App)
+		return next, tea.Batch(resize, start, next.conversation.capturePollCmd())
+	}
 	if a.sessionsAfterDrain {
 		model, enter := next.Update(switchScreenMsg(screenSessions))
 		next = model.(App)
