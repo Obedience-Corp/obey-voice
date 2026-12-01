@@ -329,12 +329,7 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 			NeedSpeaker: !textMode && spCfg.LiveActive(),
 		}
 		progress.Stage("Checking models")
-		// A model already on disk is checked, not downloaded: say nothing for it.
-		if err := config.EnsureRuntimeAssetsProgress(ctx, cfg, req, func(p config.AssetProgress) {
-			if !p.Skipped() {
-				progress.Downloading(p.Asset, p.Pct)
-			}
-		}); err != nil {
+		if err := config.EnsureRuntimeAssetsProgress(ctx, cfg, req, downloadsOnly(progress.Downloading)); err != nil {
 			return nil, fmt.Errorf("ensure runtime assets: %w", err)
 		}
 		recordModelClaims(ctx)
@@ -761,6 +756,16 @@ func buildPipeline(ctx context.Context, cfg *config.Config, bus *events.Bus, tex
 		return nil, nil, err
 	}
 	return agent.Pipeline, cleanup, nil
+}
+
+// downloadsOnly reports asset work to the starting screen and says nothing for
+// a model already on disk: that one was checked, not downloaded.
+func downloadsOnly(report func(name string, pct float64)) func(config.AssetProgress) {
+	return func(p config.AssetProgress) {
+		if !p.Skipped() {
+			report(p.Asset, p.Pct)
+		}
+	}
 }
 
 // printStage narrates pipeline startup on the plain CLI, which otherwise sits

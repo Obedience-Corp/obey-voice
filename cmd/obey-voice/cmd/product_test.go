@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -197,5 +198,17 @@ func TestDoctorIsTitledWithTheProductName(t *testing.T) {
 	out, _ = runDoctorCmd(t, &config.Config{}, t.TempDir(), okLookPath, nil, false)
 	if !strings.Contains(out, "Nora Doctor") || strings.Contains(out, "Obey Voice Doctor") {
 		t.Fatalf("product doctor title wrong:\n%s", out)
+	}
+}
+
+func TestStartupNamesOnlyModelsItDownloads(t *testing.T) {
+	var got []string
+	report := downloadsOnly(func(name string, pct float64) { got = append(got, fmt.Sprintf("%s %.0f", name, pct)) })
+	report(config.AssetProgress{Asset: "present.onnx", Phase: "skipped", Pct: 100})
+	report(config.AssetProgress{Asset: "missing.onnx", Phase: "start"})
+	report(config.AssetProgress{Asset: "missing.onnx", Phase: "download", Pct: 40})
+	report(config.AssetProgress{Asset: "missing.onnx", Phase: "done", Pct: 100})
+	if want := []string{"missing.onnx 0", "missing.onnx 40", "missing.onnx 100"}; !slices.Equal(got, want) {
+		t.Fatalf("reported %v, want %v", got, want)
 	}
 }
