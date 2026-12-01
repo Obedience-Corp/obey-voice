@@ -322,6 +322,8 @@ starting screen shows for a few seconds. The choice is saved as the provider's
 model setting (the one Settings → Brain changes), so later conversations use
 it too. A name matches whole, in any case, with `:latest` optional. A persona
 that names its own model in its profile is not switched this way.
+Timers, stopwatches and background work live only in the running conversation,
+so `/model <name>` waits until none are pending.
 
 `/help` lists every available command. `/settings` opens the TUI settings
 screen and returns to the conversation when you press `Esc` or `q`. Slash

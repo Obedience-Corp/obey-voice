@@ -106,8 +106,14 @@ func (m *conversationModel) modelCommand(want string) tea.Cmd {
 		m.commandError(fmt.Sprintf("/model: %s has no model to choose", brainProviderOf(m.cfg)))
 		return nil
 	}
+	// A persona with its own model is not answering on the setting, so the
+	// setting's list would describe a model that is not the one in use.
+	if reason := m.personaPinsModel(); reason != "" {
+		m.commandError("/model: " + reason)
+		return nil
+	}
 	if want != "" {
-		if reason := m.personaPinsModel(); reason != "" {
+		if reason := m.rebuildWouldLose(); reason != "" {
 			m.commandError("/model: " + reason)
 			return nil
 		}
@@ -143,6 +149,22 @@ func (m *conversationModel) personaPinsModel() string {
 	return fmt.Sprintf("%s names its own model in its persona; change it there", name)
 }
 
+// rebuildWouldLose says what switching now would throw away, or "" when
+// nothing. The switch rebuilds the conversation: the transcript is saved and
+// continued, but timers, stopwatches and background work live only in the
+// running conversation.
+func (m *conversationModel) rebuildWouldLose() string {
+	switch running, queued := m.activeWorkerCounts(); {
+	case m.reviewingRecording || m.selectionPending():
+		return "finish what is in progress, then switch"
+	case len(m.timerStrip.pending)+len(m.timerStrip.watches) > 0:
+		return "a timer or stopwatch is running and would be lost; switch when it is done, or cancel it with /timers"
+	case running+queued > 0:
+		return "background work is running and would be stopped; switch when it is done"
+	}
+	return ""
+}
+
 // onModelList finishes /model once the provider's models are known: it shows
 // them, or saves the one asked for and rebuilds the conversation on it.
 func (m *conversationModel) onModelList(msg modelListMsg) tea.Cmd {
@@ -172,8 +194,9 @@ func (m *conversationModel) onModelList(msg modelListMsg) tea.Cmd {
 		m.commandNotice("Already using " + model)
 		return nil
 	}
-	if m.reviewingRecording || m.selectionPending() {
-		m.commandError("/model: finish what is in progress, then switch")
+	// Asked again: the list took a moment, and things may have started.
+	if reason := m.rebuildWouldLose(); reason != "" {
+		m.commandError("/model: " + reason)
 		return nil
 	}
 	if _, err := saveBrainModel(m.cfg, model); err != nil {

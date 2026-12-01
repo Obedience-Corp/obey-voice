@@ -8,7 +8,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Obedience-Corp/obey-voice/internal/discovery"
+	"github.com/Obedience-Corp/obey-voice/internal/persona"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 )
 
 func TestModelNamesMatchWholeNamesOnly(t *testing.T) {
@@ -126,5 +128,36 @@ func TestRestartContinuesTheConversationThatWasLeft(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Switching rebuilds the conversation, and a timer lives only in the running
+// one, so the switch waits rather than silently dropping it.
+func TestModelCommandWillNotDropARunningTimer(t *testing.T) {
+	m := modelConversation(t)
+	m.timersChanged(events.TimersChanged{Timers: []events.TimerView{{Label: "tea"}}})
+	m, msg := runModel(t, m, "beta")
+	if view := stripANSI(m.View()); msg != nil || m.cfg.OllamaModel != "alpha:latest" || !strings.Contains(view, "timer or stopwatch is running") {
+		t.Fatalf("msg=%#v model=%q view:\n%s", msg, m.cfg.OllamaModel, view)
+	}
+	// Listing is still allowed.
+	if m, _ = runModel(t, m, ""); !strings.Contains(stripANSI(m.View()), "● alpha") {
+		t.Fatalf("list refused while a timer runs:\n%s", stripANSI(m.View()))
+	}
+}
+
+// A persona that names its own model does not answer on the setting, so the
+// setting is neither listed as the model in use nor changed.
+func TestModelCommandLeavesAPersonaWithItsOwnModelAlone(t *testing.T) {
+	m := modelConversation(t)
+	if err := persona.Write(&persona.Profile{Schema: persona.Schema, ID: "ada", DisplayName: "Ada", Brain: persona.Brain{Provider: "ollama", Model: "gamma"}, Prompts: persona.PromptRefs{Persona: "ada"}}, false); err != nil {
+		t.Fatal(err)
+	}
+	m.selection.PersonaID = "ada"
+	for _, arg := range []string{"", "beta"} {
+		next, msg := runModel(t, m, arg)
+		if view := stripANSI(next.View()); msg != nil || next.cfg.OllamaModel != "alpha:latest" || !strings.Contains(view, "Ada names its own model") {
+			t.Fatalf("/model %q: msg=%#v model=%q view:\n%s", arg, msg, next.cfg.OllamaModel, view)
+		}
 	}
 }
