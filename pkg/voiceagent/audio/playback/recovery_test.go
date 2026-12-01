@@ -47,8 +47,10 @@ func TestResetOutputPreservesPlayerAndFencesOldPumps(t *testing.T) {
 	}
 	out := []byte{1, 1, 1, 1}
 	p.onData(out, nil, 2)
-	if !onlyKeepAwakeNoise(out) {
-		t.Fatal("stale PCM rendered")
+	for _, v := range out {
+		if v != 0 {
+			t.Fatal("stale PCM rendered")
+		}
 	}
 	if _, err := p.ensureDevice(24000); err != nil {
 		t.Fatalf("lazy reopen: %v", err)

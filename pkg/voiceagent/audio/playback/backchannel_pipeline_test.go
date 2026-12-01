@@ -185,8 +185,10 @@ func TestBackchannelPipelinePreservesForegroundGeneration(t *testing.T) {
 				}
 				out := make([]byte, 8*2*2)
 				player.onData(out, nil, 8)
-				if !onlyKeepAwakeNoise(out) {
-					t.Fatal("stale answer rendered after reset")
+				for _, b := range out {
+					if b != 0 {
+						t.Fatal("stale answer rendered after reset")
+					}
 				}
 				return
 			}

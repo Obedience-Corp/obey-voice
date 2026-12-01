@@ -71,6 +71,7 @@ func runSpeakerTest(ctx context.Context, cfg *config.Config) error {
 
 	player := playback.NewPlayerWithDevice(cfg.OutputDevice)
 	player.SetVolume(config.PlaybackVolumeOf(cfg))
+	player.SetKeepAwake(cfg.OutputKeepAwake)
 	defer func() { _ = player.Close() }()
 
 	// Speaker test uses the configured voice name so multi-provider previews

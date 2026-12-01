@@ -31,7 +31,9 @@ func (p *Player) onData(outputSamples, inputSamples []byte, frameCount uint32) {
 	writtenFrames := 0
 	active := false
 	defer func() {
-		keepOutputAwake(outputSamples[writtenFrames*channels*2:], channels, &p.keepAwake)
+		if p.keepAwakeOn.Load() {
+			keepOutputAwake(outputSamples[writtenFrames*channels*2:], channels, &p.keepAwake)
+		}
 		p.recording.PublishS16(monoBuf, deviceRate, callbackAt)
 		if active && debug != nil {
 			debug.captureCallback(outputSamples, int(frameCount), writtenFrames)
@@ -102,6 +104,9 @@ func (p *Player) onData(outputSamples, inputSamples []byte, frameCount uint32) {
 // are taken from the mono buffer, which stays silent. Channels past the first
 // two stay zero, as they do during speech. state belongs to the callback: no
 // lock, no allocation.
+//
+// It is off unless asked for (output_keep_awake): a DAC that never mutes also
+// never hides its own hiss.
 func keepOutputAwake(out []byte, channels int, state *uint32) {
 	if channels <= 0 {
 		return

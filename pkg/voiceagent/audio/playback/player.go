@@ -103,6 +103,8 @@ type Player struct {
 	// keepAwake is the noise generator state of keepOutputAwake. Only the
 	// device callback touches it.
 	keepAwake uint32
+	// keepAwakeOn is whether idle frames carry that noise.
+	keepAwakeOn atomic.Bool
 	// observedPeriodFrames is the frame count miniaudio actually asks for.
 	// Backends quantize or override PeriodSizeInFrames, and AEC alignment now
 	// depends on the ring geometry, so the request is no longer trusted as the
@@ -243,6 +245,12 @@ func (p *Player) PlayStream(ctx context.Context, stream *audio.PCMStream) (*audi
 	}
 	p.queue = append(p.queue, segment)
 	return segment.playback(), nil
+}
+
+// SetKeepAwake chooses whether the device is handed noise too quiet to hear
+// instead of exact silence while nothing is being said. See keepOutputAwake.
+func (p *Player) SetKeepAwake(on bool) {
+	p.keepAwakeOn.Store(on)
 }
 
 // Stop interrupts current playback and clears any queued audio.

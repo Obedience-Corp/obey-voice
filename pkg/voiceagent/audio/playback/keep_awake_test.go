@@ -21,6 +21,7 @@ func onlyKeepAwakeNoise(out []byte) bool {
 // one step either side of zero, and only the device does.
 func TestIdleOutputIsNeverDigitalSilence(t *testing.T) {
 	p := NewPlayer()
+	p.SetKeepAwake(true)
 	p.channels = 6
 	const frames = 512
 	longestZeroRun, run, nonZero := 0, 0, 0
@@ -68,6 +69,7 @@ func TestIdleOutputIsNeverDigitalSilence(t *testing.T) {
 // The echo canceller and the recording hear what was said, not the noise.
 func TestKeepAwakeNoiseStaysOutOfTheReferenceAndRecording(t *testing.T) {
 	p := NewPlayer()
+	p.SetKeepAwake(true)
 	p.channels = 2
 	recorded, _ := p.SubscribeRecording(4, func() bool { return true })
 	out := make([]byte, 256*2*2)
@@ -85,5 +87,21 @@ func TestKeepAwakeNoiseStaysOutOfTheReferenceAndRecording(t *testing.T) {
 			}
 		}
 	default:
+	}
+}
+
+// Unless it is asked for, silence is exact silence.
+func TestIdleOutputIsSilentUnlessKeepAwakeIsOn(t *testing.T) {
+	p := NewPlayer()
+	p.channels = 2
+	out := make([]byte, 256*2*2)
+	for i := range out {
+		out[i] = 0x55
+	}
+	p.onData(out, nil, 256)
+	for _, b := range out {
+		if b != 0 {
+			t.Fatal("idle output is not silent with keep-awake off")
+		}
 	}
 }

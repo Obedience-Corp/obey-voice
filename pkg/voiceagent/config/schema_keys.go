@@ -125,6 +125,11 @@ func voiceKeys() []KeySpec {
 			Help: "How loud she is. 1 is normal; 0 is silent; above 1 boosts a quiet speaker.",
 		},
 		{
+			Key: "output_keep_awake", Type: TypeBool, Default: false,
+			Group: GroupVoice, Title: "Keep speaker awake",
+			Help: "Turn on if the first word of her replies is cut off. Some DACs mute during silence and are slow to unmute; this plays noise too quiet to hear between replies so they stay on.",
+		},
+		{
 			Key: "output_device", Type: TypeString, Default: "",
 			Group: GroupVoice, Title: "Speaker",
 			Help: "Where her voice plays. Empty follows the system output device.",
