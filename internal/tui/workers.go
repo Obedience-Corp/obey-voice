@@ -367,7 +367,21 @@ func workersCountLabel(running, queued int, enabled bool) string {
 
 func workerFooterLabel(label string, width int) string {
 	label = strings.TrimSuffix(label, " · /workers")
-	suffix := "/workers · /menu back"
+	// Only commands the product offers are named. Without /workers there is
+	// nowhere to look at idle workers, so idle is not worth a mention either.
+	var hints []string
+	if commandOffered(commandWorkers) {
+		hints = append(hints, "/workers")
+	} else if label == "Workers: idle" || label == "Workers off" {
+		return ""
+	}
+	if commandOffered(commandMenu) {
+		hints = append(hints, "/menu back")
+	}
+	suffix := strings.Join(hints, " · ")
+	if suffix == "" {
+		return ansi.Truncate(label, width, "…")
+	}
 	if lipgloss.Width(label+" · "+suffix) > width {
 		label = strings.ReplaceAll(label, "Workers:", "")
 		label = strings.ReplaceAll(label, "running", "run")

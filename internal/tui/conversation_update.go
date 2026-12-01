@@ -225,6 +225,9 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 		} else {
 			m = absorbed
 		}
+		if isTypedBurst(msg) {
+			return m.typeBurst(msg)
+		}
 		if m.startup.active {
 			// Nothing is wired yet: a turn typed here would be dispatched at a
 			// nil runner. ctrl+c still quits (the app handles it above).

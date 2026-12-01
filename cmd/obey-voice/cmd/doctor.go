@@ -116,7 +116,7 @@ func runDoctor(cmd *cobra.Command, cfg *config.Config, modelsDir string, lookPat
 			return err
 		}
 	} else {
-		fmt.Fprintf(out, "\n  Obey Voice Doctor (models dir: %s)\n\n", modelsDir)
+		fmt.Fprintf(out, "\n  %s Doctor (models dir: %s)\n\n", config.CurrentProduct().Name, modelsDir)
 		for _, d := range diags {
 			fmt.Fprintf(out, "  [%s] %s: %s\n", severityMark[d.Severity], d.Name, d.Detail)
 			if d.Remediation != "" {

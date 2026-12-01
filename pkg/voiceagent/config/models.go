@@ -57,6 +57,9 @@ type AssetProgress struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// Skipped reports an asset that was already installed, so nothing was fetched.
+func (p AssetProgress) Skipped() bool { return p.Phase == assetPhaseSkipped }
+
 const (
 	assetPhaseStart    = "start"
 	assetPhaseDownload = "download"

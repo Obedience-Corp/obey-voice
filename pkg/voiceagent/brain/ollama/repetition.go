@@ -10,15 +10,20 @@ import (
 // it diverges, it streams unchanged. Matching is exact apart from whitespace;
 // this deliberately does not guess whether paraphrases or quotations are bad.
 type replyPrefixGate struct {
-	prior   string
+	prior string
+	// also holds earlier answers already given more than once: a model stuck
+	// on a sentence returns to it after one fresh reply.
+	also    []string
 	pending strings.Builder
 	repeat  bool
+	// matched is the earlier answer the response replayed.
+	matched string
 }
 
 func NormalizeReplyPrefix(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func (g *replyPrefixGate) feed(s string) string {
-	if g.prior == "" {
+	if g.prior == "" && len(g.also) == 0 {
 		return s
 	}
 	g.pending.WriteString(s)
@@ -26,11 +31,18 @@ func (g *replyPrefixGate) feed(s string) string {
 		return ""
 	}
 	text := NormalizeReplyPrefix(g.pending.String())
-	if strings.HasPrefix(text, g.prior) {
-		g.repeat = true
-		return ""
+	possible := false
+	for _, earlier := range append([]string{g.prior}, g.also...) {
+		if earlier == "" {
+			continue
+		}
+		if strings.HasPrefix(text, earlier) {
+			g.repeat, g.matched = true, earlier
+			return ""
+		}
+		possible = possible || strings.HasPrefix(earlier, text)
 	}
-	if strings.HasPrefix(g.prior, text) {
+	if possible {
 		return ""
 	}
 	return g.release()
@@ -39,7 +51,7 @@ func (g *replyPrefixGate) feed(s string) string {
 func (g *replyPrefixGate) release() string {
 	text := g.pending.String()
 	g.pending.Reset()
-	g.prior = ""
+	g.prior, g.also = "", nil
 	return text
 }
 

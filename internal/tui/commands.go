@@ -122,6 +122,11 @@ func offeredCommands() []slashCommand {
 	return offered
 }
 
+// commandOffered reports whether the running product offers the command.
+func commandOffered(id slashCommandID) bool {
+	return slices.ContainsFunc(offeredCommands(), func(c slashCommand) bool { return c.id == id })
+}
+
 // CheckChatCommands reports the first name in names that is not a slash
 // command of the conversation, written with its slash ("/clear").
 func CheckChatCommands(names []string) error {
