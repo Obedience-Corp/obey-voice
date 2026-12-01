@@ -104,6 +104,7 @@ func TestShortReplyRepeatedToADifferentMessageIsRetried(t *testing.T) {
 		// sentence it has said twice. "Say that again" asks for the last
 		// answer, not for that one.
 		{"returns to an earlier answer", said("One?", stuckReply, "Two?", stuckReply, "Tell me about owls.", owlReply), "What do owls eat in the winter?", []string{stuckReply, fresh}, fresh, false},
+		{"asked the same thing a third time", said("What do owls hear with?", owlReply, "Thanks.", "Sure.", "What do owls hear with?", owlReply, "Thanks.", "Sure."), "what do owls hear with", []string{owlReply}, owlReply, false},
 		{"returns to it when asked to repeat", said("One?", stuckReply, "Two?", stuckReply, "Tell me about owls.", owlReply), "Could you say that one again please?", []string{stuckReply, owlReply}, owlReply, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,6 +129,9 @@ func TestShortReplyRepeatedToADifferentMessageIsRetried(t *testing.T) {
 			retry := (*requests)[1]
 			if len(retry.Tools) != 0 || retry.Messages[len(retry.Messages)-1].Content != repetitionRetryInstruction {
 				t.Fatal("the retry is not a tools-free request ending in the instruction")
+			}
+			if retry.Options["temperature"] != shortRetryTemperature || (*requests)[0].Options["temperature"] != nil {
+				t.Fatalf("temperatures: first %v, retry %v", (*requests)[0].Options["temperature"], retry.Options["temperature"])
 			}
 			if n := copiesIn(retry, stuckReply); n != 0 {
 				t.Fatalf("the retry still shows the repeated answer %d times", n)
@@ -176,5 +180,48 @@ func TestShortRepetitionCandidates(t *testing.T) {
 	}
 	if o.previousReplyForRepetition(StreamOptions{}) != "" {
 		t.Error("the long-answer rule took a short answer")
+	}
+}
+
+// A retry cannot call tools, so a familiar line that comes with a tool call,
+// or closes a turn that used one, is not retried: the work would be lost.
+func TestShortRepeatedReplyBesideAToolCallIsLeftAlone(t *testing.T) {
+	closing := "I'll keep digging for the Habitat path, and tell you what I find."
+	for _, shape := range []string{"with the call", "after the call"} {
+		t.Run(shape, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				msg := api.Message{Role: "assistant"}
+				switch calls {
+				case 1:
+					if shape == "with the call" {
+						msg.Content = closing
+					}
+					msg.ToolCalls = []api.ToolCall{{Function: api.ToolCallFunction{Name: "run_command", Arguments: mustArgs(map[string]any{"command": "true"})}}}
+				case 2:
+					msg.Content = closing
+				default:
+					t.Error("unexpected request")
+				}
+				_ = json.NewEncoder(w).Encode(api.ChatResponse{Message: msg, Done: true, DoneReason: "stop"})
+			}))
+			t.Cleanup(server.Close)
+			host, _ := url.Parse(server.URL)
+			o := &OllamaBrain{client: api.NewClient(host, server.Client()), model: "fixture", cfg: &config.Config{ActivePersona: "nora", AgentName: "Nora", MaxHistory: 40, OllamaNumCtx: 8192}}
+			if err := o.ImportHistory(said("Where is Habitat?", closing)); err != nil {
+				t.Fatal(err)
+			}
+			started := 0
+			stream, err := o.ThinkStream(t.Context(), "Try the projects folder instead.", StreamOptions{ToolsEnabled: true, OnToolStart: func(ToolCall) { started++ }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _ := drainStream(t, stream)
+			result := <-stream.Done
+			if result.Err != nil || started != 1 || calls != 2 || !strings.Contains(got, closing) {
+				t.Fatalf("tools=%d requests=%d spoken=%q result=%+v", started, calls, got, result)
+			}
+		})
 	}
 }

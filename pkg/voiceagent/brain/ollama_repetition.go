@@ -97,9 +97,20 @@ func (o *OllamaBrain) repliesGivenMoreThanOnce(opts StreamOptions) []string {
 	if opts.Background || opts.TransientHistory || opts.workerBudget() != nil || opts.Discussion != nil {
 		return nil
 	}
+	last := len(o.history) - 1
+	if last < 0 || o.history[last].Role != "user" {
+		return nil
+	}
+	latest := o.history[last].Content
 	count := map[string]int{}
-	var stuck []string
-	for _, m := range o.history {
+	asked := map[string]bool{}
+	var order []string
+	answering := ""
+	for _, m := range o.history[:last] {
+		if m.Role == "user" {
+			answering = m.Content
+			continue
+		}
 		if m.Role != "assistant" || len(m.ToolCalls) > 0 {
 			continue
 		}
@@ -108,6 +119,14 @@ func (o *OllamaBrain) repliesGivenMoreThanOnce(opts StreamOptions) []string {
 			continue
 		}
 		if count[text]++; count[text] == 2 {
+			order = append(order, text)
+		}
+		// Asked the same thing a third time, the same answer is still fair.
+		asked[text] = asked[text] || sameSaid(answering, latest)
+	}
+	var stuck []string
+	for _, text := range order {
+		if !asked[text] {
 			stuck = append(stuck, text)
 		}
 	}
@@ -209,6 +228,13 @@ func withoutRepeatedReply(messages []api.Message, reply string, short bool) []ap
 	}
 	return kept
 }
+
+// shortRetryTemperature is the sampling temperature of a short retry, above
+// the 0.6–0.8 local models ship with. Replaying the stuck session, the retry
+// gave the same sentence again in 3 of 9 turns at the model's own temperature
+// and in 1 of 12 at this one. Naming the sentence in the instruction instead
+// made it 11 of 12.
+const shortRetryTemperature = 1.0
 
 // Repetition is rare, so only a held full replay pays for this private check.
 // An uncertain/failed check must not suppress a legitimate request to repeat.

@@ -226,6 +226,15 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				return
 			}
 			req := o.newChatRequest(messages, tools)
+			if repetitionRetry && repeatedShort {
+				// With the copies gone this request is close to the one that
+				// first produced the sentence, so the same sampling tends to
+				// produce it again.
+				if req.Options == nil {
+					req.Options = map[string]any{}
+				}
+				req.Options["temperature"] = shortRetryTemperature
+			}
 			if opts.Discussion != nil {
 				if req.Options == nil {
 					req.Options = map[string]any{}
@@ -366,7 +375,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// else — a short one, or one already given more than once — is not.
 				repeatedReply = output.RepeatedReply()
 				repeatedShort = shortPrior || repeatedReply != priorReply
-				if repeatedShort {
+				if repeatedShort && (len(toolCalls) > 0 || hadTools) {
+					// A retry cannot call tools, so retrying here would drop
+					// the work. A familiar line beside a tool call, or closing
+					// a turn that used one, is left alone.
+					decision = "uncertain"
+				} else if repeatedShort {
 					decision = shortRepetitionIntent(latestMessage, repeatedReply == lastReply)
 					lastReplyRequested = decision == "unrequested" && hasRepeatCue(latestMessage)
 				} else {
