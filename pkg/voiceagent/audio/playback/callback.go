@@ -31,6 +31,7 @@ func (p *Player) onData(outputSamples, inputSamples []byte, frameCount uint32) {
 	writtenFrames := 0
 	active := false
 	defer func() {
+		keepOutputAwake(outputSamples[writtenFrames*channels*2:], channels, &p.keepAwake)
 		p.recording.PublishS16(monoBuf, deviceRate, callbackAt)
 		if active && debug != nil {
 			debug.captureCallback(outputSamples, int(frameCount), writtenFrames)
@@ -86,6 +87,47 @@ func (p *Player) onData(outputSamples, inputSamples []byte, frameCount uint32) {
 			p.finishSegment(segment)
 		}
 	}
+}
+
+// keepOutputAwake fills the frames no speech was written to with noise one
+// step either side of zero, about 90 dB below full scale.
+//
+// Some DACs mute their output after a run of exactly-zero samples and take a
+// few hundred milliseconds to unmute once sound returns: a FiiO BTR7 dropped
+// the first word of every reply, and a one-word reply whole. The stream stays
+// open between replies, so what the device saw was unbroken digital silence.
+// Noise this small is not heard and is never zero for long.
+//
+// Only the device hears it. The echo canceller's reference and the recording
+// are taken from the mono buffer, which stays silent. Channels past the first
+// two stay zero, as they do during speech. state belongs to the callback: no
+// lock, no allocation.
+func keepOutputAwake(out []byte, channels int, state *uint32) {
+	if channels <= 0 {
+		return
+	}
+	x := *state
+	if x == 0 {
+		x = 0x9e3779b9
+	}
+	width := channels * 2
+	for base := 0; base+width <= len(out); base += width {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		var lo, hi byte
+		switch x % 3 {
+		case 0:
+			lo, hi = 0xff, 0xff // -1
+		case 1:
+			lo = 1 // +1
+		}
+		out[base], out[base+1] = lo, hi
+		if channels > 1 {
+			out[base+2], out[base+3] = lo, hi
+		}
+	}
+	*state = x
 }
 
 // expandMonoS16LE writes mono S16LE frames into an interleaved multi-channel

@@ -55,10 +55,8 @@ func TestPlaybackAttemptFencesDeviceCallback(t *testing.T) {
 			fence.revoke()
 			out := []byte{255, 255, 255, 255}
 			player.onData(out, nil, 2)
-			for _, b := range out {
-				if b != 0 {
-					t.Fatalf("stale attempt wrote PCM: %v", out)
-				}
+			if !onlyKeepAwakeNoise(out) {
+				t.Fatalf("stale attempt wrote PCM: %v", out)
 			}
 			result := <-segment.doneCh
 			if !result.Interrupted || result.AttemptID != "attempt-original" || result.CaptureEpoch != 7 {

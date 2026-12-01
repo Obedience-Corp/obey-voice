@@ -100,6 +100,9 @@ type Player struct {
 	// monoScratch holds one callback period of mono S16 while onData expands
 	// into the multi-channel device buffer. Sized lazily under the callback.
 	monoScratch []byte
+	// keepAwake is the noise generator state of keepOutputAwake. Only the
+	// device callback touches it.
+	keepAwake uint32
 	// observedPeriodFrames is the frame count miniaudio actually asks for.
 	// Backends quantize or override PeriodSizeInFrames, and AEC alignment now
 	// depends on the ring geometry, so the request is no longer trusted as the
