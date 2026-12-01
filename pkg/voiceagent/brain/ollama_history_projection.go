@@ -60,6 +60,12 @@ func (o *OllamaBrain) projectTurnWithAudio(t Turn, all []Turn, index int, shared
 	}
 	if shared && role == "assistant" {
 		for _, tc := range t.ToolCalls {
+			// Another persona's quoted timer call teaches a small model to
+			// write the call as text, or to send it empty, instead of calling
+			// the tool; the quoted result still says which timer was set.
+			if tc.Name == timerToolName && owner != "" && !own {
+				continue
+			}
 			content += "\nTool call: " + tc.Name + "(" + tc.Arguments + ")"
 		}
 		if sharedUnowned && owner == "" {

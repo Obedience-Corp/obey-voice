@@ -111,6 +111,31 @@ func TestOllamaPersonaProjectionOwnsToolGroupsAndStripsLegacyHeaders(t *testing.
 	}
 }
 
+// Another persona's timer call is quoted by its result alone: a model that
+// reads the call as text copies it as text, or sends it empty, instead of
+// calling the tool.
+func TestOllamaPeerTimerCallIsQuotedByItsResultOnly(t *testing.T) {
+	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "samantha"}}
+	turns := []Turn{
+		{Role: "user", Content: "Set a timer for five minutes."},
+		{Role: "assistant", Content: "On it.", PersonaID: "santa", PersonaDisplayName: "Santa", ToolCalls: []TurnToolCall{
+			{ID: "c1", Name: timerToolName, Arguments: `{"action":"set","in":"5m"}`},
+			{ID: "c2", Name: "lookup", Arguments: `{}`},
+		}},
+		{Role: "tool", ToolName: timerToolName, ToolCallID: "c1", Content: "Timer 1 is set, due 8:07 PM."},
+	}
+	if err := o.ImportHistory(turns); err != nil {
+		t.Fatal(err)
+	}
+	quoted := o.history[1].Content
+	if strings.Contains(quoted, "Tool call: timer") || !strings.Contains(quoted, "Tool call: lookup({})") || !strings.Contains(quoted, "On it.") {
+		t.Fatalf("peer reply = %q", quoted)
+	}
+	if o.history[2].Role != ollamaSharedToolRole || !strings.Contains(o.history[2].Content, "Timer 1 is set, due 8:07 PM.") {
+		t.Fatalf("peer timer result = %#v", o.history[2])
+	}
+}
+
 func TestOllamaReseedSummaryIsSharedContext(t *testing.T) {
 	cfg := &config.Config{ActivePersona: "samantha"}
 	o := &OllamaBrain{cfg: cfg}
