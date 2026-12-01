@@ -363,6 +363,7 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 		} else {
 			player := playback.NewPlayerWithDevice(cfg.OutputDevice)
 			player.SetVolume(config.PlaybackVolumeOf(cfg))
+			player.SetKeepAwake(cfg.OutputKeepAwake)
 			cleanups = append(cleanups, func() { _ = player.Close() })
 			p.Player = player
 		}

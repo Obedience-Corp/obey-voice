@@ -840,6 +840,7 @@ func buildServePipeline(ctx context.Context, cfg *config.Config, bus *events.Bus
 	if !muteHost {
 		player := playback.NewPlayerWithDevice(cfg.OutputDevice)
 		player.SetVolume(config.PlaybackVolumeOf(cfg))
+		player.SetKeepAwake(cfg.OutputKeepAwake)
 		local = player
 	}
 	// Fanout owns local so Close is exactly once via cleanup. SinkKind is

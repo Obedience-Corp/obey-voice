@@ -318,6 +318,19 @@
       "editable": true
     },
     {
+      "key": "output_keep_awake",
+      "type": "bool",
+      "default": false,
+      "allows_empty": false,
+      "group": "voice",
+      "title": "Keep speaker awake",
+      "help": "Turn on if the first word of her replies is cut off. Some DACs mute during silence and are slow to unmute; this plays noise too quiet to hear between replies so they stay on.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "editable": true
+    },
+    {
       "key": "playback_volume",
       "type": "float",
       "default": 1,

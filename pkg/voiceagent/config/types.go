@@ -70,6 +70,7 @@ type Config struct {
 	// QwenTTSNativeSHA256 is the optional sha256 of that compressed tarball.
 	QwenTTSNativeSHA256 string `mapstructure:"qwen_tts_native_sha256"`
 	OutputDevice        string `mapstructure:"output_device"`
+	OutputKeepAwake     bool   `mapstructure:"output_keep_awake"`
 
 	// Speech place is host topology, not a provider: tts_provider still names
 	// the engine, tts_place says which computer runs it. Personas never store it.

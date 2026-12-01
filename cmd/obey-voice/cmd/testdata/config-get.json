@@ -378,6 +378,10 @@
       "value": "",
       "source": "default"
     },
+    "output_keep_awake": {
+      "value": false,
+      "source": "default"
+    },
     "parakeet_model": {
       "value": "tdt-0.6b-v2",
       "source": "default"
