@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,6 +65,18 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 	if opts.AgentContinuation && len(o.canonical) > 0 {
 		latestMessage = o.canonical[len(o.canonical)-1].Content
 	}
+	// shortPrior marks a candidate too short for the long-answer rule, held
+	// because the person has since said something else.
+	shortPrior := false
+	if priorReply == "" && !opts.AgentContinuation {
+		priorReply = o.previousReplyToDifferentMessage(opts)
+		shortPrior = priorReply != ""
+	}
+	lastReply := o.lastReplyText()
+	var stuckReplies []string
+	if !opts.AgentContinuation {
+		stuckReplies = o.repliesGivenMoreThanOnce(opts)
+	}
 	if !opts.RetryInput && !opts.Background && !opts.AgentContinuation && opts.Discussion == nil {
 		o.receiveDelegationResults(opts)
 	}
@@ -102,6 +115,8 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		recoveryAttempts := 0
 		var continuation string
 		repetitionRetry := false
+		repeatedReply, repeatedShort := "", false
+		lastReplyRequested := false
 		repetitionAllowed := false
 		directImage, owedImage := o.directImageRequest(input, opts)
 		sess.imageDelivery = directImage.requiresFile(input)
@@ -195,6 +210,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				tools = nil
 			}
 			if repetitionRetry {
+				messages = withoutRepeatedReply(messages, repeatedReply, repeatedShort)
 				messages = append(messages, api.Message{Role: "user", Content: repetitionRetryInstruction})
 				tools = nil
 			}
@@ -233,18 +249,26 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			single := newSingleCallRound(sess, routing, routeRetried && imageRepair == "", activatedSkills != "")
 			checkImageResult := directImage != noImageContext || (routing && !single.answering) || imageRepair != "" || ((routedChat || single.answering) && imageResultNoun.MatchString(input))
 			// Hold routing, image and final-answer text until the complete reply is validated.
-			prior := priorReply
+			prior, stuck := priorReply, stuckReplies
 			if continuation != "" || repetitionAllowed {
-				prior = ""
+				prior, stuck = "", nil
+			}
+			if lastReplyRequested {
+				// The retry may give the last answer again: it was asked for.
+				stuck = slices.DeleteFunc(slices.Clone(stuck), func(s string) bool { return s == lastReply })
+				if prior == lastReply {
+					prior = ""
+				}
 			}
 			output := stream.NewRound(ctx, ollama.RoundOptions{
-				Labels:        newLabelStripper(o.cfg.AgentName),
-				Markers:       new(historicalAssistantMarkerFilter),
-				Input:         latestMessage,
-				PreviousReply: prior,
-				Discussion:    opts.Discussion,
-				Hold:          checkImageResult || finalAnswer,
-				EndAtTools:    endAt,
+				Labels:          newLabelStripper(o.cfg.AgentName),
+				Markers:         new(historicalAssistantMarkerFilter),
+				Input:           latestMessage,
+				PreviousReply:   prior,
+				RepeatedReplies: stuck,
+				Discussion:      opts.Discussion,
+				Hold:            checkImageResult || finalAnswer,
+				EndAtTools:      endAt,
 			})
 			receive := output.Receiver(o.estimateTokens(skillCtx), responseLimit.observe, o.emitContinuityBudget)
 			chat := o.chat
@@ -336,7 +360,18 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					done <- StreamResult{Err: fmt.Errorf("response repeated after one retry"), Recovered: ctx.Err() == nil}
 					return
 				}
-				decision, checkErr := o.repetitionIntent(ctx, latestMessage, opts)
+				var decision string
+				var checkErr error
+				// A long answer given once is the classifier's to judge. Anything
+				// else — a short one, or one already given more than once — is not.
+				repeatedReply = output.RepeatedReply()
+				repeatedShort = shortPrior || repeatedReply != priorReply
+				if repeatedShort {
+					decision = shortRepetitionIntent(latestMessage, repeatedReply == lastReply)
+					lastReplyRequested = decision == "unrequested" && hasRepeatCue(latestMessage)
+				} else {
+					decision, checkErr = o.repetitionIntent(ctx, latestMessage, opts)
+				}
 				if ctx.Err() != nil {
 					done <- StreamResult{Err: ctx.Err()}
 					return
