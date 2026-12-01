@@ -26,7 +26,7 @@ func TestProductOwnsItsDirectories(t *testing.T) {
 	}
 	for what, dir := range map[string]string{
 		"install root": ConfigDir(), "config file": ConfigFile(), "personas": PersonasDir(),
-		"cache": DefaultCacheDir(), "models": DefaultModelsDir(),
+		"cache": DefaultCacheDir(), "old models": ProductModelsDir(),
 	} {
 		// The test home's own folder is named for Obey Voice; what matters is
 		// the part a product decides.
@@ -36,8 +36,11 @@ func TestProductOwnsItsDirectories(t *testing.T) {
 			t.Errorf("%s = %s, want the product's own", what, dir)
 		}
 	}
-	// The defaults that hold paths have to move too, or a product would keep
-	// its models in Obey Voice's cache while reading settings from its own.
+	// Downloaded models are the exception: every product shares Obey Voice's
+	// folder, and the defaults that hold model paths point into it.
+	if want := filepath.Join(osHomeDir(), ".cache", AppSlug, "models"); DefaultModelsDir() != want {
+		t.Errorf("models = %s, want the shared %s", DefaultModelsDir(), want)
+	}
 	cfg := Defaults()
 	if cfg.ModelsDir != DefaultModelsDir() || !strings.HasPrefix(cfg.WhisperCPPModelPath, DefaultModelsDir()) {
 		t.Errorf("models_dir default = %s, whisper = %s", cfg.ModelsDir, cfg.WhisperCPPModelPath)

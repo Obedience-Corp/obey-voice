@@ -183,6 +183,7 @@ var modelsEnsureCmd = &cobra.Command{
 		if err := runModelsEnsure(cmd, cfg, req, config.EnsureRuntimeAssets); err != nil {
 			return err
 		}
+		recordModelClaims(cmd.Context())
 		if tier == "" {
 			return nil
 		}

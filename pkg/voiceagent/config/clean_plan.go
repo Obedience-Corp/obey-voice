@@ -44,6 +44,10 @@ type CleanPlan struct {
 	Protected     []ProtectedPath  `json:"protected"`
 	TotalBytes    int64            `json:"total_bytes"`
 	PlanID        string           `json:"plan_id"`
+	// LeftoversOnly names other products that share the folder and have not
+	// recorded what they need; the candidates are then interrupted downloads
+	// only, and no model.
+	LeftoversOnly []string `json:"leftovers_only,omitempty"`
 }
 
 // CleanPlan resolves the current candidates and packages them with the kept
@@ -68,6 +72,7 @@ func (rs RequiredSet) CleanPlan(ctx context.Context) (CleanPlan, error) {
 		Protected:     protected,
 		TotalBytes:    total,
 		PlanID:        CleanPlanID(candidates),
+		LeftoversOnly: rs.LeftoversOnly,
 	}, nil
 }
 

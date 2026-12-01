@@ -22,7 +22,10 @@ import (
 // AppSlug spells the name for paths:
 //
 //	~/.obey/agents/voice/<slug>/
-//	~/.cache/<slug>/models/
+//	~/.cache/<slug>/
+//
+// and names the one folder every product downloads models into,
+// ~/.cache/obey-voice/models/.
 //
 // Note: models/fixtures use ~/.cache (not OS UserCacheDir) so Linux/macOS
 // share the same documented layout and migrations stay a simple rename.
@@ -37,8 +40,9 @@ type Product struct {
 	// Name is the name as people say and write it: "Obey Voice", "Nora".
 	Name string
 	// Slug spells the name for the file system. The install lives in
-	// ~/.obey/agents/voice/<Slug> and downloaded models in ~/.cache/<Slug>,
-	// so two products on one machine share nothing. One path segment:
+	// ~/.obey/agents/voice/<Slug> and its cache in ~/.cache/<Slug>, so two
+	// products on one machine share no settings, sessions or personas. They
+	// do share downloaded models (see DefaultModelsDir). One path segment:
 	// lower-case letters, digits and hyphens.
 	Slug string
 	// Command is what a user types to start it, and what help and error
@@ -130,7 +134,7 @@ func IsObeyVoice() bool {
 //
 // A program that never calls it runs as Obey Voice, which is what every
 // existing embedder of pkg/voiceagent gets. Call it to stop sharing Obey
-// Voice's settings, sessions, personas and models.
+// Voice's settings, sessions and personas. Downloaded models stay shared.
 func SetProduct(p Product) error {
 	p, err := p.normalized()
 	if err != nil {
@@ -280,7 +284,16 @@ func DefaultCacheDir() string {
 	return filepath.Join(osHomeDir(), ".cache", CurrentProduct().Slug)
 }
 
-// DefaultModelsDir returns the default model download/cache directory.
+// DefaultModelsDir returns the default model download/cache directory. It is
+// the same folder for every product, ~/.cache/obey-voice/models, so a second
+// product on a machine downloads nothing the first already has.
 func DefaultModelsDir() string {
-	return filepath.Join(DefaultCacheDir(), "models")
+	return filepath.Join(osHomeDir(), ".cache", AppSlug, "models")
+}
+
+// ProductModelsDir is where a product kept its own copy of the models before
+// products shared one folder: ~/.cache/<slug>/models. Under a test it is in
+// the test's home, so no test can move a real install's models.
+func ProductModelsDir() string {
+	return filepath.Join(homeDir(), ".cache", CurrentProduct().Slug, "models")
 }

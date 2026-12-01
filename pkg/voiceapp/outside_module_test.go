@@ -157,11 +157,17 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 	paths := run("paths", "--json")
 	if !strings.Contains(paths, `"app_slug": "example-voice"`) ||
 		!strings.Contains(paths, filepath.Join(home, ".obey", "agents", "voice", "example-voice")) ||
-		!strings.Contains(paths, filepath.Join(home, ".cache", "example-voice", "models")) {
+		!strings.Contains(paths, `"cache_dir": "`+filepath.Join(home, ".cache", "example-voice")+`"`) {
 		t.Errorf("paths are not the product's own:\n%s", paths)
 	}
-	if strings.Contains(paths, "obey-voice") {
-		t.Errorf("a path is Obey Voice's:\n%s", paths)
+	// Downloaded models are the one thing products share: the folder is
+	// Obey Voice's, so a second product downloads nothing twice.
+	sharedModels := filepath.Join(home, ".cache", "obey-voice", "models")
+	if !strings.Contains(paths, `"models_dir": "`+sharedModels+`"`) {
+		t.Errorf("models are not in the shared folder:\n%s", paths)
+	}
+	if strings.Contains(strings.ReplaceAll(paths, sharedModels, ""), "obey-voice") {
+		t.Errorf("a path other than the shared models folder is Obey Voice's:\n%s", paths)
 	}
 
 	// A first run that reads, seeds and writes. The product's cast is its
@@ -245,6 +251,11 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 				return nil
 			}
 			written++
+			// The shared models folder is the one place named for Obey Voice.
+			shared := filepath.Join(home, ".cache", "obey-voice")
+			if path == shared || strings.HasPrefix(path, filepath.Join(shared, "models")) {
+				return nil
+			}
 			if strings.Contains(strings.TrimPrefix(path, dir), "obey-voice") {
 				t.Errorf("the product wrote into something named for Obey Voice: %s", path)
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -45,6 +46,11 @@ type RequiredSet struct {
 	// /private/tmp, a cache dir symlinked to an external volume), and a claim
 	// that does not line up with the walk is a claim that protects nothing.
 	realModelsDir string
+
+	// LeftoversOnly names the other products that use this folder and have
+	// not recorded what they need. While there are any, clean offers
+	// interrupted downloads and no model: see KeepForSiblings.
+	LeftoversOnly []string
 
 	own ownership
 }
@@ -127,6 +133,9 @@ func (rs RequiredSet) CleanCandidates(ctx context.Context) ([]CleanCandidate, er
 	candidates := []CleanCandidate{}
 	if err := collectCandidates(ctx, rs.ModelsDir, rs.ModelsDir, rs.own, rs.own.suppressRoot, &candidates); err != nil {
 		return nil, err
+	}
+	if len(rs.LeftoversOnly) > 0 {
+		candidates = slices.DeleteFunc(candidates, func(c CleanCandidate) bool { return c.Category != CleanCategoryJunk })
 	}
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Rel < candidates[j].Rel })
 	return candidates, nil

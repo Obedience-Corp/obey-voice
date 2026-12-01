@@ -65,6 +65,40 @@ func requiredAssets(ctx context.Context, cfg *config.Config, modelsDir string) (
 	return config.RequiredAssetPaths(ctx, cfg, modelsDir, personas)
 }
 
+// sharedRequiredAssets is requiredAssets for a folder other products may use
+// too: this product's needs are written down for them, and theirs are kept.
+// It fails closed like requiredAssets, and a product that shares the folder
+// without a record of its own limits the clean to interrupted downloads.
+func sharedRequiredAssets(ctx context.Context, cfg *config.Config, modelsDir string) (config.RequiredSet, error) {
+	set, err := requiredAssets(ctx, cfg, modelsDir)
+	if err != nil {
+		return config.RequiredSet{}, err
+	}
+	if err := set.Record(); err != nil {
+		return config.RequiredSet{}, fmt.Errorf("recording the models this install needs: %w", err)
+	}
+	if err := set.KeepForSiblings(); err != nil {
+		return config.RequiredSet{}, err
+	}
+	return set, nil
+}
+
+// recordModelClaims writes down the models this install needs, for the other
+// products sharing the folder. It runs wherever models are ensured, so the
+// record is fresh whenever the product has been used; a failure is the other
+// products' clean being more careful, never this run's problem.
+func recordModelClaims(ctx context.Context) {
+	cfg, err := config.LoadRaw()
+	if err != nil {
+		return
+	}
+	set, err := requiredAssets(ctx, cfg, config.ModelsDirFrom(cfg))
+	if err != nil {
+		return
+	}
+	_ = set.Record()
+}
+
 // cleanPersonaSources derives each persona's effective config through
 // persona.Apply, the same overlay the running agent uses, so the assets a
 // persona speaks through are exactly the ones protected.
@@ -169,7 +203,7 @@ func runModelsClean(cmd *cobra.Command, cfg *config.Config, modelsDir string, op
 		return failClean(cmd, opts, "plan_invalid", err)
 	}
 
-	required, err := requiredAssets(cmd.Context(), cfg, modelsDir)
+	required, err := sharedRequiredAssets(cmd.Context(), cfg, modelsDir)
 	if err != nil {
 		return failClean(cmd, opts, "required_assets", fmt.Errorf("clean: cannot determine required assets: %w", err))
 	}
@@ -371,6 +405,9 @@ func printCleanPlan(out io.Writer, plan config.CleanPlan, dryRun bool) {
 			fmt.Fprint(out, " Nothing was deleted.")
 		}
 		fmt.Fprintln(out)
+	}
+	if len(plan.LeftoversOnly) > 0 {
+		fmt.Fprintf(out, "\n  Only interrupted downloads are offered: %s also keeps its models here and has not recorded which it needs. Run it once, then clean again.\n", strings.Join(plan.LeftoversOnly, ", "))
 	}
 	printCleanKept(out, plan.Protected)
 	fmt.Fprintln(out)

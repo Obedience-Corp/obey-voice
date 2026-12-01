@@ -163,10 +163,13 @@ be refused, and changes nothing. With --json every line is an object with a
 			}
 			fmt.Fprintf(out, "  %s…\n", p.Phase)
 		}
+		// Read before the move: afterwards the old folder is gone.
+		siblings, _ := config.SiblingModelClaims(from)
 		result, err := config.MoveModels(ctx, cfg, args[0], opts)
 		if err != nil {
 			return modelsMoveError(cmd, err, from)
 		}
+		result.Warnings = append(result.Warnings, siblings.MoveNotes(result.To)...)
 		if modelsMoveJSON {
 			return enc.Encode(moveResultLine{Type: "result", MoveResult: result})
 		}
@@ -276,6 +279,11 @@ func printMovePlan(out io.Writer, plan config.MovePlan) {
 		}
 		for _, key := range plan.RewriteKeys {
 			fmt.Fprintf(out, "  Would update %s to the new folder.\n", key)
+		}
+		if siblings, err := config.SiblingModelClaims(plan.From); err == nil {
+			for _, note := range siblings.MoveNotes(plan.To) {
+				fmt.Fprintf(out, "  Note: %s.\n", note)
+			}
 		}
 	}
 	for _, reason := range plan.Refusals {
