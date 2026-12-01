@@ -52,8 +52,10 @@ type Filter interface {
 type RoundOptions struct {
 	Labels, Markers      Filter
 	Input, PreviousReply string
-	Hold                 bool
-	Discussion           *discussion.Directive
+	// RepeatedReplies are earlier answers already given more than once.
+	RepeatedReplies []string
+	Hold            bool
+	Discussion      *discussion.Directive
 	// EndAtTools names the tools whose call ends what the round says: text
 	// that arrives after it is neither sent nor kept. Its sibling calls are
 	// still collected.
@@ -90,6 +92,7 @@ func (s *Stream) NewRound(ctx context.Context, options RoundOptions) *Round {
 	r := &Round{stream: s, ctx: ctx, options: options, runaway: newRunawayTextGuard(options.Input), heldRunaway: newRunawayTextGuard(options.Input), earlier: s.spoken.String()}
 	if s.spoken.Len() == 0 {
 		r.gate.prior = options.PreviousReply
+		r.gate.also = options.RepeatedReplies
 	}
 	return r
 }
@@ -98,6 +101,9 @@ func (r *Round) RawText() string     { return r.raw.String() }
 func (r *Round) EmittedText() string { return r.emitted.String() }
 func (r *Round) HeldText() string    { return strings.Join(r.held, "") }
 func (r *Round) Repeated() bool      { return r.gate.repeat }
+
+// RepeatedReply is the earlier answer this round replayed.
+func (r *Round) RepeatedReply() string { return r.gate.matched }
 
 func (r *Round) deliver(text string) error {
 	if r.options.Discussion != nil {
