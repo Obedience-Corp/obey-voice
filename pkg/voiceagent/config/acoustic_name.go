@@ -9,7 +9,7 @@ const AcousticNameModelDir = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-
 func AcousticNameAsset() Asset {
 	return Asset{
 		ID: "stt.kws.obey.v1", Provider: "sherpa", Kind: AssetKindSTT,
-		Name: "Obey acoustic name detector (experimental)", TargetDir: AcousticNameModelDir,
+		Name: "Acoustic name detector (experimental)", TargetDir: AcousticNameModelDir,
 		Archive: &AssetArchive{
 			URL:    "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/" + AcousticNameModelDir + ".tar.bz2",
 			SHA256: "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
