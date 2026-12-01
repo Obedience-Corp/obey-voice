@@ -329,7 +329,12 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 			NeedSpeaker: !textMode && spCfg.LiveActive(),
 		}
 		progress.Stage("Checking models")
-		if err := config.EnsureRuntimeAssets(ctx, cfg, req, progress.Downloading); err != nil {
+		// A model already on disk is checked, not downloaded: say nothing for it.
+		if err := config.EnsureRuntimeAssetsProgress(ctx, cfg, req, func(p config.AssetProgress) {
+			if !p.Skipped() {
+				progress.Downloading(p.Asset, p.Pct)
+			}
+		}); err != nil {
 			return nil, fmt.Errorf("ensure runtime assets: %w", err)
 		}
 		recordModelClaims(ctx)

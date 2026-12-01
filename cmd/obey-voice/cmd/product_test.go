@@ -187,3 +187,15 @@ func TestHelpIsColouredOnlyForAProductWithAPalette(t *testing.T) {
 		t.Fatalf("a product's help got %d colour options, want 1", len(got))
 	}
 }
+
+func TestDoctorIsTitledWithTheProductName(t *testing.T) {
+	out, _ := runDoctorCmd(t, &config.Config{}, t.TempDir(), okLookPath, nil, false)
+	if !strings.Contains(out, "Obey Voice Doctor") {
+		t.Fatalf("obey-voice doctor title missing:\n%s", out)
+	}
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora"})
+	out, _ = runDoctorCmd(t, &config.Config{}, t.TempDir(), okLookPath, nil, false)
+	if !strings.Contains(out, "Nora Doctor") || strings.Contains(out, "Obey Voice Doctor") {
+		t.Fatalf("product doctor title wrong:\n%s", out)
+	}
+}

@@ -360,7 +360,9 @@ func (m conversationModel) View() string {
 	if workers == "" {
 		workers = workersCountLabel(0, 0, m.cfg == nil || !m.cfg.VoiceWorkersDisabled)
 	}
-	footerLeft += " " + dimStyle.Render(workerFooterLabel(workers, max(0, w-lipgloss.Width(footerLeft)-1)))
+	if label := workerFooterLabel(workers, max(0, w-lipgloss.Width(footerLeft)-1)); label != "" {
+		footerLeft += " " + dimStyle.Render(label)
+	}
 	if m.showThink {
 		footerLeft += " " + chipStyle.Render("think")
 	}

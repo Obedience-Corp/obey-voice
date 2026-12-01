@@ -61,6 +61,8 @@ func ttsModelLabelForProvider(provider string, cfg *config.Config) string {
 			return "unset"
 		}
 		return filepath.Base(filepath.Clean(model))
+	case config.OpenAISpeechProviderName:
+		return config.OpenAISpeechModel(cfg)
 	default:
 		return "unconfigured"
 	}
