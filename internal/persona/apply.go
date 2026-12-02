@@ -278,10 +278,11 @@ func updateStack(id string, brain Brain, tts TTS, setJobControl bool) (*Profile,
 		jobControl = p.Brain.JobControl
 	}
 	p.Brain = Brain{
-		WorkerTiers: workerTiers.Clone(),
-		Provider:    strings.TrimSpace(brain.Provider),
-		Model:       strings.TrimSpace(brain.Model),
-		Work:        strings.ToLower(strings.TrimSpace(brain.Work)),
+		WorkerTiers:  workerTiers.Clone(),
+		Provider:     strings.TrimSpace(brain.Provider),
+		Model:        strings.TrimSpace(brain.Model),
+		ObeyProvider: strings.TrimSpace(brain.ObeyProvider),
+		Work:         strings.ToLower(strings.TrimSpace(brain.Work)),
 		Worker: Worker{
 			Provider:   strings.TrimSpace(brain.Worker.Provider),
 			Model:      strings.TrimSpace(brain.Worker.Model),

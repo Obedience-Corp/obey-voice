@@ -269,7 +269,7 @@ func TestPersonaOverridableMatchesApplyRoutingTable(t *testing.T) {
 	// TestOverriddenKeysMatchesApply asserts the routing table agrees with Apply.
 	want := []string{
 		"active_persona", "agent_name", "audio8_voice", "brain_provider", "claude_model", "codex_model", "cursor_model", "grok_model",
-		"muse_spark_model", "obey_model", "ollama_model", "openai_speech_voice", "persona", "pi_model", "qwen_tts_model_tier", "qwen_tts_voice",
+		"muse_spark_model", "obey_model", "obey_provider", "ollama_model", "openai_speech_voice", "persona", "pi_model", "qwen_tts_model_tier", "qwen_tts_voice",
 		"tts_provider", "tts_voice",
 		"voice_job_control", "voice_router_tools", "voice_worker_model", "voice_worker_ollama_host", "voice_worker_provider",
 	}

@@ -60,10 +60,13 @@ func resolvePersonaListStack(defaults *config.Config, p *persona.Profile) person
 		model:          persona.ModelForProvider(effective, effective.BrainProvider),
 		providerSource: "Settings", modelSource: "Settings",
 	}
+	if daemon := strings.TrimSpace(effective.ObeyProvider); s.provider == "obey" && daemon != "" && s.model != "" {
+		s.model = daemon + "/" + s.model
+	}
 	if strings.TrimSpace(p.Brain.Provider) != "" {
 		s.providerSource = "Persona"
 	}
-	if strings.TrimSpace(p.Brain.Model) != "" {
+	if strings.TrimSpace(p.Brain.Model) != "" || strings.TrimSpace(p.Brain.ObeyProvider) != "" {
 		s.modelSource = "Persona"
 	}
 	if s.provider == "" {

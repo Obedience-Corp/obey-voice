@@ -517,5 +517,6 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 func sameResponder(live, next *persona.SessionBinding, liveHash, nextHash string) bool {
 	a, b := live.Config(), next.Config()
 	return liveHash == nextHash && live.BrainProvider == next.BrainProvider && live.BrainModel == next.BrainModel &&
+		a.ObeyProvider == b.ObeyProvider &&
 		a.AgentName == b.AgentName && a.Persona == b.Persona && a.TurnPrompt == b.TurnPrompt && config.WorkDirFrom(a) == config.WorkDirFrom(b)
 }

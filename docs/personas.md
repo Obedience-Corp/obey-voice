@@ -109,6 +109,14 @@ once per form open, from the app's working directory and without a prompt, so
 no model is called. A CLI too old to list models, or one that does not answer
 within 3 seconds, leaves `(default)`, the saved model and `(custom)`.
 
+For pi the list is the models the `pi` CLI offers, whether or not pi is the
+app's brain. For Obey it is every daemon provider's models as
+`daemon-provider/model`, read once the Brain row is on obey. Saving one writes
+`brain.obey_provider` and `brain.model`; a daemon provider that fails or times
+out contributes nothing and does not hide the others. Under `(custom)`, text
+that starts with a known daemon provider and `/` is split the same way; any
+other text is a model for the app's `obey_provider`.
+
 The System prompt row shows the document's opening line and its size; `enter`
 gives the vim editor the whole screen: `esc` for NORMAL; `i`/`a`/`o` to insert;
 `h`/`j`/`k`/`l`/`0`/`$`/`w`/`b`/`gg`/`G` to move; `x`/`D`/`dd` to delete; `tab`

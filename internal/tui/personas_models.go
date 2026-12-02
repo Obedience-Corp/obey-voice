@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ const personaModelsTimeout = 8 * time.Second
 // never disagree; `custom` only says which of the two owns the row.
 type personaModelPicker struct {
 	// discover is the injection seam. Tests replace it so the form never
-	// touches the network; production wires discovery.DiscoverProvidersContext.
+	// touches the network; production wires discovery.DiscoverProviderCatalogs.
 	discover func(context.Context, *config.Config) []discovery.ProviderInfo
 
 	// seq invalidates in-flight scans (form reopened, provider rescanned).
@@ -46,6 +47,30 @@ type personaModelPicker struct {
 	byProvider       map[string][]string
 	workerByProvider map[string][]string
 	cancel           context.CancelFunc
+
+	obey obeyPairPicker
+}
+
+// obeyPairPicker holds the Obey row catalog: "daemon-provider/model" pairs
+// across every daemon provider. It loads apart from the main scan because
+// reading every daemon provider takes seconds, and only once the form is on
+// obey.
+type obeyPairPicker struct {
+	load      func(context.Context, *config.Config) (discovery.ObeyPairs, error)
+	seq       int
+	loading   bool
+	loaded    bool
+	err       string
+	pairs     []string
+	providers []string
+	cancel    context.CancelFunc
+}
+
+// personaObeyPairsMsg carries an Obey pair scan back to the form.
+type personaObeyPairsMsg struct {
+	seq   int
+	pairs discovery.ObeyPairs
+	err   error
 }
 
 // personaModelsMsg carries an async provider scan back to the form.
@@ -98,6 +123,76 @@ func (m *personasModel) cancelBrainModels() {
 	}
 }
 
+// loadObeyPairs starts the Obey pair scan once per form, when the Model row
+// describes obey.
+func (m *personasModel) loadObeyPairs() tea.Cmd {
+	o := &m.brainModels.obey
+	if o.load == nil || o.loading || o.loaded || m.effectiveStackBrainProvider() != "obey" {
+		return nil
+	}
+	o.seq++
+	o.loading = true
+	o.err = ""
+	seq, load := o.seq, o.load
+	cfg := m.cfg.Clone()
+	ctx, cancel := context.WithCancel(context.Background())
+	o.cancel = cancel
+	return func() tea.Msg {
+		scanCtx, scanCancel := context.WithTimeout(ctx, personaModelsTimeout)
+		defer scanCancel()
+		pairs, err := load(scanCtx, cfg)
+		return personaObeyPairsMsg{seq: seq, pairs: pairs, err: err}
+	}
+}
+
+func (m *personasModel) applyObeyPairs(msg personaObeyPairsMsg) {
+	o := &m.brainModels.obey
+	if msg.seq != o.seq {
+		return
+	}
+	if o.cancel != nil {
+		o.cancel()
+		o.cancel = nil
+	}
+	o.loading = false
+	if msg.err != nil {
+		o.err = msg.err.Error()
+		return
+	}
+	o.loaded = true
+	o.pairs = msg.pairs.Pairs
+	o.providers = mergeProviders(o.providers, msg.pairs.Providers)
+	m.canonicalizeBrainModel()
+}
+
+func (o *obeyPairPicker) reset() {
+	if o.cancel != nil {
+		o.cancel()
+		o.cancel = nil
+	}
+	o.seq++
+	o.loading, o.loaded = false, false
+	o.err = ""
+	o.pairs, o.providers = nil, nil
+}
+
+func mergeProviders(have, add []string) []string {
+	out := slices.Clone(have)
+	for _, id := range add {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// obeyFormModel splits the Model row's "daemon-provider/model" into the two
+// values a persona saves. A value without a known daemon provider prefix is a
+// bare obey_model for the app's obey_provider.
+func (m personasModel) obeyFormModel() (daemon, model string) {
+	return discovery.SplitObeyPair(m.stackModelValue(), m.brainModels.obey.providers)
+}
+
 // resetBrainModels drops scan state when the form closes, keeping the injected
 // discover seam. The seq bump makes any in-flight result stale on arrival.
 func (m *personasModel) resetBrainModels() {
@@ -109,6 +204,7 @@ func (m *personasModel) resetBrainModels() {
 	m.brainModels.byProvider = nil
 	m.brainModels.workerByProvider = nil
 	m.brainModels.clearCustom()
+	m.brainModels.obey.reset()
 }
 
 // clearCustom drops the "(custom)" mode and the text typed under it. Only a
@@ -181,6 +277,10 @@ func (m personasModel) effectiveStackBrainProvider() string {
 // while the scan is pending or failed — callers must not treat "unknown" as
 // "empty" (that would clamp away a perfectly good saved model).
 func (m personasModel) brainModelCatalog(provider string) (models []string, ok bool) {
+	if strings.EqualFold(strings.TrimSpace(provider), "obey") {
+		o := m.brainModels.obey
+		return o.pairs, o.loaded
+	}
 	if !m.brainModels.loaded {
 		return nil, false
 	}
@@ -377,6 +477,19 @@ func (m personasModel) stackModelLabel() string {
 // stackModelNote explains the row when there is nothing to pick: scanning,
 // a failed scan, or a provider that reports no model list at all.
 func (m personasModel) stackModelNote() string {
+	provider := m.effectiveStackBrainProvider()
+	if strings.EqualFold(provider, "obey") {
+		o := m.brainModels.obey
+		switch {
+		case o.loading:
+			return "reading every daemon provider's models…"
+		case o.err != "":
+			return "obey daemon did not answer · (default) or (custom)"
+		case o.loaded && len(o.pairs) == 0:
+			return "obey daemon reports no models · (default) or (custom)"
+		}
+		return ""
+	}
 	switch {
 	case m.brainModels.loading:
 		return "scanning models…"
@@ -385,7 +498,6 @@ func (m personasModel) stackModelNote() string {
 	case !m.brainModels.loaded:
 		return ""
 	}
-	provider := m.effectiveStackBrainProvider()
 	models, scanned := m.brainModelCatalog(provider)
 	if scanned && len(models) > 0 {
 		return ""

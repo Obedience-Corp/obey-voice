@@ -85,6 +85,25 @@ func DiscoverProvidersContext(ctx context.Context, cfg *config.Config) []Provide
 	return out
 }
 
+// DiscoverProviderCatalogs is the persona form's scan. Pi reads its catalog
+// only for the active brain, which hid it from a persona that picks pi over
+// the app's brain, so pi is probed as though it were the brain. Obey's catalog
+// spans every daemon provider and is too slow for this scan; see
+// ObeyModelPairs.
+func DiscoverProviderCatalogs(ctx context.Context, cfg *config.Config) []ProviderInfo {
+	specs := brain.Providers()
+	out := make([]ProviderInfo, 0, len(specs))
+	for _, spec := range specs {
+		probeCfg := cfg
+		if cfg != nil && spec.Name == "pi" {
+			probeCfg = cfg.Clone()
+			probeCfg.BrainProvider = spec.Name
+		}
+		out = append(out, probeProvider(ctx, probeCfg, spec.Name))
+	}
+	return out
+}
+
 // DiscoverProvider probes one brain provider, as DiscoverProvidersContext
 // does for each.
 func DiscoverProvider(ctx context.Context, cfg *config.Config, name string) ProviderInfo {

@@ -162,10 +162,12 @@ func newPersonas(cfg *config.Config) personasModel {
 			newTTS: ttsproviders.NewProvider,
 		},
 	}
-	// The Model row picks from the same discovery Settings uses. It runs as a
-	// command on form open, never here: constructing the screen must not block
-	// on an ollama socket (and tests must not reach the network at all).
-	m.brainModels.discover = discovery.DiscoverProvidersContext
+	// The Model row lists every provider's models, not only the app brain's.
+	// It runs as a command on form open, never here: constructing the screen
+	// must not block on an ollama socket (and tests must not reach the network
+	// at all).
+	m.brainModels.discover = discovery.DiscoverProviderCatalogs
+	m.brainModels.obey.load = discovery.ObeyModelPairs
 	// The Directory row lists registered camps the same way Settings → Meeting
 	// finds route destinations: `camp list --json`, on form open, never here.
 	m.directory.discover = campdirs.DiscoverDefault
@@ -250,6 +252,9 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 
 	case personaModelsMsg:
 		m.applyBrainModels(msg)
+
+	case personaObeyPairsMsg:
+		m.applyObeyPairs(msg)
 
 	case personaDirectoriesMsg:
 		m.applyDirectories(msg)

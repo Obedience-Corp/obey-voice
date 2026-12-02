@@ -404,6 +404,9 @@ func (m personasModel) updateForm(msg tea.KeyMsg) (personasModel, tea.Cmd) {
 				// new one has to be asked, drop live state when it does not.
 				return m, m.loadVoiceCatalog()
 			}
+			if m.formRow == formRowBrainProvider {
+				return m, m.loadObeyPairs()
+			}
 			return m, nil
 		}
 	}
@@ -594,7 +597,7 @@ func (m *personasModel) setFormRow(row int) {
 
 // formBrain returns the stack step's brain selection ("" fields = inherit).
 func (m *personasModel) formBrain() persona.Brain {
-	return persona.Brain{
+	b := persona.Brain{
 		WorkerTiers: m.workerTiers.Clone(),
 		Provider:    providerAt(stackBrainProviders(), m.brainProviderIdx),
 		Model:       strings.TrimSpace(m.brainModelInput.Value()),
@@ -602,6 +605,10 @@ func (m *personasModel) formBrain() persona.Brain {
 		Worker:      m.formWorker(),
 		JobControl:  cloneBool(m.jobControl),
 	}
+	if m.effectiveStackBrainProvider() == "obey" {
+		b.ObeyProvider, b.Model = m.obeyFormModel()
+	}
+	return b
 }
 
 // formTTS returns the stack step's TTS selection ("" fields = inherit).
@@ -633,7 +640,13 @@ func (m *personasModel) prefillStack(p *persona.Profile) {
 	m.ttsProviderIdx = providerIndex(stackTTSProviders(), p.TTS.Provider)
 	// A saved model the scan does not list stays selectable (stackModelList
 	// appends it) rather than being dropped on open.
-	m.brainModelInput.SetValue(strings.TrimSpace(p.Brain.Model))
+	model := strings.TrimSpace(p.Brain.Model)
+	// An obey persona shows its daemon provider and model as one pair.
+	if daemon := strings.TrimSpace(p.Brain.ObeyProvider); daemon != "" && model != "" {
+		model = daemon + "/" + model
+		m.brainModels.obey.providers = mergeProviders(m.brainModels.obey.providers, []string{daemon})
+	}
+	m.brainModelInput.SetValue(model)
 	m.selectedTier = strings.TrimSpace(p.TTS.Tier)
 	m.selectedVoice = strings.TrimSpace(p.TTS.Voice)
 	// Canonicalize known voices to catalog spelling; keep unknown as sticky
@@ -710,7 +723,7 @@ func (m *personasModel) beginCreate() tea.Cmd {
 	m.promptTA.Blur()
 	m.prefillStack(nil) // "(default)" = clone current globals at create time
 	// Scan providers and camps in the background; the form is usable immediately.
-	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadBrainModels())
+	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels())
 }
 
 // beginEditAt opens the edit form for the persona under the cursor, landing on
@@ -739,7 +752,7 @@ func (m *personasModel) beginEditAt(row int) tea.Cmd {
 	if loadNote != "" {
 		m.message = loadNote
 	}
-	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadBrainModels())
+	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels())
 }
 
 // loadEditPrompt loads the system prompt body for the editor without ever
