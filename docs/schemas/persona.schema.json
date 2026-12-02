@@ -47,6 +47,10 @@
           "type": "string",
           "description": "Provider-specific model id, routed to the effective provider's model key (ollama_model, grok_model, claude_model, cursor_model, codex_model, muse_spark_model, obey_model or pi_model)."
         },
+        "obey_provider": {
+          "type": "string",
+          "description": "Obey daemon provider that model belongs to, routed to obey_provider while the effective brain is obey. Empty keeps app-level obey_provider."
+        },
         "worker_tiers": {
           "anyOf": [
             {

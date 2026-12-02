@@ -312,7 +312,8 @@ func brainKeys() []KeySpec {
 		{
 			Key: "obey_provider", Type: TypeString, Default: "",
 			Group: GroupBrain, Title: "Daemon provider",
-			Help: "Provider name configured in the Obey daemon. Required when brain_provider is obey.",
+			Help:               "Provider name configured in the Obey daemon. Required when brain_provider is obey.",
+			PersonaOverridable: true,
 		},
 		{
 			Key: "obey_model", Type: TypeString, Default: "",

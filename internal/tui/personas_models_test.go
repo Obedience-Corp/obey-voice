@@ -37,6 +37,10 @@ func newPickerPersonas(t *testing.T, cfg *config.Config, p *persona.Profile) per
 		t.Error("discovery ran without the test asking for it")
 		return nil
 	}
+	m.brainModels.obey.load = func(context.Context, *config.Config) (discovery.ObeyPairs, error) {
+		t.Error("obey pair discovery ran without the test asking for it")
+		return discovery.ObeyPairs{}, nil
+	}
 	m.directory.discover = func(context.Context) campdirs.Choices {
 		t.Error("camp discovery ran without the test asking for it")
 		return campdirs.Choices{}

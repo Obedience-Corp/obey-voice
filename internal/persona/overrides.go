@@ -31,6 +31,8 @@ var personaRoutes = []struct {
 		func(c *config.Config, v string) { c.GrokModel = v }},
 	{"claude_model", func(c *config.Config) string { return c.ClaudeModel },
 		func(c *config.Config, v string) { c.ClaudeModel = v }},
+	{"obey_provider", func(c *config.Config) string { return c.ObeyProvider },
+		func(c *config.Config, v string) { c.ObeyProvider = v }},
 	{"obey_model", func(c *config.Config) string { return c.ObeyModel }, func(c *config.Config, v string) { c.ObeyModel = v }},
 	{"codex_model", func(c *config.Config) string { return c.CodexModel },
 		func(c *config.Config, v string) { c.CodexModel = v }},

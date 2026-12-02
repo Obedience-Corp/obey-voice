@@ -54,9 +54,10 @@ func CreateWithOpts(cfg *config.Config, opts CreateOpts) (*Profile, error) {
 	}
 	if stackOverridden(opts) {
 		if provider := strings.TrimSpace(opts.Brain.Provider); provider != "" {
-			p.Brain = Brain{Provider: provider, Model: strings.TrimSpace(opts.Brain.Model), Router: p.Brain.Router, JobControl: p.Brain.JobControl}
+			p.Brain = Brain{Provider: provider, Model: strings.TrimSpace(opts.Brain.Model), ObeyProvider: strings.TrimSpace(opts.Brain.ObeyProvider), Router: p.Brain.Router, JobControl: p.Brain.JobControl}
 		} else if model := strings.TrimSpace(opts.Brain.Model); model != "" {
 			p.Brain.Model = model // model for the cloned provider
+			p.Brain.ObeyProvider = strings.TrimSpace(opts.Brain.ObeyProvider)
 		}
 		p.Brain.Work = strings.ToLower(strings.TrimSpace(opts.Brain.Work))
 		if opts.Brain.JobControl != nil {
@@ -93,7 +94,7 @@ func CreateWithOpts(cfg *config.Config, opts CreateOpts) (*Profile, error) {
 
 // stackOverridden reports whether opts carries any explicit brain/TTS choice.
 func stackOverridden(opts CreateOpts) bool {
-	return strings.TrimSpace(opts.Brain.Provider) != "" || strings.TrimSpace(opts.Brain.Model) != "" ||
+	return strings.TrimSpace(opts.Brain.Provider) != "" || strings.TrimSpace(opts.Brain.Model) != "" || strings.TrimSpace(opts.Brain.ObeyProvider) != "" ||
 		strings.TrimSpace(opts.TTS.Provider) != "" || strings.TrimSpace(opts.TTS.Voice) != "" ||
 		strings.TrimSpace(opts.Brain.Worker.Provider) != "" || strings.TrimSpace(opts.Brain.Worker.Model) != "" || strings.TrimSpace(opts.Brain.Worker.OllamaHost) != "" ||
 		strings.TrimSpace(opts.Brain.Work) != "" || opts.Brain.JobControl != nil

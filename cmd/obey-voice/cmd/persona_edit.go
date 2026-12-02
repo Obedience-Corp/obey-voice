@@ -251,11 +251,12 @@ func mergePersonaStack(cmd *cobra.Command, cfg *config.Config, p *persona.Profil
 	// comparing a raw on-disk value against a trimmed one would report a field
 	// as changed for an edit that never touched it.
 	base := persona.Brain{
-		Provider:    strings.TrimSpace(p.Brain.Provider),
-		Model:       strings.TrimSpace(p.Brain.Model),
-		Work:        strings.TrimSpace(p.Brain.Work),
-		Worker:      p.Brain.Worker,
-		WorkerTiers: p.Brain.WorkerTiers,
+		Provider:     strings.TrimSpace(p.Brain.Provider),
+		Model:        strings.TrimSpace(p.Brain.Model),
+		ObeyProvider: strings.TrimSpace(p.Brain.ObeyProvider),
+		Work:         strings.TrimSpace(p.Brain.Work),
+		Worker:       p.Brain.Worker,
+		WorkerTiers:  p.Brain.WorkerTiers,
 	}
 	baseTTS := persona.TTS{
 		Provider: strings.TrimSpace(p.TTS.Provider),

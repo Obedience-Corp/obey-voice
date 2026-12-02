@@ -1251,7 +1251,7 @@
       "help": "Provider name configured in the Obey daemon. Required when brain_provider is obey.",
       "restart_required": true,
       "restart_verified": false,
-      "persona_overridable": false,
+      "persona_overridable": true,
       "env": "OBEY_PROVIDER",
       "editable": true
     },

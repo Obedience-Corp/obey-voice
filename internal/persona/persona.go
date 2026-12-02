@@ -114,6 +114,9 @@ type Brain struct {
 	WorkerTiers *config.WorkerTierOverrides `yaml:"worker_tiers,omitempty" json:"worker_tiers,omitempty"`
 	Provider    string                      `yaml:"provider,omitempty" json:"provider"`
 	Model       string                      `yaml:"model,omitempty" json:"model"`
+	// ObeyProvider is the Obey daemon provider Model belongs to. It applies
+	// only while the effective brain is obey; empty keeps obey_provider.
+	ObeyProvider string `yaml:"obey_provider,omitempty" json:"obey_provider,omitempty"`
 	// Work is who runs the persona's background work: "own" on its own
 	// backend and model, "worker" on the configured worker, "inline" none:
 	// the persona does its tool work in the conversation.
@@ -480,6 +483,9 @@ func applyBrain(cfg *config.Config, b Brain) {
 	applyWorker(cfg, b.Worker)
 	if model := strings.TrimSpace(b.Model); model != "" {
 		config.SetBrainModel(cfg, cfg.BrainProvider, model)
+	}
+	if daemon := strings.TrimSpace(b.ObeyProvider); daemon != "" && strings.TrimSpace(cfg.BrainProvider) == "obey" {
+		cfg.ObeyProvider = daemon
 	}
 	if router := strings.ToLower(strings.TrimSpace(b.Router)); router != "" {
 		cfg.VoiceRouterTools = router

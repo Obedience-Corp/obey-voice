@@ -85,16 +85,17 @@ func DiscoverProvidersContext(ctx context.Context, cfg *config.Config) []Provide
 	return out
 }
 
-// DiscoverProviderCatalogs probes every provider as though it were the brain.
-// Pi and Obey read their model catalogs only for the active brain, which hides
-// them from a persona that picks one of them over the app's brain; a persona
-// form needs every provider's models.
+// DiscoverProviderCatalogs is the persona form's scan. Pi reads its catalog
+// only for the active brain, which hid it from a persona that picks pi over
+// the app's brain, so pi is probed as though it were the brain. Obey's catalog
+// spans every daemon provider and is too slow for this scan; see
+// ObeyModelPairs.
 func DiscoverProviderCatalogs(ctx context.Context, cfg *config.Config) []ProviderInfo {
 	specs := brain.Providers()
 	out := make([]ProviderInfo, 0, len(specs))
 	for _, spec := range specs {
 		probeCfg := cfg
-		if cfg != nil {
+		if cfg != nil && spec.Name == "pi" {
 			probeCfg = cfg.Clone()
 			probeCfg.BrainProvider = spec.Name
 		}
