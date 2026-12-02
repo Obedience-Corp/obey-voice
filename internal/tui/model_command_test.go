@@ -161,3 +161,50 @@ func TestModelCommandLeavesAPersonaWithItsOwnModelAlone(t *testing.T) {
 		}
 	}
 }
+
+// Discovery runs off the update loop while a save can write the model on it,
+// so modelCommand must hand discovery a snapshot, never the live settings.
+func TestModelCommandSnapshotsTheSettingsBeforeDiscovery(t *testing.T) {
+	m := modelConversation(t)
+	var got *config.Config
+	old := discoverProviderModels
+	discoverProviderModels = func(_ context.Context, cfg *config.Config, _ string) discovery.ProviderInfo {
+		got = cfg
+		return discovery.ProviderInfo{Name: "ollama", Available: true, Models: []string{"alpha", "beta"}}
+	}
+	t.Cleanup(func() { discoverProviderModels = old })
+	list := m.modelCommand("")
+	if list == nil {
+		t.Fatal("no discovery command")
+	}
+	// A save can land while discovery is in flight.
+	m.cfg.OllamaModel = "beta"
+	list()
+	if got == nil {
+		t.Fatal("discovery did not run")
+	}
+	if got.OllamaModel != "alpha:latest" {
+		t.Fatalf("discovery read %q, want the settings as they were when /model ran", got.OllamaModel)
+	}
+}
+
+// An empty setting is the provider's "default", the model in use; it must be
+// marked, and asking for it must not rebuild the conversation.
+func TestModelCommandMarksTheProviderDefaultAsInUse(t *testing.T) {
+	m := modelConversation(t)
+	old := discoverProviderModels
+	discoverProviderModels = func(context.Context, *config.Config, string) discovery.ProviderInfo {
+		return discovery.ProviderInfo{Name: "claude", Available: true, Models: []string{"default", "opus"}}
+	}
+	t.Cleanup(func() { discoverProviderModels = old })
+	m.cfg = &config.Config{BrainProvider: "claude"}
+
+	next, msg := runModel(t, m, "")
+	if msg != nil || !strings.Contains(stripANSI(next.View()), "● default") {
+		t.Fatalf("listing did not mark default in use: msg=%#v view:\n%s", msg, stripANSI(next.View()))
+	}
+	next, msg = runModel(t, next, "default")
+	if msg != nil || !strings.Contains(stripANSI(next.View()), "Already using default") {
+		t.Fatalf("/model default should not rebuild: msg=%#v view:\n%s", msg, stripANSI(next.View()))
+	}
+}

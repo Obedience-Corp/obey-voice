@@ -61,6 +61,21 @@ func saveBrainModel(cfg *config.Config, model string) (string, error) {
 	return model, nil
 }
 
+// activeBrainModel is the reply model in use: the current provider's saved
+// model, or "default" when the setting is empty, meaning the provider answers
+// with its own default. Settings marks the model in use the same way.
+func activeBrainModel(cfg *config.Config) string {
+	if cfg == nil {
+		return "default"
+	}
+	if field, _, ok := brainModelField(cfg); ok {
+		if model := strings.TrimSpace(*field); model != "" {
+			return model
+		}
+	}
+	return "default"
+}
+
 // matchModel finds name among models: the same name in any case, or the name
 // with its default tag ("mimo" is "mimo:latest"). Never by prefix: "qwen3"
 // must not pick "qwen3:14b".
@@ -121,7 +136,9 @@ func (m *conversationModel) modelCommand(want string) tea.Cmd {
 	if m.modelToken == nil {
 		m.modelToken = &conversationModelToken{}
 	}
-	cfg, provider, owner := m.cfg, brainProviderOf(m.cfg), m.modelToken
+	// Clone the settings: discovery runs off the update loop and reads the
+	// provider's model, which saveBrainModel writes on the update thread.
+	cfg, provider, owner := m.cfg.Clone(), brainProviderOf(m.cfg), m.modelToken
 	return func() tea.Msg {
 		return modelListMsg{info: discoverProviderModels(context.Background(), cfg, provider), want: want, owner: owner}
 	}
@@ -176,11 +193,7 @@ func (m *conversationModel) onModelList(msg modelListMsg) tea.Cmd {
 		m.commandError(fmt.Sprintf("/model: %s has no models to list right now", provider))
 		return nil
 	}
-	field, _, _ := brainModelField(m.cfg)
-	current := ""
-	if field != nil {
-		current = strings.TrimSpace(*field)
-	}
+	current := activeBrainModel(m.cfg)
 	if msg.want == "" {
 		m.commandNotice(modelListText(msg.info.Models, current) + "\nSwitch with /model <name>")
 		return nil
