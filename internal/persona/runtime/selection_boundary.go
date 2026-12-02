@@ -22,7 +22,7 @@ var sharedHistoryProviders = []string{"ollama", "codex", "muse-spark", "obey"}
 
 // sessionCatchUpProviders lists the brain providers whose parked sessions and
 // transcript catch-up are covered by selection tests.
-var sessionCatchUpProviders = []string{"claude", "grok", "cursor"}
+var sessionCatchUpProviders = []string{"claude", "grok", "cursor", "pi"}
 
 func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reason string, preCommit func(context.Context) error) (events.PersonaSelection, error) {
 	if s.closed {

@@ -46,6 +46,7 @@ pub(super) fn section(spec: &KeySpec) -> &'static str {
             | "obey_tool_policy"
             | "codex_model"
             | "codex_reasoning_effort"
+            | "pi_model"
     ) || key.starts_with("decision_")
     {
         return "brain";
@@ -107,6 +108,7 @@ fn provider_model(key: &str) -> Option<&'static str> {
         "claude_model" => Some("claude"),
         "cursor_model" => Some("cursor"),
         "codex_model" | "codex_reasoning_effort" => Some("codex"),
+        "pi_model" => Some("pi"),
         "obey_provider" | "obey_model" | "obey_camp" | "obey_socket" | "obey_tool_policy" => {
             Some("obey")
         }
@@ -157,6 +159,7 @@ fn priority(key: &str) -> usize {
         | "obey_socket"
         | "obey_tool_policy"
         | "codex_model"
+        | "pi_model"
         | "voice_worker_model"
         | "tts_voice"
         | "qwen_tts_voice"

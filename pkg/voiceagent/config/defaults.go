@@ -189,6 +189,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("obey_socket", "")
 	v.SetDefault("obey_tool_policy", "strict")
 	v.SetDefault("codex_model", "")
+	v.SetDefault("pi_model", "")
 	v.SetDefault("codex_reasoning_effort", "")
 	v.SetDefault("ollama_model", "")
 	v.SetDefault("ollama_embedding_model", "nomic-embed-text")

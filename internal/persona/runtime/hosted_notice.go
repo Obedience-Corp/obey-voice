@@ -88,7 +88,7 @@ func (n *hostedNotices) take(epoch, provider string, whole bool) bool {
 }
 
 var providerLabels = map[string]string{
-	"claude": "Claude", "codex": "Codex", "cursor": "Cursor", "grok": "Grok", "muse-spark": "Muse Spark", "obey": "Obey",
+	"claude": "Claude", "codex": "Codex", "cursor": "Cursor", "grok": "Grok", "muse-spark": "Muse Spark", "obey": "Obey", "pi": "Pi",
 }
 
 func providerLabel(provider string) string {

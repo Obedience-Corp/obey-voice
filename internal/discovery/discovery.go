@@ -101,6 +101,8 @@ func probeProvider(ctx context.Context, cfg *config.Config, name string) Provide
 		return discoverCursor(ctx)
 	case "obey":
 		return discoverObey(ctx, cfg)
+	case "pi":
+		return discoverPi(ctx, cfg)
 	case "codex":
 		return discoverCodex(ctx)
 	case "grok":

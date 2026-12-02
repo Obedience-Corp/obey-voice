@@ -360,6 +360,12 @@ func brainKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
+			Key: "pi_model", Type: TypeString, Default: "",
+			Group: GroupBrain, Title: "Pi model",
+			Help:               "The model the pi CLI is asked for. Empty uses the CLI's own default.",
+			PersonaOverridable: true,
+		},
+		{
 			Key: "ollama_host", Type: TypeString, Default: "http://localhost:11434",
 			Group: GroupBrain, Title: "Ollama server",
 			Help: "Where Ollama is running. Point it at another machine to answer from there.",

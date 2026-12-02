@@ -30,7 +30,7 @@ Speech starts as sentences arrive. The latency target is under 2 seconds from th
 
 | Layer | Default | Options |
 |-------|---------|---------|
-| Brain | Local models via Ollama | Claude Code, [Codex](codex.md), Cursor, Grok, [Muse Spark](muse-spark.md), [Obey daemon](obey-daemon.md) |
+| Brain | Local models via Ollama | Claude Code, [Codex](codex.md), Cursor, Grok, [Muse Spark](muse-spark.md), Pi, [Obey daemon](obey-daemon.md) |
 | STT | NVIDIA Parakeet TDT (sherpa-onnx) | Whisper (`sherpa`), Zipformer streaming, whisper.cpp |
 | TTS (four providers) | Kokoro (sherpa-onnx) | Native Qwen3-TTS, [Audio8](audio8-voices.md) (experimental), [OpenAI-compatible speech](openai-speech.md) (including Phonon via Ollama) |
 | VAD | Silero | |

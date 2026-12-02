@@ -64,7 +64,7 @@ The same speech stack powers live conversations and batch audio jobs. In convers
 
 ## Choose your brain
 
-Ollama is the default. With local speech models, conversation and routing can run on your hardware after setup. You can also connect Claude Code, [Codex](docs/codex.md), Cursor, Grok, [Muse Spark](docs/muse-spark.md), or the [Obey daemon](docs/obey-daemon.md).
+Ollama is the default. With local speech models, conversation and routing can run on your hardware after setup. You can also connect Claude Code, [Codex](docs/codex.md), Cursor, Grok, [Muse Spark](docs/muse-spark.md), [Pi](docs/pi.md), or the [Obey daemon](docs/obey-daemon.md).
 
 Keep conversation local and use another provider for background work, or choose a remote brain for the whole conversation. Remote providers receive the text you send them; web tools also use the network. Choose your model in **Settings → Brain**. [Provider and worker settings](docs/configuration.md).
 

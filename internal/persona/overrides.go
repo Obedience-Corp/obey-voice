@@ -38,6 +38,8 @@ var personaRoutes = []struct {
 		func(c *config.Config, v string) { c.MuseSparkModel = v }},
 	{"cursor_model", func(c *config.Config) string { return c.CursorModel },
 		func(c *config.Config, v string) { c.CursorModel = v }},
+	{"pi_model", func(c *config.Config) string { return c.PiModel },
+		func(c *config.Config, v string) { c.PiModel = v }},
 	{"voice_worker_provider", func(c *config.Config) string { return c.VoiceWorkerProvider },
 		func(c *config.Config, v string) { c.VoiceWorkerProvider = v }},
 	{"voice_worker_model", func(c *config.Config) string { return c.VoiceWorkerModel },

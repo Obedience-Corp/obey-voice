@@ -398,6 +398,10 @@
       "value": 30,
       "source": "default"
     },
+    "pi_model": {
+      "value": "",
+      "source": "default"
+    },
     "playback_volume": {
       "value": 1,
       "source": "default"

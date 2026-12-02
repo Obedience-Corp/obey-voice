@@ -41,11 +41,11 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Brain backend (ollama, claude, cursor, grok). Empty keeps app-level brain_provider."
+          "description": "Brain backend (ollama, claude, codex, cursor, grok, muse-spark, obey, pi). Empty keeps app-level brain_provider."
         },
         "model": {
           "type": "string",
-          "description": "Provider-specific model id, routed to the effective provider's model key (ollama_model, grok_model, claude_model, cursor_model, codex_model, muse_spark_model or obey_model)."
+          "description": "Provider-specific model id, routed to the effective provider's model key (ollama_model, grok_model, claude_model, cursor_model, codex_model, muse_spark_model, obey_model or pi_model)."
         },
         "worker_tiers": {
           "anyOf": [

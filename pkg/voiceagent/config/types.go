@@ -263,6 +263,7 @@ type Config struct {
 	ObeySocket           string `mapstructure:"obey_socket"`
 	ObeyToolPolicy       string `mapstructure:"obey_tool_policy"`
 	CodexModel           string `mapstructure:"codex_model"`
+	PiModel              string `mapstructure:"pi_model"`
 	CodexReasoningEffort string `mapstructure:"codex_reasoning_effort"`
 	OllamaModel          string `mapstructure:"ollama_model"`
 	// OllamaEmbeddingModel routes user prompts to relevant Agent Skills. Empty

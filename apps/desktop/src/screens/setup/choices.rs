@@ -20,6 +20,7 @@ fn brain_fields(provider: &str) -> &'static [&'static str] {
             "obey_tool_policy",
         ],
         "codex" => &["codex_model", "codex_reasoning_effort"],
+        "pi" => &["pi_model"],
         _ => &[],
     }
 }
@@ -178,6 +179,7 @@ mod tests {
     #[test]
     fn claude_setup_offers_its_model() {
         assert_eq!(brain_fields("claude"), ["claude_model"]);
+        assert_eq!(brain_fields("pi"), ["pi_model"]);
         assert!(brain_fields("unknown").is_empty());
     }
 }

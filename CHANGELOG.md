@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A new `pi` brain provider drives the installed [pi coding harness](https://github.com/Obedience-Corp/pi) through [`pi-go-sdk`](https://github.com/Obedience-Corp/pi-go-sdk). Choose `pi` in **Settings → Brain** or set `brain_provider: pi`, then pick a model with `pi_model` (env `PI_MODEL`); an empty value uses pi's own configured model, and the `pi` binary is located through `PI_BIN`, `OBEY_PI_BIN`, or `PATH`. The first turn starts a pi session and later turns resume it, so the CLI owns history; only assistant text reaches speech, and a rejected or stale session falls back to the flattened working view. pi's tools follow `voice_tools_enabled`, disabled turns ignore project-local files rather than prompting for trust, the persona is appended to pi's own system prompt, and pi can also run background workers and batch text processing. pi is optional: every other provider keeps working without it. See [Pi](docs/pi.md).
+
 ## v0.5.0
 
 This list is the highlights. The [v0.5.0 release notes](https://github.com/Obedience-Corp/obey-voice/releases/tag/v0.5.0) list every pull request.

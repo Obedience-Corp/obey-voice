@@ -11,6 +11,7 @@ var hostedProviders = map[string]bool{
 	"grok":       true,
 	"muse-spark": true, // Muse's meta provider is Meta's cloud service
 	"obey":       true, // the daemon routes to a provider Voice cannot inspect
+	"pi":         true, // the pi CLI routes to a provider Voice cannot inspect
 }
 
 // IsHosted reports whether a persona on the named provider sends conversation

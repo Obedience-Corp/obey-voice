@@ -31,6 +31,8 @@ func brainModelField(cfg *config.Config) (field *string, key string, ok bool) {
 		return &cfg.ObeyModel, "obey_model", true
 	case "codex":
 		return &cfg.CodexModel, "codex_model", true
+	case "pi":
+		return &cfg.PiModel, "pi_model", true
 	}
 	return nil, "", false
 }
