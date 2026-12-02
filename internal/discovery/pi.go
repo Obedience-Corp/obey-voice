@@ -31,12 +31,25 @@ func discoverPi(ctx context.Context, cfg *config.Config) ProviderInfo {
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 
-	models, err := pi.NewClient(bin).AvailableModels(probeCtx)
+	ids, err := piCatalog(probeCtx, bin)
 	if err != nil {
 		return info
 	}
-	for _, model := range models {
-		info.Models = appendModel(info.Models, model.ID)
+	for _, id := range ids {
+		info.Models = appendModel(info.Models, id)
 	}
 	return info
+}
+
+// piCatalog reads the model ids the pi CLI at bin offers. Tests replace it.
+var piCatalog = func(ctx context.Context, bin string) ([]string, error) {
+	models, err := pi.NewClient(bin).AvailableModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(models))
+	for _, model := range models {
+		ids = append(ids, model.ID)
+	}
+	return ids, nil
 }

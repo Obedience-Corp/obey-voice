@@ -29,7 +29,7 @@ const personaModelsTimeout = 8 * time.Second
 // never disagree; `custom` only says which of the two owns the row.
 type personaModelPicker struct {
 	// discover is the injection seam. Tests replace it so the form never
-	// touches the network; production wires discovery.DiscoverProvidersContext.
+	// touches the network; production wires discovery.DiscoverProviderCatalogs.
 	discover func(context.Context, *config.Config) []discovery.ProviderInfo
 
 	// seq invalidates in-flight scans (form reopened, provider rescanned).

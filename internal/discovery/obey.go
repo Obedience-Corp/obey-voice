@@ -77,15 +77,26 @@ func discoverObey(ctx context.Context, cfg *config.Config) ProviderInfo {
 	if cfg.BrainProvider != "obey" || !info.Available {
 		return info
 	}
-	route := DiscoverObeyRoute(ctx, cfg, false)
-	if route.Models != nil {
-		for _, model := range route.Models.Models {
-			if !containsModel(info.Models, model.ID) {
-				info.Models = append(info.Models, model.ID)
-			}
+	for _, id := range obeyCatalog(ctx, cfg) {
+		if !containsModel(info.Models, id) {
+			info.Models = append(info.Models, id)
 		}
 	}
 	return info
+}
+
+// obeyCatalog reads the model ids the selected daemon offers for
+// cfg.ObeyProvider. Tests replace it.
+var obeyCatalog = func(ctx context.Context, cfg *config.Config) []string {
+	route := DiscoverObeyRoute(ctx, cfg, false)
+	if route.Models == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(route.Models.Models))
+	for _, model := range route.Models.Models {
+		ids = append(ids, model.ID)
+	}
+	return ids
 }
 
 func containsModel(models []string, id string) bool {
