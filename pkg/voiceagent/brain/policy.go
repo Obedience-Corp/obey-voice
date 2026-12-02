@@ -37,6 +37,7 @@ const (
 	providerClaude = "claude"
 	providerCursor = "cursor"
 	providerGrok   = "grok"
+	providerPi     = "pi"
 )
 
 // SystemPromptPolicy is the single source of truth for which elements a

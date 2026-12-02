@@ -710,12 +710,13 @@
         "grok",
         "muse-spark",
         "obey",
-        "ollama"
+        "ollama",
+        "pi"
       ],
       "allows_empty": false,
       "group": "brain",
       "title": "Model provider",
-      "help": "Who answers. Ollama runs on this Mac; Claude, Codex, Cursor, Grok, Muse-spark, and Obey call out to their CLIs.",
+      "help": "Who answers. Ollama runs on this Mac; Claude, Codex, Cursor, Grok, Muse-spark, Obey, and Pi call out to their CLIs.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": true,
@@ -1437,6 +1438,20 @@
       "editable": true
     },
     {
+      "key": "pi_model",
+      "type": "string",
+      "default": "",
+      "allows_empty": true,
+      "group": "brain",
+      "title": "Pi model",
+      "help": "The model the pi CLI is asked for. Empty uses the CLI's own default.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": true,
+      "env": "PI_MODEL",
+      "editable": true
+    },
+    {
       "key": "voice_worker_boundary",
       "type": "bool",
       "default": true,
@@ -1533,7 +1548,8 @@
         "codex",
         "cursor",
         "muse-spark",
-        "obey"
+        "obey",
+        "pi"
       ],
       "allows_empty": true,
       "group": "brain",
@@ -2864,7 +2880,8 @@
         "grok",
         "muse-spark",
         "obey",
-        "ollama"
+        "ollama",
+        "pi"
       ],
       "allows_empty": false,
       "group": "models",

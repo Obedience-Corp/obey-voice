@@ -729,6 +729,10 @@ func (m launcherModel) activeModel() string {
 		if m.cfg.CodexModel != "" {
 			return m.cfg.CodexModel
 		}
+	case "pi":
+		if m.cfg.PiModel != "" {
+			return m.cfg.PiModel
+		}
 	}
 	return "default"
 }

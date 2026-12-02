@@ -4,6 +4,8 @@ github.com/Obedience-Corp/muse-spark-go v0.2.0 h1:2lSHx6CCH/sqIEoAgL4T68X8ieUGPs
 github.com/Obedience-Corp/muse-spark-go v0.2.0/go.mod h1:bUsJ1DLxOlfcMKHAD7U9Sg/nzPOnLtf5Vf3gVBxfPg8=
 github.com/Obedience-Corp/obey-go-sdk v0.2.0 h1:MLO3xjp0ITxJyzizih1DP8FESsVtD+VZvCgg09Njo+8=
 github.com/Obedience-Corp/obey-go-sdk v0.2.0/go.mod h1:RkYeYAhP+n9WjvejlSWV+6vor8Pj3O5iekxSh7G95tc=
+github.com/Obedience-Corp/pi-go-sdk v0.1.1 h1:TrEvVJNfVaKgVQer8L3DnIfe7b81tTKN0QLxC70jqjs=
+github.com/Obedience-Corp/pi-go-sdk v0.1.1/go.mod h1:fXorWuAmCuI3q+MyRapHH9kfL9AOr94381RnbMVOdnw=
 github.com/bahlo/generic-list-go v0.2.0 h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
 github.com/bahlo/generic-list-go v0.2.0/go.mod h1:2KvAjgMlE5NNynlg/5iLrrCCZ2+5xWbdbCW3pNTGyYg=
 github.com/buger/jsonparser v1.2.0 h1:4EFcvK1kD4jyj6YqNK6skK6w+y7FHHBR+XBCtxwu/6g=

@@ -313,6 +313,7 @@ func KeepsPersonaSession(p Provider) bool {
 func (*Brain) keepsPersonaSession()       {}
 func (*GrokBrain) keepsPersonaSession()   {}
 func (*CursorBrain) keepsPersonaSession() {}
+func (*PiBrain) keepsPersonaSession()     {}
 
 // ParksSession reports whether the host parks a provider while another
 // persona speaks, instead of retiring it, and takes it up again when that

@@ -71,6 +71,7 @@ var envBindings = map[string]string{
 	"obey_tool_policy":            "OBEY_TOOL_POLICY",
 	"codex_model":                 "CODEX_MODEL",
 	"codex_reasoning_effort":      "CODEX_REASONING_EFFORT",
+	"pi_model":                    "PI_MODEL",
 	"ollama_model":                "OLLAMA_MODEL",
 	"ollama_embedding_model":      "OLLAMA_EMBEDDING_MODEL",
 	"ollama_host":                 "OLLAMA_HOST",

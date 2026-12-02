@@ -6,7 +6,7 @@ import (
 )
 
 // WorkerProviders are the backends allowed for voice_worker_provider.
-var WorkerProviders = []string{"ollama", "grok", "claude", "codex", "cursor", "muse-spark", "obey"}
+var WorkerProviders = []string{"ollama", "grok", "claude", "codex", "cursor", "muse-spark", "obey", "pi"}
 
 // WorkerFallbackProvider is where an unselected worker lands. It is the
 // last resort behind the live brain, not a default anyone is meant to reach:
@@ -153,6 +153,8 @@ func BrainModelFor(cfg *Config, provider string) string {
 		return strings.TrimSpace(cfg.ObeyModel)
 	case "codex":
 		return strings.TrimSpace(cfg.CodexModel)
+	case "pi":
+		return strings.TrimSpace(cfg.PiModel)
 	}
 	return ""
 }
@@ -188,5 +190,7 @@ func SetBrainModel(cfg *Config, provider, model string) {
 		cfg.ObeyModel = model
 	case "codex":
 		cfg.CodexModel = model
+	case "pi":
+		cfg.PiModel = model
 	}
 }

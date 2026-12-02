@@ -196,6 +196,11 @@ func modelName(cfg *config.Config) string {
 			return cfg.MuseSparkModel
 		}
 		return "muse-spark"
+	case "pi":
+		if cfg.PiModel != "" {
+			return cfg.PiModel
+		}
+		return "pi"
 	default:
 		return cfg.OllamaModel
 	}

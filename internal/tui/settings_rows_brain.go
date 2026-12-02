@@ -47,6 +47,8 @@ func (m settingsModel) modelRows() []settingRow {
 		key = "muse_spark_model"
 	case "codex":
 		key = "codex_model"
+	case "pi":
+		key = "pi_model"
 	}
 	active := m.activeModel()
 	models := m.modelItems
