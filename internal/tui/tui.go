@@ -143,8 +143,11 @@ type App struct {
 	// (/sessions), and leftSessionID is the one that was left, so backing out
 	// of the list can pick it up again.
 	sessionsAfterDrain bool
-	leftSessionID      string
-	menuDone           chan struct{}
+	// restartAfterDrain says the conversation was left to be rebuilt and
+	// continued (/model), with leftSessionID the one to continue.
+	restartAfterDrain bool
+	leftSessionID     string
+	menuDone          chan struct{}
 }
 
 // discoverProviders is the startup provider scan. It starts every installed
@@ -241,7 +244,11 @@ func quitCmd() tea.Cmd {
 
 // returnToMenuMsg saves and drains the session inside the existing terminal UI.
 // With sessions set it lands on the saved conversations and not the launcher.
-type returnToMenuMsg struct{ sessions bool }
+//
+// restart leaves the conversation only to build it again on the same session,
+// which is how a setting the build reads (the reply model) reaches a
+// conversation already in progress.
+type returnToMenuMsg struct{ sessions, restart bool }
 
 // Update wraps the screen dispatch so the mouse claim follows the active
 // screen. Conversation is the only screen that routes wheel events, so it is

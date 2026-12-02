@@ -315,6 +315,16 @@ it and see how long it ran; with several running, `/stopwatch stop N` or
 `/stopwatch stop run` picks one. `/timers` lists them with the timers. The
 desktop app does not show stopwatches yet.
 
+`/model` lists the reply models the current provider has and marks the one in
+use; `/model <name>` switches to it without leaving the conversation. The
+conversation is saved, started again on the new model and continued, so the
+starting screen shows for a few seconds. The choice is saved as the provider's
+model setting (the one Settings → Brain changes), so later conversations use
+it too. A name matches whole, in any case, with `:latest` optional. A persona
+that names its own model in its profile is not switched this way.
+Timers, stopwatches and background work live only in the running conversation,
+so `/model <name>` waits until none are pending.
+
 `/help` lists every available command. `/settings` opens the TUI settings
 screen and returns to the conversation when you press `Esc` or `q`. Slash
 commands are local. Opening a manager pauses listening; leaving it restores

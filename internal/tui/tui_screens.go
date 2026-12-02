@@ -370,6 +370,10 @@ func (a App) onReturnToMenu(msg returnToMenuMsg) (tea.Model, tea.Cmd) {
 		a.sessionsAfterDrain = true
 		a.leftSessionID = a.conversation.sessionID
 	}
+	if msg.restart && !a.returnToMenu {
+		a.restartAfterDrain = true
+		a.leftSessionID = a.conversation.sessionID
+	}
 	return a.beginMenuTransition()
 }
 

@@ -161,6 +161,8 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 	case pictureActionDone:
 		m.finishPictureAction(msg)
 		return m, nil
+	case modelListMsg:
+		return m, m.onModelList(msg)
 	case clipboardPasteMsg:
 		if msg.err != nil {
 			m.commandError("paste failed: " + msg.err.Error())
