@@ -342,9 +342,10 @@ func (o *OllamaBrain) ImportContinuity(snapshot ContinuitySnapshot) error {
 // as a spawn acknowledgement or a local reply. When those messages alone take
 // the window past the message mark, it is trimmed as after a model reply, so
 // they cannot start a compaction. A larger window that arrived with a persona
-// switch is left for the next reply to trim, as before.
+// switch is left for the next reply to trim, as before. A window bounded by
+// tokens has no message mark to hold.
 func (o *OllamaBrain) BoundHostTurns(added int) {
-	if o.cfg == nil || o.cfg.MaxHistory <= 0 {
+	if o.cfg == nil || o.cfg.MaxHistory <= 0 || o.BoundedByTokens() {
 		return
 	}
 	high := o.cfg.MaxHistory * 2

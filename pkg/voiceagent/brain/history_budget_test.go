@@ -217,11 +217,12 @@ func toolTurn(n, rounds int) []api.Message {
 	return append(msgs, api.Message{Role: "assistant", Content: fmt.Sprintf("done-%02d", n)})
 }
 
-// Real tool work is conversation: its rounds stay with their turn, and the
-// message marks still bound a tool-heavy window below the count that would
-// start a compaction.
+// Real tool work is conversation: its rounds stay with their turn. With no
+// token budget the message marks bound a tool-heavy window below the count
+// that would start a compaction.
 func TestToolHeavyHistoryKeepsMessageBound(t *testing.T) {
 	cfg := budgetConfig()
+	cfg.ContinuitySoftLimitRatio = 0
 	o := &OllamaBrain{cfg: cfg}
 	for n := 1; n <= 11; n++ {
 		o.history = append(o.history, toolTurn(n, 3)...)
@@ -236,7 +237,26 @@ func TestToolHeavyHistoryKeepsMessageBound(t *testing.T) {
 	if got := userTurns(o.history); got != 5 || len(o.history) != 40 || o.history[0].Content != "task-07" {
 		t.Fatalf("kept %d turns in %d messages from %q", got, len(o.history), o.history[0].Content)
 	}
+}
 
+// With a token budget the same window is bounded by turns and tokens: tool
+// rounds do not use up conversation.
+func TestToolHeavyHistoryIsBoundedByTurnsUnderATokenBudget(t *testing.T) {
+	o := &OllamaBrain{cfg: budgetConfig()}
+	for n := 1; n <= archiveHistoryTurnsHigh; n++ {
+		o.history = append(o.history, toolTurn(n, 3)...)
+		o.trimHistory()
+		assertWholeGroups(t, o.history)
+	}
+	if got := userTurns(o.history); got != archiveHistoryTurnsHigh || o.history[0].Content != "task-01" {
+		t.Fatalf("kept %d turns from %q before the turn mark, want all %d", got, o.history[0].Content, archiveHistoryTurnsHigh)
+	}
+	o.history = append(o.history, toolTurn(archiveHistoryTurnsHigh+1, 3)...)
+	o.trimHistory()
+	assertWholeGroups(t, o.history)
+	if got := userTurns(o.history); got != archiveHistoryTurnsLow || o.history[0].Content != "task-08" {
+		t.Fatalf("past the turn mark: kept %d turns from %q, want %d from task-08", got, o.history[0].Content, archiveHistoryTurnsLow)
+	}
 }
 
 func TestHistoryTurnMarksFollowMaxHistory(t *testing.T) {
@@ -251,19 +271,27 @@ func TestHistoryTurnMarksFollowMaxHistory(t *testing.T) {
 		maxHistory int
 		turn       []api.Message
 		high, low  int
+		noBudget   bool
 	}{
-		{40, plain, 12, 6},
-		{12, plain, 12, 6},
-		{8, plain, 8, 4},
-		{4, plain, 4, 2},
-		// Four stored messages a turn: at 40 the turn marks bind; below 24
-		// the message marks do (24 then 12 messages at 12, 16 then 8 at 8).
-		{40, routed, 12, 6},
-		{12, routed, 6, 3},
-		{8, routed, 4, 2},
+		{40, plain, 12, 6, false},
+		{12, plain, 12, 6, false},
+		{8, plain, 8, 4, false},
+		{4, plain, 4, 2, false},
+		// Four stored messages a turn. Under a token budget only turns count.
+		{40, routed, 12, 6, false},
+		{12, routed, 12, 6, false},
+		{8, routed, 8, 4, false},
+		// With no budget, below 24 the message marks bind (24 then 12
+		// messages at 12, 16 then 8 at 8).
+		{40, routed, 12, 6, true},
+		{12, routed, 6, 3, true},
+		{8, routed, 4, 2, true},
 	} {
 		cfg := budgetConfig()
 		cfg.MaxHistory = tc.maxHistory
+		if tc.noBudget {
+			cfg.ContinuitySoftLimitRatio = 0
+		}
 		o := &OllamaBrain{cfg: cfg}
 		trimmedAt, keptAfter := 0, 0
 		for n := 1; n <= 20 && trimmedAt == 0; n++ {
@@ -274,7 +302,7 @@ func TestHistoryTurnMarksFollowMaxHistory(t *testing.T) {
 			}
 		}
 		if trimmedAt != tc.high+1 || keptAfter != tc.low {
-			t.Errorf("max_history=%d, %d-message turns: trimmed after turn %d to %d turns, want after %d to %d", tc.maxHistory, len(tc.turn), trimmedAt, keptAfter, tc.high+1, tc.low)
+			t.Errorf("max_history=%d, %d-message turns, no budget=%v: trimmed after turn %d to %d turns, want after %d to %d", tc.maxHistory, len(tc.turn), tc.noBudget, trimmedAt, keptAfter, tc.high+1, tc.low)
 		}
 	}
 }

@@ -50,9 +50,10 @@ func (o *OllamaBrain) trimHistory() {
 // passes its high mark, or 0 when no trim is due.
 //
 // Without the archive the marks are MaxHistory*2 and MaxHistory messages.
-// With it, the turn marks apply as well, capped by MaxHistory. The message
-// marks stay in force so a tool-heavy window never reaches the pipeline's
-// count-based compaction trigger (also MaxHistory*2 messages).
+// With it, the turn marks apply as well, capped by MaxHistory. A window
+// bounded by tokens (BoundedByTokens) uses the turn marks alone: tool calls
+// and results are messages, so a message mark evicts a tool-heavy turn while
+// most of the window is free.
 //
 // A newest turn whose tool work alone outgrows the window is kept whole and
 // everything before it goes, rather than leaving the model without the
@@ -68,10 +69,14 @@ func (o *OllamaBrain) historyTrimStart() int {
 	} else {
 		highTurns := min(o.cfg.MaxHistory, archiveHistoryTurnsHigh)
 		lowTurns := min(archiveHistoryTurnsLow, max(1, highTurns/2))
-		if len(o.history) <= high && userTurns(o.history) <= highTurns {
+		byTokens := o.BoundedByTokens()
+		if (byTokens || len(o.history) <= high) && userTurns(o.history) <= highTurns {
 			return 0
 		}
-		start = max(historyWindowStart(o.history, low), turnWindowStart(o.history, lowTurns))
+		start = turnWindowStart(o.history, lowTurns)
+		if !byTokens {
+			start = max(historyWindowStart(o.history, low), start)
+		}
 	}
 	if last := lastUserIndex(o.history); low > 0 && last >= 0 && start > last && turnRanTools(o.history[last:]) {
 		start = last
