@@ -56,6 +56,19 @@
       "editable": true
     },
     {
+      "key": "background_notifications",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "voice",
+      "title": "Background notifications",
+      "help": "With no window open, show a desktop notification when a piece of background work starts and ends, and when the assistant cannot start. Only a product's background assistant uses it.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "editable": true
+    },
+    {
       "key": "barge_in_enabled",
       "type": "bool",
       "default": false,

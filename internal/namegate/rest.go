@@ -50,6 +50,9 @@ type Rest struct {
 	// Note, if set, is told when the loop falls asleep and when it starts
 	// listening because it heard a name.
 	Note func(string)
+	// Asleep, if set, is told each time the loop falls asleep (true) and
+	// each time it starts recognising again (false).
+	Asleep func(bool)
 
 	once    sync.Once
 	heard   chan time.Time
@@ -110,6 +113,12 @@ func (r *Rest) Disable() {
 	r.Heard(time.Now())
 }
 
+func (r *Rest) tell(asleep bool) {
+	if r.Asleep != nil {
+		r.Asleep(asleep)
+	}
+}
+
 func (r *Rest) note(text string) {
 	if r.Note != nil {
 		r.Note(text)
@@ -131,11 +140,14 @@ func (r *Rest) Rest(ctx context.Context, idle func()) (listen context.Context, l
 		if !r.asleep {
 			r.asleep = true
 			r.note("Asleep. Listening only for the name.")
+			r.tell(true)
 		}
 		if !r.sleep(ctx, idle) {
 			return nil, nil, false
 		}
 		if r.off.Load() {
+			r.asleep = false
+			r.tell(false)
 			return ctx, never, true
 		}
 		if until = r.Gate.AwakeUntil(); until.IsZero() {
@@ -146,6 +158,9 @@ func (r *Rest) Rest(ctx context.Context, idle func()) (listen context.Context, l
 			until = time.Now().Add(r.Check)
 			r.note("Heard the name. Listening.")
 		}
+	}
+	if r.asleep {
+		r.tell(false)
 	}
 	r.asleep = false
 	r.engaged.Store(false)

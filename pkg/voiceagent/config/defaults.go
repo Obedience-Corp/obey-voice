@@ -70,6 +70,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("qwen_tts_native_sha256", "")
 	v.SetDefault("output_device", "")
 	v.SetDefault("output_keep_awake", false)
+	v.SetDefault("background_notifications", true)
 
 	// Speech runs on this computer until an operator says otherwise; LAN is
 	// never the compiled default.

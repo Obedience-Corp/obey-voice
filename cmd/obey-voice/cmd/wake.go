@@ -8,6 +8,7 @@ import (
 
 	"github.com/Obedience-Corp/obey-voice/internal/app"
 	"github.com/Obedience-Corp/obey-voice/internal/namegate"
+	"github.com/Obedience-Corp/obey-voice/internal/presence"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -37,6 +38,13 @@ func restUntilNamed(rt *appTUI.ConversationRuntime, nameGate *summon.Gate, out i
 		Gate:       nameGate,
 		ListenFrom: rt.Pipeline.ListenFrom,
 		Note:       func(text string) { fmt.Fprintf(out, "  %s\n", text) },
+		Asleep: func(asleep bool) {
+			if asleep {
+				backgroundPresence.Set(presence.Asleep)
+			} else {
+				backgroundPresence.Set(presence.Listening)
+			}
+		},
 	}
 	stopListening, err := voiceagent.ListenForNames(rt.Pipeline, rt.Bus, cfg, nameGate.Names(), func(err error) {
 		fmt.Fprintf(out, "  The name listener stopped (%v). Recognising everything heard from here on.\n", err)

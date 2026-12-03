@@ -17,6 +17,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/app"
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
 	personaruntime "github.com/Obedience-Corp/obey-voice/internal/persona/runtime"
+	"github.com/Obedience-Corp/obey-voice/internal/presence"
 	"github.com/Obedience-Corp/obey-voice/internal/speaker"
 	"github.com/Obedience-Corp/obey-voice/internal/transcript"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
@@ -705,9 +706,16 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 	}
 	rt, err := conversationRuntimeBuilderFor(resumeSession, textMode, noVoice)(ctx, func(stage appTUI.BuildStage) { printStage(stage.Text()) }, "", bindID)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return err
+		}
+		return &startError{err}
 	}
 	defer rt.Cleanup()
+	defer backgroundPresence.Follow(rt.Bus)()
+	// Awake until the loop first rests; a conversation that never sleeps
+	// stays this way.
+	backgroundPresence.Set(presence.Listening)
 	display := ui.New(rt.Bus, rt.AgentName)
 	display.SetWorkSnapshot(rt.Pipeline.WorkSnapshot)
 	display.SetConversationScope(rt.Pipeline.ConversationScope)
