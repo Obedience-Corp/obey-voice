@@ -3,6 +3,7 @@ package pipeline
 import (
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 )
@@ -27,7 +28,7 @@ func pipelineTraceRecord(event events.Event) map[string]any {
 	switch event.(type) {
 	case events.STTPhase, events.UserInput, events.ThinkingStarted, events.ThinkingComplete,
 		events.SpeakingStarted, events.SpeakingComplete, events.SpeakingInterrupted,
-		events.TurnInterrupted, events.ResponseReady, events.TurnMetrics, events.Error:
+		events.TurnInterrupted, events.ResponseReady, events.TurnMetrics, events.RouteDecided, events.Error:
 	default:
 		return nil
 	}
@@ -63,6 +64,17 @@ func pipelineTraceRecord(event events.Event) map[string]any {
 		if e.SpeechStop != nil {
 			r["speech_stop"] = e.SpeechStop
 		}
+		if e.Route != nil {
+			r["route"] = e.Route
+		}
+	case events.RouteDecided:
+		// Task and Message hold what was said; they stay out of the log.
+		r["kind"], r["state"] = e.Kind, e.State
+		for key, value := range map[string]string{"tier": e.Tier, "reason_code": e.ReasonCode, "action": e.Action, "source": e.Source, "job_id": e.JobID, "response_id": e.ResponseID} {
+			if value != "" {
+				r[key] = value
+			}
+		}
 	case events.Error:
 		r["stage"] = e.Stage
 	default:
@@ -73,4 +85,28 @@ func pipelineTraceRecord(event events.Event) map[string]any {
 		r["persona_id"] = id.PersonaID
 	}
 	return r
+}
+
+var jobBoundaryEvents = map[string]string{"queued": "job_queued", "started": "job_started", "done": "job_finished", "failed": "job_failed", "aborted": "job_aborted"}
+
+// traceJob writes a job boundary to the diagnostic log. parent is the
+// response of the turn that started the job and result the response its
+// report is saved under, so a saved turn can be matched to its job.
+func traceJob(id, state, parent string, result events.ResponseEnvelope, elapsed time.Duration) {
+	name := jobBoundaryEvents[state]
+	if name == "" {
+		return
+	}
+	r := map[string]any{"event": name, "job_id": id}
+	for key, value := range map[string]string{"parent_response_id": parent, "result_response_id": result.ResponseID, "session_id": result.SessionID, "persona_id": result.PersonaID} {
+		if value != "" {
+			r[key] = value
+		}
+	}
+	if elapsed > 0 {
+		r["elapsed_ms"] = elapsed.Milliseconds()
+	}
+	if data, err := json.Marshal(r); err == nil {
+		log.Printf("obey-voice: turn_trace %s", data)
+	}
 }

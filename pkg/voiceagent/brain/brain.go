@@ -142,6 +142,11 @@ type Turn struct {
 	// model to read later. It is not part of what was said: it is never shown
 	// or spoken, and Content stays the authentic reply.
 	HostNote string `json:"host_note,omitempty"`
+	// HostLine marks the reply the host wrote for a routed turn, such as a
+	// hand-off acknowledgement, so it is not mistaken for the model's. JobID
+	// is the job that acknowledgement is for; empty when none was accepted.
+	HostLine bool   `json:"host_line,omitempty"`
+	JobID    string `json:"job_id,omitempty"`
 	// Speaker is the stable live label for user turns (speaker-1). Empty for
 	// assistant turns and unlabeled single-user chat. Optional on disk so
 	// older sessions load unchanged.

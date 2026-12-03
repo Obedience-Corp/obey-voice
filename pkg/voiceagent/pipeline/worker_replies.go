@@ -38,6 +38,9 @@ type workerOrigin struct {
 	// cleared marks a job whose conversation was cleared in a host without a
 	// conversation identity; no persona controls it any more.
 	cleared bool
+
+	// parentResponseID is the response of the turn that started the job.
+	parentResponseID string
 }
 type workerReply struct {
 	Attachments []chatmedia.Ref

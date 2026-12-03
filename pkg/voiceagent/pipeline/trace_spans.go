@@ -114,12 +114,16 @@ func (a *Agency) traceJobBoundary(id, state string) {
 	a.mu.Lock()
 	origin := a.workerOrigins[id]
 	a.mu.Unlock()
+	started, ended, elapsed := a.jobTiming(id)
+	if state == "queued" || state == "started" {
+		elapsed = 0
+	}
+	traceJob(id, state, origin.parentResponseID, origin.Envelope, elapsed)
 	trace := a.jobTrace(id)
 	if trace.RuntimeID == "" {
 		return
 	}
 	prefix := trace.RuntimeID + ":job:" + id
-	started, ended, _ := a.jobTiming(id)
 	switch state {
 	case "queued":
 		a.pipeline.traceSpan(trace, prefix+":queue", "worker_queue", "start", "running", origin.traceQueuedAt, time.Time{}, nil, nil)

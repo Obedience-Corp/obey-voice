@@ -84,6 +84,15 @@ type ThinkingComplete struct {
 func (e ThinkingComplete) eventType() string { return "thinking_complete" }
 
 // TurnMetrics captures per-turn latency milestones for benchmarking.
+// TurnRoute is a route decision as a turn records it. JobID is set once a job
+// was accepted.
+type TurnRoute struct {
+	Kind   string `json:"kind"`
+	Source string `json:"source,omitempty"`
+	State  string `json:"state"`
+	JobID  string `json:"job_id,omitempty"`
+}
+
 type TurnMetrics struct {
 	Trace *TraceContext `json:"trace,omitempty"`
 
@@ -94,6 +103,9 @@ type TurnMetrics struct {
 	// Outcome is the turn's terminal state as decided by the turn state
 	// machine: completed, interrupted, failed, or timed_out.
 	Outcome string
+	// Route is the host's last route decision on this turn. Nil when the
+	// model answered and the host routed nothing.
+	Route *TurnRoute `json:"route,omitempty"`
 	// Degraded marks a completed turn whose reply is a recovery line after a
 	// hard brain/tool failure rather than a normal model response.
 	Degraded               bool

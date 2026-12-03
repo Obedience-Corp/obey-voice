@@ -151,6 +151,9 @@ type turnMetrics struct {
 	// finished saying.
 	movedRead   string
 	movedSpoken *int
+
+	// routeTaken is the host's last route decision on this turn.
+	routeTaken *events.TurnRoute
 }
 
 // Speech has its own lifetime: typing stops output while the model continues
@@ -256,6 +259,7 @@ func (m *turnMetrics) snapshot() events.TurnMetrics {
 	return events.TurnMetrics{
 		Timing:                  m.timing(),
 		Envelope:                responseEnvelopePtr(m.response),
+		Route:                   m.routeTaken,
 		Degraded:                m.degraded,
 		Interrupted:             m.interrupted,
 		STTFinalElapsed:         m.elapsed(m.sttFinal),
