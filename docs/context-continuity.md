@@ -16,17 +16,29 @@ and the reply are kept or archived together. History is trimmed once it holds
 more than 12 turns, back to the last 6, so a request carries 6 to 12 earlier
 turns plus the one being answered. A trim, which shifts the cached prompt
 prefix, happens once every seven turns. A smaller `max_history` lowers the high
-mark to that many turns, with the low mark at half of it. The `max_history`
-message marks also stay in force (trim past `max_history × 2` messages, back to
-at most `max_history`), which keeps a tool-heavy window below the message count
+mark to that many turns, with the low mark at half of it.
+
+Messages are not counted while the token budget is on
+(`continuity_soft_limit_ratio` above zero, with the archive on). Every tool call
+and every tool result is a stored message, so one request answered after 55
+commands is 112 messages and a small share of the window. Such a turn stays in
+the window until the turn marks or the token budget move it out, and the
+pipeline does not start a compaction on the message count.
+
+With the budget trigger off (`continuity_soft_limit_ratio: 0`) the `max_history`
+message marks apply as well (trim past `max_history × 2` messages, back to at
+most `max_history`), which keeps a tool-heavy window below the message count
 that starts a compaction. A routed chat turn stores four messages, so below
 `max_history: 24` the message marks are reached first. A spawn or other routed
 acknowledgement the host writes itself is trimmed the same way when its own
 messages take the window past the message mark, so it cannot start a
-compaction. A window never opens inside a tool-call group. A turn whose tool
-rounds alone are longer than the message window is kept whole when it ends,
-with everything before it archived, so the next request still carries that
-turn's request and reply.
+compaction. A turn whose tool rounds alone are longer than the message window
+is kept whole when it ends, with everything before it archived, so the next
+request still carries that turn's request and reply.
+
+A window never opens inside a tool-call group. Each automatic compaction writes
+one line to the diagnostics log with what started it:
+`compact.start reason=tokens|messages messages=<n> message_mark=<n>`.
 
 Images stay attached only to the three most recent turns, counting the one
 being answered. When a turn ages past that, once a reply is in, its images are
@@ -304,8 +316,8 @@ acceptance; they are not implied by these deterministic tests.
 
 Ollama conversations default to a 32k window with a matching 32k ceiling and
 `max_history: 40` as its history setting. With the context archive on, the
-turn marks above (12 and 6) are the tighter bound at that setting for ordinary
-chat; the 80-message mark only matters when turns carry many tool rounds.
+turn marks above (12 and 6) and the token budget bound the window; the
+80-message mark applies only with the budget trigger off.
 Workers use `voice_worker_num_ctx`:
 the default `0` resolves the worker model's advertised window, with a 128k fallback
 when metadata is absent. Positive values select an independent worker window,

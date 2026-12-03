@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -78,11 +79,13 @@ func (p *Pipeline) prepareTurn(ctx context.Context, input string, metrics *turnM
 	if view, ok := p.Brain.(brain.ContextHistoryProvider); ok {
 		history = view.ContextHistory()
 	}
-	compact := p.AutoCompactAfter > 0 && len(history) > p.AutoCompactAfter
-	if budget, ok := p.Brain.(interface{ NeedsContinuityCompact(string) bool }); ok {
-		compact = compact || budget.NeedsContinuityCompact(input)
+	reason := ""
+	if budget, ok := p.Brain.(interface{ NeedsContinuityCompact(string) bool }); ok && budget.NeedsContinuityCompact(input) {
+		reason = "tokens"
+	} else if p.overMessageMark(history) {
+		reason = "messages"
 	}
-	if !compact {
+	if reason == "" {
 		return nil
 	}
 	prompt, ok := p.usableCompactPrompt()
@@ -91,6 +94,7 @@ func (p *Pipeline) prepareTurn(ctx context.Context, input string, metrics *turnM
 	}
 	ctx, cancel := p.withBrainTimeout(ctx)
 	defer cancel()
+	log.Printf("obey-voice: compact.start reason=%s messages=%d message_mark=%d", reason, len(history), p.AutoCompactAfter)
 	p.emit(events.Info{Message: "compact: starting"})
 	if filler, ok := p.Brain.(interface{ ContinuityCompactFiller() bool }); ok && filler.ContinuityCompactFiller() && metrics != nil && turn != nil {
 		p.speakBestEffort(ctx, "Give me a moment to gather my notes.", metrics, turn)
@@ -100,6 +104,19 @@ func (p *Pipeline) prepareTurn(ctx context.Context, input string, metrics *turnM
 		return err
 	}
 	return p.compactConversation(ctx, input, prompt)
+}
+
+// overMessageMark is the message-count trigger. A brain whose window is
+// bounded by tokens is exempt: every tool call and result is a message, so
+// one tool-heavy turn passes the mark with most of the window free.
+func (p *Pipeline) overMessageMark(history []brain.Turn) bool {
+	if p.AutoCompactAfter <= 0 || len(history) <= p.AutoCompactAfter {
+		return false
+	}
+	if b, ok := p.Brain.(interface{ BoundedByTokens() bool }); ok && b.BoundedByTokens() {
+		return false
+	}
+	return true
 }
 
 func (p *Pipeline) CompactConversation(ctx context.Context) error {
@@ -176,7 +193,7 @@ func (p *Pipeline) compactConversation(ctx context.Context, input, prompt string
 		if budget, ok := p.Brain.(interface{ NeedsContinuityCompact(string) bool }); ok {
 			pressure = budget.NeedsContinuityCompact(input)
 		}
-		if !pressure && (p.AutoCompactAfter <= 0 || len(working) <= p.AutoCompactAfter) {
+		if !pressure && !p.overMessageMark(working) {
 			terminal = "complete"
 			p.emit(events.Info{Message: "compact: trimmed"})
 			return nil

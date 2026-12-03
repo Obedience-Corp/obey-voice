@@ -202,6 +202,15 @@ func (o *OllamaBrain) NeedsContinuityCompact(input string) bool {
 	ratio := min(o.cfg.ContinuitySoftLimitRatio, 0.9)
 	return float64(o.estimateTokens("")+(len(input)+19)/4) > float64(o.effectiveNumCtx())*ratio
 }
+
+// BoundedByTokens reports whether the token budget, not a message count,
+// decides when conversation leaves the window. It needs the budget trigger,
+// which summarizes a window that fills, and the archive, which keeps what a
+// trim removes.
+func (o *OllamaBrain) BoundedByTokens() bool {
+	return o.cfg != nil && o.cfg.ContinuityArchiveEnabled && o.cfg.ContinuitySoftLimitRatio > 0 && o.effectiveNumCtx() > 0
+}
+
 func (o *OllamaBrain) ContinuityCompactFiller() bool {
 	return o.cfg != nil && o.cfg.ContinuityCompactFiller
 }
