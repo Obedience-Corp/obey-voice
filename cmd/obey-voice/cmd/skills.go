@@ -115,7 +115,7 @@ else.`,
 			if configured == "" {
 				configured = config.SkillsDir()
 			}
-			dirs := skills.DefaultSearchPaths(workDir, configured)
+			dirs := skills.DefaultSearchPaths(config.SkillsProjectDir(cfg, workDir), configured)
 
 			loader := skills.Loader{Dirs: dirs, Disabled: cfg.SkillsDisabled, Builtins: true}
 			discovered, err := loader.Discover(cmd.Context())
@@ -262,7 +262,7 @@ func runSkillsToggle(cmd *cobra.Command, loadConfig configLoader, name string, d
 	if configured == "" {
 		configured = config.SkillsDir()
 	}
-	dirs := skills.DefaultSearchPaths(workDir, configured)
+	dirs := skills.DefaultSearchPaths(config.SkillsProjectDir(cfg, workDir), configured)
 
 	// Discover (not Catalog) so an already-disabled name is still found —
 	// Catalog omits disabled skills, which would break idempotent re-disable.

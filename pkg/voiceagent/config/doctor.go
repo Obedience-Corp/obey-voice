@@ -412,10 +412,14 @@ func Diagnose(cfg *Config, modelsDir string, lookPath func(string) (string, erro
 			if dir == "" {
 				dir = SkillsDir()
 			}
+			scan := "scan cwd/.agents/skills, nearest ancestor .agents/skills, then " + dir
+			if cfg.SkillsFolderOnly {
+				scan = "skills_folder_only=true; scan " + dir + " only"
+			}
 			diags = append(diags, Diagnostic{
 				Name:     "skills",
 				Severity: SeverityOK,
-				Detail:   fmt.Sprintf("skills_enabled=true (semantic model %q; scan cwd/.agents/skills, nearest ancestor .agents/skills, ~/.agents/skills, then %s)", cfg.OllamaEmbeddingModel, dir),
+				Detail:   fmt.Sprintf("skills_enabled=true (semantic model %q; %s)", cfg.OllamaEmbeddingModel, scan),
 			})
 		} else {
 			diags = append(diags, Diagnostic{

@@ -542,3 +542,49 @@ func hasTool(tools api.Tools, name string) bool {
 	}
 	return false
 }
+
+// A product whose assistant should know the same things wherever it is
+// started reads its own skills folder and nothing from the project.
+func TestSkillsFolderOnlyLeavesTheProjectOut(t *testing.T) {
+	fakeHome := t.TempDir()
+	prev := skills.SetUserHomeDirForTest(func() (string, error) { return fakeHome, nil })
+	t.Cleanup(prev)
+
+	write := func(root, name string) {
+		t.Helper()
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := "---\nname: " + name + "\ndescription: the " + name + " skill\n---\nbody\n"
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project := t.TempDir()
+	write(filepath.Join(project, ".agents", "skills"), "fromproject")
+	own := t.TempDir()
+	write(own, "herown")
+
+	names := func(folderOnly bool) []string {
+		t.Helper()
+		got, err := loadSkillsCatalog(context.Background(), &config.Config{
+			SkillsEnabled: true, SkillsDir: own, SkillsFolderOnly: folderOnly,
+			SkillsDisabled: []string{"obey-voice"},
+		}, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range got {
+			out = append(out, s.Name)
+		}
+		return out
+	}
+	if got := names(false); len(got) != 2 || got[0] != "fromproject" || got[1] != "herown" {
+		t.Errorf("by default: %v, want the project's skill and her own", got)
+	}
+	if got := names(true); len(got) != 1 || got[0] != "herown" {
+		t.Errorf("folder only: %v, want only her own", got)
+	}
+}

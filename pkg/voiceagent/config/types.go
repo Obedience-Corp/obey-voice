@@ -458,6 +458,11 @@ type Config struct {
 	// internal/skills.
 	SkillsEnabled bool   `mapstructure:"skills_enabled"`
 	SkillsDir     string `mapstructure:"skills_dir"`
+	// SkillsFolderOnly reads skills from skills_dir (or its default) alone,
+	// and not from .agents/skills in the working directory or its nearest
+	// ancestor. Off by default. A product whose assistant should know the
+	// same things wherever it was started turns it on.
+	SkillsFolderOnly bool `mapstructure:"skills_folder_only"`
 	// SkillsDisabled lists skill names turned off by the owner; the loader
 	// omits them from the catalog at the single seam every delivery channel
 	// (prompt menu, semantic router, read_skill) shares. The settings schema
