@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
 )
 
 const handOffLine = "I'll work on that and report back."
@@ -64,16 +68,20 @@ func recordOf(records []map[string]any, event string) map[string]any {
 // whether a job started and which one. A reply the model wrote in the same
 // words is not marked as the host's.
 func TestTurnRecordsItsRouteAndJob(t *testing.T) {
-	for _, handOff := range []bool{true, false} {
-		t.Run(map[bool]string{true: "hand-off", false: "model answered in the same words"}[handOff], func(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		model *fakeBrain
+	}{
+		{"hand-off", &fakeBrain{route: "spawn"}},
+		{"model spoke, then handed off", &fakeBrain{chunks: []string{"On it, give me a second."}, route: "spawn"}},
+		{"model answered in the same words", &fakeBrain{chunks: []string{handOffLine}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model, handOff := tc.model, tc.model.route != ""
 			logged := &syncBuffer{}
 			log.SetOutput(logged)
 			t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-			model := &fakeBrain{chunks: []string{handOffLine}}
-			if handOff {
-				model = &fakeBrain{route: "spawn"}
-			}
 			b := &continuityHistoryBrain{fakeBrain: model}
 			player := newFakePlayer(time.Millisecond)
 			defer player.Close()
@@ -105,6 +113,9 @@ func TestTurnRecordsItsRouteAndJob(t *testing.T) {
 				if turn.Role == "assistant" && turn.Content == handOffLine {
 					saved = &b.snapshot.Canonical[i]
 				}
+				if turn.HostLine && turn.Content != handOffLine {
+					t.Fatalf("a turn holding more than the host's line is marked as the host's: %+v", turn)
+				}
 			}
 			if !handOff {
 				if metrics[0].Route != nil || route.State != "" {
@@ -126,8 +137,8 @@ func TestTurnRecordsItsRouteAndJob(t *testing.T) {
 			}
 			id := route.JobID
 			got := metrics[0].Route
-			if id == "" || got == nil || got.Kind != string(RouteSpawn) || got.State != "accepted" || got.JobID != id {
-				t.Fatalf("turn metrics route %+v, want an accepted spawn for job %q", got, id)
+			if id == "" || got == nil || got.Kind != string(RouteSpawn) || got.Source != "router" || got.State != "accepted" || got.JobID != id {
+				t.Fatalf("turn metrics route %+v, want an accepted spawn the model chose for job %q", got, id)
 			}
 			response := metrics[0].Envelope.ResponseID
 			if response == "" || route.ResponseID != response {
@@ -163,5 +174,50 @@ func TestTurnRecordsItsRouteAndJob(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The marker has to survive the provider that stores the conversation and
+// the session file, which is where it is read afterwards.
+func TestHostLineSurvivesTheBrainAndTheSessionFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"models":[{"name":"m"}]}`)
+	}))
+	defer srv.Close()
+	cfg := &config.Config{OllamaHost: srv.URL, OllamaModel: "m", OllamaNumCtx: 8192, ContinuityNumCtxCeil: 8192, ContinuitySoftLimitRatio: .8, ContinuityArchiveEnabled: true, MaxHistory: 40, PromptsDir: t.TempDir(), WorkDir: t.TempDir()}
+	b, err := brain.NewOllama(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := brain.CloseProvider(b); err != nil {
+			t.Error(err)
+		}
+	}()
+	p := &Pipeline{Brain: b, Events: events.NewBus()}
+	metrics := newTurnMetrics()
+	metrics.response = events.ResponseEnvelope{SessionID: "session-fixture", ResponseID: "response-fixture", PersonaID: "persona-fixture"}
+	metrics.originalInput = "look that up"
+	metrics.routeTaken = &events.TurnRoute{Kind: string(RouteSpawn), Source: "router", State: "accepted", JobID: "job-fixture"}
+	if err := p.appendRoutedHistory(metrics, "look that up", handOffLine); err != nil {
+		t.Fatal(err)
+	}
+	store := session.NewStore(t.TempDir())
+	sess := session.New("ollama", "m")
+	if err := store.Save(sess, b.CanonicalHistory()); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(loaded.Turns); n != 2 {
+		t.Fatalf("%d saved turns, want the request and the host's line", n)
+	}
+	if line := loaded.Turns[1]; line.Content != handOffLine || !line.HostLine || line.JobID != "job-fixture" || line.ResponseID != "response-fixture" {
+		t.Fatalf("reloaded hand-off line %+v", line)
+	}
+	if request := loaded.Turns[0]; request.HostLine || request.JobID != "" {
+		t.Fatalf("the request is marked as the host's: %+v", request)
 	}
 }

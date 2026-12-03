@@ -130,9 +130,10 @@ The same log says what a turn did about background work, so "did a job start,
 and which one" can be answered afterwards:
 
 - `route.decided` is the host's decision on a turn: `kind`, `state`
-  (`accepted`, `rejected` or `handled`), `source` when a phrase or a repair
-  chose the route, the `job_id` once a job was accepted, and the `response_id`
-  of the turn. The task and any message are left out.
+  (`accepted`, `rejected` or `handled`), the `source` that chose the route
+  (`phrase`, `intent`, `decision`, `router` for the persona's own call, or
+  `repair`), the `job_id` once a job was accepted, and the `response_id` of the
+  turn. The task and any message are left out.
 - `turn_metrics` carries the turn's last decision as `route`. A turn the model
   answered with no hand-off has no `route`.
 - `job_queued`, `job_started`, `job_finished`, `job_failed` and `job_aborted`
