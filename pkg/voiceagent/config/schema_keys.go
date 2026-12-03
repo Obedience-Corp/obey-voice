@@ -210,6 +210,11 @@ func voiceKeys() []KeySpec {
 			Help: "Modifiers plus a key, like ctrl+space or ctrl+alt+t. Needs at least one of ctrl, alt or cmd, or a bare function key. Empty uses the platform default: Ctrl+Space on macOS (the Obey Voice Mac app's key), Ctrl+Alt+Space on Windows; on Linux the key is whatever you bind to `obey-voice talk`. Also in Settings → Tools.",
 		},
 		{
+			Key: "background_notifications", Type: TypeBool, Default: true,
+			Group: GroupVoice, Title: "Background notifications",
+			Help: "With no window open, show a desktop notification when a piece of background work starts and ends, and when the assistant cannot start. Only a product's background assistant uses it.",
+		},
+		{
 			Key: "name_summon_enabled", Type: TypeBool, Default: false,
 			Group: GroupVoice, Title: "Name summon",
 			Help: "With the mic open, only a turn that starts with the agent's name or an alias is answered; the talk key bypasses it. Needs the voice front-end on, so playback of the name cannot summon the agent.",

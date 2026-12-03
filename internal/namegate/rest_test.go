@@ -179,3 +179,26 @@ func TestDisabledItRecognisesEverythingAgain(t *testing.T) {
 		t.Fatal("it rested again with no listener")
 	}
 }
+
+// Whoever shows what the assistant is doing is told when it falls asleep and
+// when it starts recognising again, once each.
+func TestItTellsWhenItFallsAsleepAndWhenItWakes(t *testing.T) {
+	r, _, bus, _ := restFor(t, time.Minute)
+	told := make(chan bool, 4)
+	r.Asleep = func(asleep bool) { told <- asleep }
+	resting := rest(r, t.Context(), nil)
+	if !soon(t, "being told it fell asleep", told) {
+		t.Fatal("told it woke before it slept")
+	}
+	bus.Emit(events.NameHeard{Name: "nora", At: time.Now()})
+	got := soon(t, "the loop to listen after the name", resting)
+	if soon(t, "being told it woke", told) {
+		t.Fatal("told it fell asleep twice")
+	}
+	got.lapsed()
+	select {
+	case again := <-told:
+		t.Fatalf("told %v with nothing having changed", again)
+	default:
+	}
+}

@@ -5,11 +5,15 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Obedience-Corp/obey-voice/internal/presence"
 	"github.com/Obedience-Corp/obey-voice/internal/service"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
@@ -23,6 +27,53 @@ import (
 // runningAsBackground is set by `background run`. Spoken goodbyes do not end
 // an assistant that is meant to be there all day.
 var runningAsBackground bool
+
+// backgroundPresence is what `background run` keeps `background status` and
+// the desktop informed with. It is nil in every other run, and its methods
+// do nothing then.
+var backgroundPresence *presence.Tracker
+
+// startError is a conversation that could not be built: a missing model, a
+// reply provider that is not up yet. An assistant left running tries again;
+// anything else that ends the conversation ends the process.
+type startError struct{ err error }
+
+func (e *startError) Error() string { return e.err.Error() }
+func (e *startError) Unwrap() error { return e.err }
+
+// How long the background assistant waits before trying to start again. A
+// var so tests can shrink it.
+var (
+	retryStartAfter = 5 * time.Second
+	retryStartMax   = time.Minute
+)
+
+// runBackground is the conversation with no interface, kept up. At login the
+// reply provider may not be running yet, and a model can be missing; neither
+// should leave the user with an assistant that is silently not there. It
+// says why in `background status` and on the desktop, and tries again.
+func runBackground(start func() error, notify presence.Notifier, out io.Writer) error {
+	running := config.CurrentProduct()
+	tracker, err := presence.Open(running.Slug, running.Name, notify)
+	if err != nil {
+		fmt.Fprintf(out, "  `%s background status` will not have details: %v\n", running.Command, err)
+	}
+	backgroundPresence = tracker
+	defer func() {
+		tracker.Close()
+		backgroundPresence = nil
+	}()
+	for wait := retryStartAfter; ; wait = min(wait*2, retryStartMax) {
+		err := start()
+		var failed *startError
+		if !errors.As(err, &failed) {
+			return err
+		}
+		tracker.Unavailable(failed.Error())
+		fmt.Fprintf(out, "  %s cannot start: %v\n  Trying again in %s.\n", running.Name, failed, wait)
+		time.Sleep(wait)
+	}
+}
 
 func addProductCommands() {
 	for _, command := range rootCmd.Commands() {
@@ -70,7 +121,7 @@ func newBackgroundCmd() *cobra.Command {
 		Long: fmt.Sprintf(`%[1]s in the background: no window, listening for its name.
 
   %[2]s background install    start at login, and start now
-  %[2]s background status     is it running
+  %[2]s background status     is it running, and what is it doing
   %[2]s background stop       stop until the next login, or start
   %[2]s background uninstall  stop, and do not start at login
 
@@ -88,16 +139,24 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 				// terminal and flags say, and one that does not quit when
 				// someone says goodbye.
 				skipTUI, textMode, noVoice, runningAsBackground = true, false, false, true
-				cfg, err := loadConversationSettings()
-				if err != nil {
-					return fmt.Errorf("load config: %w", err)
-				}
-				stampWorkDir(cfg)
 				absPathFlag(&transcriptLogPath)
-				if err := enterWorkDir(cfg.WorkDir); err != nil {
-					return err
+				var notify presence.Notifier
+				if cfg, err := config.Load(); err == nil && cfg.BackgroundNotifications {
+					notify = presence.Desktop(name)
 				}
-				return startPipeline(cfg, nil)
+				return runBackground(func() error {
+					// Read again on every try: fixing a setting is one way
+					// out of not being able to start.
+					cfg, err := loadConversationSettings()
+					if err != nil {
+						return fmt.Errorf("load config: %w", err)
+					}
+					stampWorkDir(cfg)
+					if err := enterWorkDir(cfg.WorkDir); err != nil {
+						return err
+					}
+					return startPipeline(cfg, nil)
+				}, notify, os.Stdout)
 			},
 		},
 		&cobra.Command{
@@ -172,25 +231,35 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 		},
 		&cobra.Command{
 			Use:   "status",
-			Short: "Is it running, and does it start at login",
+			Short: "Is it running, what is it doing, and does it start at login",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				svc, err := backgroundService()
 				if err != nil {
 					return err
 				}
-				state, err := svc.Status(cmd.Context())
-				if err != nil {
-					return backgroundError(err)
-				}
 				out := cmd.OutOrStdout()
+				doing, live := backgroundDoing(running.Slug)
+				state, err := svc.Status(cmd.Context())
 				switch {
-				case !state.Installed:
-					fmt.Fprintf(out, "Not installed. `%s background install` starts %s at login and now.\n", command, name)
+				case err != nil && live:
+					// No service here, but one was started by hand.
+					fmt.Fprintln(out, "Running in a terminal.")
+				case err != nil:
+					return backgroundError(err)
 				case state.Running:
 					fmt.Fprintf(out, "Running. %s\n", atLogin(state.Enabled))
+				case live:
+					fmt.Fprintf(out, "Running in a terminal. %s\n", installedLine(state, command))
+				case !state.Installed:
+					fmt.Fprintf(out, "Not installed. `%s background install` starts %s at login and now.\n", command, name)
+					return nil
 				default:
 					fmt.Fprintf(out, "Not running. %s\n", atLogin(state.Enabled))
+					return nil
+				}
+				if live {
+					describeBackground(out, doing, time.Now())
 				}
 				return nil
 			},
@@ -204,4 +273,89 @@ func atLogin(enabled bool) string {
 		return "Starts at login."
 	}
 	return "Does not start at login."
+}
+
+func installedLine(state service.State, command string) string {
+	if !state.Installed {
+		return fmt.Sprintf("`%s background install` starts it at login.", command)
+	}
+	return atLogin(state.Enabled)
+}
+
+// backgroundDoing is what the background assistant last said it was doing.
+// live is false when none is running: no state, or state left by a process
+// that is gone.
+func backgroundDoing(slug string) (doing presence.State, live bool) {
+	doing, err := presence.Read(slug)
+	if err != nil || doing.PID <= 0 {
+		return doing, false
+	}
+	process, err := os.FindProcess(doing.PID)
+	if err != nil {
+		return doing, false
+	}
+	return doing, process.Signal(syscall.Signal(0)) == nil
+}
+
+// describeBackground prints what the assistant is doing, what it is working
+// on, and how its last piece of work ended.
+func describeBackground(out io.Writer, doing presence.State, now time.Time) {
+	since := lasting(now.Sub(doing.Since))
+	switch doing.Phase {
+	case presence.Starting:
+		fmt.Fprintf(out, "  Starting, not listening yet (%s).\n", since)
+	case presence.Asleep:
+		fmt.Fprintf(out, "  Asleep, listening only for its name (%s).\n", since)
+	case presence.Listening:
+		fmt.Fprintf(out, "  Awake and listening (%s).\n", since)
+	case presence.Paused:
+		fmt.Fprintf(out, "  Paused while the chat is open (%s).\n", since)
+	case presence.Unavailable:
+		fmt.Fprintf(out, "  Cannot start, and is trying again (%s):\n    %s\n", since, doing.Detail)
+	}
+	for _, job := range doing.Jobs {
+		fmt.Fprintf(out, "  Working on (%s): %s\n", lasting(now.Sub(job.Started)), job.Task)
+	}
+	if last := doing.Last; last != nil {
+		how := map[string]string{"done": "Finished", "failed": "Could not finish", "stopped": "Stopped"}[last.Outcome]
+		fmt.Fprintf(out, "  %s %s: %s\n", how, ago(now.Sub(last.At)), last.Task)
+		if last.Text != "" {
+			fmt.Fprintf(out, "    %s\n", last.Text)
+		}
+	}
+}
+
+// span says a length of time to the nearest sensible unit; "" is no time
+// worth naming.
+func span(d time.Duration) string {
+	switch {
+	case d < 5*time.Second:
+		return ""
+	case d < time.Minute:
+		return fmt.Sprintf("%d seconds", int(d.Seconds()))
+	case d < 2*time.Minute:
+		return "a minute"
+	case d < time.Hour:
+		return fmt.Sprintf("%d minutes", int(d.Minutes()))
+	case d < 2*time.Hour:
+		return "an hour"
+	default:
+		return fmt.Sprintf("%d hours", int(d.Hours()))
+	}
+}
+
+// lasting is how long something has been so, and ago how long since it
+// happened.
+func lasting(d time.Duration) string {
+	if s := span(d); s != "" {
+		return "for " + s
+	}
+	return "just now"
+}
+
+func ago(d time.Duration) string {
+	if s := span(d); s != "" {
+		return s + " ago"
+	}
+	return "just now"
 }

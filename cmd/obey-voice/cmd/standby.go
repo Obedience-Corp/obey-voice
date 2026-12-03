@@ -57,6 +57,7 @@ func (b *backgroundPause) pause() {
 		b.rt.Pipeline.SetOutputMuted(true)
 	}
 	b.mic.Stop()
+	backgroundPresence.Pause()
 	fmt.Fprintf(b.out, "  Paused: the %s chat is open. The microphone is released.\n", config.CurrentProduct().Name)
 }
 
@@ -72,6 +73,7 @@ func (b *backgroundPause) resume(ctx context.Context) {
 	// conversation, and it starts asleep: the name wakes it again.
 	b.mic.Reset()
 	b.summon.Sleep()
+	backgroundPresence.Resume()
 	fmt.Fprintln(b.out, "  The chat closed. Listening again.")
 }
 

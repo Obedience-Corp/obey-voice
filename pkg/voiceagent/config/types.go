@@ -71,6 +71,9 @@ type Config struct {
 	QwenTTSNativeSHA256 string `mapstructure:"qwen_tts_native_sha256"`
 	OutputDevice        string `mapstructure:"output_device"`
 	OutputKeepAwake     bool   `mapstructure:"output_keep_awake"`
+	// BackgroundNotifications raises a desktop notification when a product's
+	// background assistant starts and ends a piece of work, or cannot start.
+	BackgroundNotifications bool `mapstructure:"background_notifications"`
 
 	// Speech place is host topology, not a provider: tts_provider still names
 	// the engine, tts_place says which computer runs it. Personas never store it.

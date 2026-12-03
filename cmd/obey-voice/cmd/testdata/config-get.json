@@ -22,6 +22,10 @@
       "value": false,
       "source": "default"
     },
+    "background_notifications": {
+      "value": true,
+      "source": "default"
+    },
     "barge_in_enabled": {
       "value": true,
       "source": "file"
