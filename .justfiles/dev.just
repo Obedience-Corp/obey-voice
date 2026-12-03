@@ -75,6 +75,19 @@ demo-persona-model-view: build
     ffmpeg -y -loglevel error -ss 18 -i demos/persona-model-view.gif -frames:v 1 demos/frames/persona-model-edit.png
     ls -lh demos/persona-model-view.gif
 
+# Persona form lists pi and Obey models while ollama is the app's brain.
+# Stand-in pi and obey serve invented catalogs; disposable HOME under /tmp.
+demo-persona-provider-models: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/persona-provider-models.tape
+    saved=/tmp/obey-persona-provider-models/.obey/agents/voice/obey-voice/personas/scout/persona.yaml
+    grep -q '^    obey_provider: router$' "$saved"
+    grep -q '^    model: vendor-a/small-2$' "$saved"
+    just _optimize-demo-gif demos/persona-provider-models.gif
+    ls -lh demos/persona-provider-models.gif
+
 # Record the README hero in color without user config, audio, or inference.
 demo-readme: build
     #!/usr/bin/env bash
