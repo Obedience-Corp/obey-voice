@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Stand-in pi CLI: answers get_available_models over --mode rpc with an invented catalog."""
+import json
+import sys
+
+MODELS = ["vendor-a/large-2", "vendor-a/small-2", "vendor-b/coder-7", "local/tiny:1b"]
+
+for line in sys.stdin:
+    try:
+        req = json.loads(line)
+    except ValueError:
+        continue
+    if req.get("type") == "get_available_models":
+        data = {"models": [{"id": m, "name": m, "provider": m.split("/")[0]} for m in MODELS]}
+        resp = {"id": req.get("id"), "type": "response", "command": "get_available_models", "success": True, "data": data}
+    else:
+        resp = {"id": req.get("id"), "type": "response", "command": req.get("type"), "success": False, "error": "not in this demo"}
+    sys.stdout.write(json.dumps(resp) + "\n")
+    sys.stdout.flush()

@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Stand-in Obey CLI: an invented daemon catalog. "flaky" times out, as a daemon provider can."""
+import datetime
+import json
+import sys
+import time
+
+PROVIDERS = {
+    "local": ["tiny:1b", "small:4b", "medium:14b"],
+    "router": ["vendor-a/large-2", "vendor-a/small-2", "vendor-b/coder-7"] + [f"vendor-c/model-{i:02d}" for i in range(1, 41)],
+    "hosted": ["fast", "deep"],
+    "flaky": None,
+}
+
+args = sys.argv[1:]
+if len(args) > 1 and args[0] == "--socket":
+    args = args[2:]
+header = {"version": 1, "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "daemon_version": "demo"}
+
+def emit(doc):
+    sys.stdout.write(json.dumps(doc) + "\n")
+    sys.exit(0)
+
+if args[:1] == ["doctor"]:
+    emit({"schema": "obey.doctor", "version": 3, "status": "unknown", "checks": [], "capabilities": {
+        "provider_list": {"protocol": "obey.providers.list", "versions": [1]},
+        "provider_models": {"protocol": "obey.providers.models", "versions": [1]},
+        "provider_check": {"protocol": "obey.providers.check", "versions": [1]},
+    }})
+if args[:1] == ["providers"] and (len(args) == 1 or args[1].startswith("--")):
+    emit(dict(header, schema="obey.providers.list", default_provider="local", default_model=None, diagnostics=[],
+              providers=[{"id": p, "display_name": p, "type": p, "revision": "r1", "default_model": "", "enabled": True, "health": "unknown"} for p in PROVIDERS]))
+if args[:2] == ["providers", "models"] and len(args) > 2:
+    models = PROVIDERS.get(args[2])
+    state = "fresh"
+    if models is None:
+        time.sleep(1.5)
+        models, state = [], "timeout"
+    time.sleep(0.6)
+    emit(dict(header, schema="obey.providers.models", provider_id=args[2], provider_revision="r1", default_model=None,
+              catalog_source="live", catalog_state=state, fetched_at=None, exhaustive=state == "fresh", diagnostics=[],
+              models=[{"id": m, "display_name": m} for m in models]))
+sys.stderr.write("not in this demo: %s\n" % " ".join(args))
+sys.exit(2)
