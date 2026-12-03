@@ -63,7 +63,11 @@ func (p *Pipeline) appendRoutedHistory(metrics *turnMetrics, request, reply stri
 				stamp(brain.Turn{Role: "assistant", ToolCalls: []brain.TurnToolCall{call.call}, At: now}),
 				stamp(brain.Turn{Role: "tool", ToolName: call.call.Name, ToolCallID: call.call.ID, Content: call.result, At: now}))
 		}
-		additions = append(additions, stamp(brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, At: now}))
+		line := brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, HostLine: true, At: now}
+		if taken := metrics.routeTaken; taken != nil && taken.State == "accepted" {
+			line.JobID = taken.JobID
+		}
+		additions = append(additions, stamp(line))
 	}
 	var err error
 	switch {

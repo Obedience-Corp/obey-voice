@@ -125,6 +125,24 @@ runes its key message carried. A typed key is usually one rune and a paste is
 flagged; several runes without the flag arrived in one terminal read (fast
 typing, an input method, or input the terminal sent itself). Typed text is
 never recorded.
+
+The same log says what a turn did about background work, so "did a job start,
+and which one" can be answered afterwards:
+
+- `route.decided` is the host's decision on a turn: `kind`, `state`
+  (`accepted`, `rejected` or `handled`), the `source` that chose the route
+  (`phrase`, `intent`, `decision`, `router` for the persona's own call, or
+  `repair`), the `job_id` once a job was accepted, and the `response_id` of the
+  turn. The task and any message are left out.
+- `turn_metrics` carries the turn's last decision as `route`. A turn the model
+  answered with no hand-off has no `route`.
+- `job_queued`, `job_started`, `job_finished`, `job_failed` and `job_aborted`
+  each carry the `job_id`, the `parent_response_id` of the turn that started
+  the job, and the `result_response_id` its report is saved under.
+
+In a saved session, the line the host wrote for a routed turn, such as
+"I'll work on that and report back.", has `host_line: true`, and `job_id` when
+it acknowledges an accepted job. A model reply in the same words has neither.
 `barge_in_decision` records the qualifying neural speech count, audibility,
 startup state and speaker-gate decision. With `barge_in_speakers=enrolled_only`,
 automatic interruption and pause-audio retention require a healthy, fresh enrolled

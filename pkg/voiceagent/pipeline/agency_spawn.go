@@ -37,7 +37,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 	// that meant — which is exactly how one went looking through the CLI's
 	// session store and acted on somebody else's thread.
 	if spawnLacksTask(history, task) {
-		a.emitRouteDecision(d, "rejected", "", spawnClarifier)
+		a.emitRouteDecision(metrics, d, "rejected", "", spawnClarifier)
 		a.speakSpawnClarifier(ctx, turn, metrics)
 		a.pipeline.emit(events.Info{Message: "spawn declined: no task in the utterance and no conversation behind it"})
 		return
@@ -48,7 +48,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 	}
 	w, err := a.admitSpawn(ctx, d.Tier, a.workerSource())
 	if err != nil {
-		a.emitRouteDecision(d, "rejected", "", err.Error())
+		a.emitRouteDecision(metrics, d, "rejected", "", err.Error())
 		a.pipeline.emit(events.Error{Stage: "job", Message: err.Error()})
 		return
 	}
@@ -57,7 +57,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 	// told first, as before any other request to it.
 	if own && brain.IsHosted(providerName(jobCfg)) {
 		if err := a.pipeline.announceHosted(ctx, metrics); err != nil {
-			a.emitRouteDecision(d, "rejected", "", err.Error())
+			a.emitRouteDecision(metrics, d, "rejected", "", err.Error())
 			return
 		}
 	}
@@ -83,7 +83,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 			delete(a.jobScopes, jobID)
 			a.workMu.Unlock()
 			a.unregisterSteer(jobID, steer)
-			a.emitRouteDecision(d, "rejected", "", err.Error())
+			a.emitRouteDecision(metrics, d, "rejected", "", err.Error())
 			a.pipeline.emit(events.Error{Stage: "job", Message: err.Error()})
 			return
 		}
@@ -95,6 +95,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 	if metrics != nil {
 		origin.Envelope = metrics.response
 		origin.Trace = metrics.trace
+		origin.parentResponseID = metrics.response.ResponseID
 	}
 	origin.Envelope.ResponseID = newWorkID()
 	origin.Voices.primary, origin.Voices.fallback = a.pipeline.responseTTS(ctx)
@@ -112,7 +113,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 			a.mu.Lock()
 			a.workerOrigins[id] = origin
 			a.mu.Unlock()
-			a.emitRouteDecision(d, "accepted", id, "")
+			a.emitRouteDecision(metrics, d, "accepted", id, "")
 		},
 		// Task is the label the user hears and sees; the brief is what the
 		// worker reads. They were the same string, which is why the worker
@@ -130,7 +131,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 		if jobID != "" {
 			a.unregisterSteer(jobID, steer)
 		}
-		a.emitRouteDecision(d, "rejected", jobID, err.Error())
+		a.emitRouteDecision(metrics, d, "rejected", jobID, err.Error())
 		if c, _ := a.workAuthority(); c != nil && key.JobID != "" {
 			_, _ = c.Publish(key, work.Outcome{Scope: key.Scope, JobID: key.JobID, Status: work.OutcomeFailed, Text: truncateJobTask(err.Error()), Termination: "known"})
 		}
@@ -165,7 +166,7 @@ const inlineSpawnLine = "I work right here in the conversation and don't hand wo
 // no job starts, the reason is shown, and the persona says so.
 func (a *Agency) refuseInlineSpawn(ctx context.Context, turn *turnConductor, metrics *turnMetrics, d RouteDecision, work workDecision) {
 	d.ReasonCode = events.RouteReasonInlineWork
-	a.emitRouteDecision(d, "rejected", "", work.inlineRefusal().Error())
+	a.emitRouteDecision(metrics, d, "rejected", "", work.inlineRefusal().Error())
 	if turn != nil && metrics != nil {
 		if err := a.pipeline.speakStandalone(ctx, turn, metrics, inlineSpawnLine); err != nil {
 			metrics.degraded = true

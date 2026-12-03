@@ -153,7 +153,7 @@ func (a *Agency) HandleRoute(ctx context.Context, turn *turnConductor, metrics *
 		return
 	}
 	if d.Kind != RouteSpawn {
-		a.emitRouteDecision(d, "handled", "", "")
+		a.emitRouteDecision(metrics, d, "handled", "", "")
 	}
 	switch d.Kind {
 	case RouteSpawn:

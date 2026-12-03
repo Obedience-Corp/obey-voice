@@ -30,6 +30,11 @@ type RouteDecided struct {
 	// Action is the job control a job.control settlement asked for: cancel,
 	// report or steer. Empty on every other decision.
 	Action string `json:"action,omitempty"`
+	// Source is what chose the route: phrase, intent, decision, router (the
+	// persona's own call) or repair.
+	Source string `json:"source,omitempty"`
+	// ResponseID is the response of the turn the route was decided on.
+	ResponseID string `json:"response_id,omitempty"`
 }
 
 func (RouteDecided) eventType() string { return "route.decided" }
