@@ -263,6 +263,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("backchannel_enabled", false)
 	v.SetDefault("skills_enabled", true)
 	v.SetDefault("skills_dir", "")
+	v.SetDefault("skills_folder_only", false)
 	v.SetDefault("work_dir", "")
 	v.SetDefault("skills_disabled", []string{})
 	v.SetDefault("models_dir", DefaultModelsDir())

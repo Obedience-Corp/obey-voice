@@ -34,7 +34,7 @@ func loadSkillsCatalog(ctx context.Context, cfg *config.Config, workDir string) 
 	if configured == "" {
 		configured = config.SkillsDir()
 	}
-	dirs := skills.DefaultSearchPaths(workDir, configured)
+	dirs := skills.DefaultSearchPaths(config.SkillsProjectDir(cfg, workDir), configured)
 	catalog, err := skills.Loader{Dirs: dirs, Disabled: cfg.SkillsDisabled, Builtins: true}.Catalog(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("loading skills: %w", err)

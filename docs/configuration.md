@@ -191,6 +191,7 @@ when you select it.
 | `persona` | `obey` | `PERSONA` | Prompt document name for the interactive persona |
 | `prompts_dir` | empty | `PROMPTS_DIR` | Prompt document directory; defaults to `~/.obey/agents/voice/obey-voice/prompts` when unset |
 | `skills_enabled` | `true` | `SKILLS_ENABLED` | Agent Skills (`SKILL.md`) discovery for Ollama. Default on; set `false` to disable. Discovers working-directory/project/workspace skill frontmatter into the system prompt; not a pre-activation sandbox. Claude/Grok already discover skills via their CLIs. |
+| `skills_folder_only` | `false` | `SKILLS_FOLDER_ONLY` | Read skills from `skills_dir` (or its default) alone, and not from `.agents/skills` in the working directory or its nearest ancestor, so the assistant knows the same skills wherever it is started. |
 | `skills_dir` | empty | `SKILLS_DIR` | Extra Obey Voice skills root (after working-directory/project/workspace dirs); defaults to `~/.obey/agents/voice/obey-voice/skills` when unset. |
 | `work_dir` | empty | `OBEY_VOICE_WORK_DIR` | Directory the agent's file and shell tools start in. **A default, not a sandbox** — a tool may still reach an absolute path outside it. Empty uses the directory Obey Voice was launched from; the binary's own folder, `/`, and any path that is not an existing directory fall back to your home folder. `obey-voice serve --work-dir DIR` overrides it for one process, and an override that is not an existing directory is a startup error rather than a silent fallback. The bare `WORK_DIR` is still honored for compatibility but `OBEY_VOICE_WORK_DIR` wins when both are set — see [Where the working directory came from](#where-the-working-directory-came-from). |
 | `models_dir` | `~/.cache/obey-voice/models` | `MODELS_DIR` | Model download directory |
@@ -648,6 +649,9 @@ cross-client **`.agents/skills`** convention
 2. `<nearest ancestor>/.agents/skills/*/SKILL.md` — workspace/project-root skills
 3. `skills_dir` (default `~/.obey/agents/voice/obey-voice/skills`) — Obey Voice-only
 4. Embedded `obey-voice` skill — app and persona configuration guidance
+
+With `skills_folder_only=true`, 1 and 2 are skipped and only the skills root
+(and the embedded skill) is read.
 
 Shared global `~/.agents/skills` is not imported automatically. Ancestor
 discovery stops before the home directory, and launching from home does not

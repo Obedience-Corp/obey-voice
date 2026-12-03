@@ -104,6 +104,7 @@ var envBindings = map[string]string{
 	"backchannel_enabled":         "BACKCHANNEL_ENABLED",
 	"skills_enabled":              "SKILLS_ENABLED",
 	"skills_dir":                  "SKILLS_DIR",
+	"skills_folder_only":          "SKILLS_FOLDER_ONLY",
 	"work_dir":                    workDirEnvName,
 	"barge_in_enabled":            "BARGE_IN_ENABLED",
 	"barge_in_vad_threshold":      "BARGE_IN_VAD_THRESHOLD",

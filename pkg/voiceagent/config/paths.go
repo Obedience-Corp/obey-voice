@@ -127,6 +127,16 @@ func PromptsDir() string {
 	return filepath.Join(configDir, "prompts")
 }
 
+// SkillsProjectDir returns the directory whose .agents/skills, and nearest
+// ancestor's, are read for skills: workDir, or empty when skills_folder_only
+// is on and only the skills folder is read.
+func SkillsProjectDir(cfg *Config, workDir string) string {
+	if cfg != nil && cfg.SkillsFolderOnly {
+		return ""
+	}
+	return workDir
+}
+
 // SkillsDir returns the Agent Skills directory: the configured skills_dir when
 // set, otherwise <config_dir>/skills.
 func SkillsDir() string {

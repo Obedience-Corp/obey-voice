@@ -617,6 +617,11 @@ func toolKeys() []KeySpec {
 			Help: "An extra folder scanned for skills. Empty uses the folder inside Obey Voice's install root.",
 		},
 		{
+			Key: "skills_folder_only", Type: TypeBool, Default: false,
+			Group: GroupTools, Title: "Skills folder only",
+			Help: "Reads skills from the skills folder alone, and not from .agents/skills in the working folder or the project above it.",
+		},
+		{
 			Key: "work_dir", Type: TypeString, Default: "",
 			Group: GroupTools, Title: "Working folder",
 			Help: "The folder the agent's file and shell tools start in — a default, not a sandbox. Empty uses the folder it was launched from, or your home folder when that is the binary's own folder.",

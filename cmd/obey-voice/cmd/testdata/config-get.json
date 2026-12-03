@@ -494,6 +494,10 @@
       "value": true,
       "source": "default"
     },
+    "skills_folder_only": {
+      "value": false,
+      "source": "default"
+    },
     "skills_similarity_threshold": {
       "value": 0.55,
       "source": "default"
