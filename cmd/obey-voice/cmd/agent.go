@@ -7,62 +7,37 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
-	"github.com/spf13/cobra"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/presence"
+	"github.com/Obedience-Corp/obey-voice/internal/service"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
-// A product's assistant as one long-lived agent: the chat run with no
-// terminal, which the product's chat command attaches a window to. It is not
-// what the background service runs yet. Asleep, the service recognises
-// nothing and only listens for the name; the chat still recognises
-// everything it hears and decides afterwards, and until it can sleep the
-// same way the agent is started by hand, for trying it.
+// A product's assistant is one long-lived agent: the chat, run with no
+// terminal of its own (internal/tui.Agent), on a local socket
+// (internal/agentlink). `background run` is that agent, whether a service
+// started it at login or the chat command did because none was running. The
+// chat command opens a window on it; closing the window leaves it listening
+// for its name. There is one conversation, one microphone and one set of
+// jobs, whatever is or is not looking at them.
 
-// newAgentCmd is `background agent`.
-func newAgentCmd() *cobra.Command {
-	var typed, silent bool
-	agent := &cobra.Command{
-		Use:    "agent",
-		Short:  "Be the assistant as one agent that the chat attaches to (not ready for daily use)",
-		Hidden: true,
-		Args:   cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			skipTUI, textMode, noVoice, runningAsBackground = true, typed, silent, true
-			absPathFlag(&transcriptLogPath)
-			ctx, cancel := signalContext()
-			defer cancel()
-			return runAgent(ctx, cmd.OutOrStdout())
-		},
-	}
-	agent.Flags().BoolVar(&typed, "text", false, "typed input only: do not open the microphone")
-	agent.Flags().BoolVar(&silent, "no-voice", false, "do not speak replies")
-	return agent
-}
-
-// errBackgroundRunning is the windowless background conversation being up
-// when an agent is asked for: two of one assistant, each with a microphone.
-var errBackgroundRunning = errors.New("the background service is already running")
-
+// runAgent is the agent until ctx ends or it is told to stop, kept up
+// through a conversation that cannot be built.
 func runAgent(ctx context.Context, out io.Writer) error {
 	running := config.CurrentProduct()
 	chat := &appTUI.Agent{}
 	server, err := agentlink.Listen(ctx, running.Slug, running.Name, chat)
 	if errors.Is(err, agentlink.ErrTaken) {
-		return fmt.Errorf("%s is already running as an agent", running.Name)
+		return fmt.Errorf("%s is already running", running.Name)
 	}
 	if err != nil {
 		return err
-	}
-	// After the socket is this one's: what is left to be running is the
-	// windowless background conversation, which an agent says nothing to.
-	if _, live := backgroundDoing(running.Slug); live {
-		server.Close()
-		return fmt.Errorf("%w. `%s background stop` first", errBackgroundRunning, running.Command)
 	}
 	// Outside the tries below: a window open while the model is missing
 	// stays open, and is drawn on again when there is a conversation.
@@ -73,8 +48,8 @@ func runAgent(ctx context.Context, out io.Writer) error {
 	if cfg, err := config.Load(); err == nil && cfg.BackgroundNotifications {
 		notify = presence.Desktop(running.Name)
 	}
-	fmt.Fprintf(out, "  %s is running as an agent. `%s` opens a window on it.\n", running.Name, running.Command)
-	return runBackground(func() error {
+	fmt.Fprintf(out, "  %s is running. `%s` opens a window.\n", running.Name, running.Command)
+	return runBackground(ctx, func() error {
 		// Read again on every try: fixing a setting is one way out of not
 		// being able to start.
 		cfg, err := loadConversationSettings()
@@ -119,31 +94,111 @@ func followedByPresence(build appTUI.RuntimeBuilder) appTUI.RuntimeBuilder {
 	}
 }
 
-// attachToAgent puts this terminal on the product's agent, if one is
-// running. attached is false when none is, and the chat opens its own
+// agentStartWait is how long the chat command waits for an agent it started
+// to answer. The agent answers before it loads a model; the window shows the
+// loading.
+var agentStartWait = 15 * time.Second
+
+// openWindowOnAgent puts this terminal on the product's agent, starting the
+// agent first when none is running. opened is false when this is Obey Voice,
+// or a system with no agent socket yet, and the chat opens its own
 // conversation as it always has.
-func attachToAgent(ctx context.Context, out io.Writer) (attached bool, err error) {
+func openWindowOnAgent(ctx context.Context, out io.Writer) (opened bool, err error) {
 	running := config.CurrentProduct()
-	if config.IsObeyVoice() || !agentlink.Running(running.Slug) {
+	if config.IsObeyVoice() || !agentlink.Supported() {
 		return false, nil
+	}
+	if !agentlink.Running(running.Slug) {
+		if err := startAgent(ctx); err != nil {
+			return true, fmt.Errorf("start %s: %w", running.Name, err)
+		}
+		// Said once, where it happens: someone who only ever opened a chat
+		// now has an assistant that listens after the window closes.
+		fmt.Fprintf(out, "%s was not running, and has been started. It keeps listening for its name after this window closes; `%s background stop` stops it.\n", running.Name, running.Command)
 	}
 	ended, err := agentlink.Attach(ctx, running.Slug)
 	switch {
-	case errors.Is(err, agentlink.ErrNoAgent):
-		return false, nil
 	case err != nil:
 		return true, err
 	case ended == agentlink.Gone:
 		fmt.Fprintf(out, "%s stopped.\n", running.Name)
 	default:
-		fmt.Fprintf(out, "%s is still running.\n", running.Name)
+		fmt.Fprintf(out, "%s is still listening for its name. `%s background stop` stops it.\n", running.Name, running.Command)
 	}
 	return true, nil
 }
 
+// startAgent starts the product's agent and waits for it to answer: the
+// installed service where there is one, so that it is the service's from
+// then on, and otherwise this program again, detached from this terminal.
+func startAgent(ctx context.Context) error {
+	running := config.CurrentProduct()
+	svc, err := backgroundService()
+	if err != nil {
+		return err
+	}
+	if state, statusErr := svc.Status(ctx); statusErr == nil && state.Installed {
+		if err := svc.Start(ctx); err != nil {
+			return err
+		}
+	} else if err := spawnAgent(svc); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(agentStartWait)
+	for !agentlink.Running(running.Slug) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("it did not come up in %s. %s has what it printed", agentStartWait, agentLogPath())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+// agentLogPath is where an agent started by the chat command prints. One
+// started by the service prints to the service's log.
+func agentLogPath() string {
+	return filepath.Join(config.ConfigDir(), "background.log")
+}
+
+// spawnAgent runs `background run` as its own session, so closing the
+// terminal that started it does not end it.
+func spawnAgent(svc *service.Service) error {
+	path := agentLogPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	log, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	agent := exec.Command(svc.Executable, svc.Args...)
+	agent.Stdin, agent.Stdout, agent.Stderr = nil, log, log
+	detach(agent)
+	if err := agent.Start(); err != nil {
+		return err
+	}
+	return agent.Process.Release()
+}
+
+// stopAgent ends a running agent that no service owns. stopped is false when
+// none was running.
+func stopAgent(ctx context.Context) (stopped bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	err = agentlink.Stop(ctx, config.CurrentProduct().Slug)
+	if errors.Is(err, agentlink.ErrNoAgent) || errors.Is(err, agentlink.ErrUnsupported) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // refuseBesideAgent keeps a second conversation, with its own microphone,
-// from starting next to an agent: the windowless background conversation,
-// one resumed by name, one with no terminal.
+// from starting next to the agent: one resumed by name, one with no terminal.
 func refuseBesideAgent() error {
 	running := config.CurrentProduct()
 	if config.IsObeyVoice() || !agentlink.Running(running.Slug) {

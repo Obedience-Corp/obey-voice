@@ -47,21 +47,6 @@ func TestStatusCanReadWhatTheAssistantIsDoing(t *testing.T) {
 	}
 }
 
-// The chat opening pauses it whatever it was doing, and it comes back
-// asleep: the name wakes it again.
-func TestTheChatPausesItAndItComesBackAsleep(t *testing.T) {
-	tracker, _ := tracked(t)
-	tracker.Set(Listening)
-	tracker.Pause()
-	if got := read(t).Phase; got != Paused {
-		t.Fatalf("phase %q, want paused", got)
-	}
-	tracker.Resume()
-	if got := read(t).Phase; got != Asleep {
-		t.Fatalf("phase %q after the chat closed, want asleep", got)
-	}
-}
-
 // Work handed to a job is visible while it runs and after it ends, in status
 // and on the desktop, including when nobody hears the spoken result.
 func TestWorkIsShownWhileItRunsAndWhenItEnds(t *testing.T) {
@@ -134,8 +119,6 @@ func TestALongTaskIsCutToALine(t *testing.T) {
 func TestANilTrackerDoesNothing(t *testing.T) {
 	var tracker *Tracker
 	tracker.Set(Asleep)
-	tracker.Pause()
-	tracker.Resume()
 	tracker.Unavailable("x")
 	tracker.Follow(events.NewBus())()
 	tracker.Close()

@@ -15,6 +15,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// Supported says whether this system has an agent socket at all.
+func Supported() bool { return supported }
+
 // Running says whether an agent for the product answers.
 func Running(slug string) bool {
 	if !supported {
@@ -106,6 +109,26 @@ func (c *Conn) Next() (Event, bool) {
 
 // Close ends the connection.
 func (c *Conn) Close() error { return c.conn.Close() }
+
+// Stop asks the product's agent to end and waits until it has, or ctx ends.
+// ErrNoAgent when none is running.
+func Stop(ctx context.Context, slug string) error {
+	conn, err := Dial(ctx, slug)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	done := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer done()
+	if err := conn.Send(Request{Method: MethodStop}); err != nil {
+		return nil // gone already
+	}
+	for {
+		if _, ok := conn.Next(); !ok {
+			return ctx.Err()
+		}
+	}
+}
 
 // How an attached window ended.
 const (

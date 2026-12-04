@@ -224,6 +224,8 @@ func (s *Server) serve(c *client) {
 			} else {
 				s.recount(false)
 			}
+		case MethodStop:
+			s.chat.Send(tui.ShutdownMsg())
 		case MethodDetach:
 			s.mu.Lock()
 			was := c.terminal

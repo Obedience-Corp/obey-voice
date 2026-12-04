@@ -1,13 +1,11 @@
-// Package standby lets one conversation stand aside while another has the
-// user's attention. A product's assistant can run with no window open and
-// answer to its name; when the user opens the chat, that background
-// conversation stops listening and releases the microphone until the chat
-// closes.
+// Package standby lets a conversation loop stand aside while something else
+// has the user's attention: whoever wants it out of the way holds its gate,
+// and the loop is parked while anyone does.
 //
-// The chat does not send "pause" and "resume". It holds a connection open for
-// as long as it runs, and the background conversation is paused while anyone
-// holds one. A chat that crashes or is killed lets go like any other, because
-// the operating system closes its connection.
+// It was how a product's chat paused its background conversation, over a
+// socket. That pairing is gone: there is one agent, and the chat is a window
+// on it (internal/agentlink). What is left is the gate that internal/app's
+// pausable loop is tested with.
 package standby
 
 import (

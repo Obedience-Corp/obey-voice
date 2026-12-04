@@ -257,3 +257,19 @@ func TestAgentTakesItsConversationBackWhenTheLastClientGoes(t *testing.T) {
 	r.agent.Send(WatchMsg(0))
 	r.until("the conversation back", func() bool { return len(r.built) == 2 && r.built[1] == "new-1" })
 }
+
+// With nobody at a chooser, a persona that cannot be bound ends the run like
+// any conversation that cannot be built.
+func TestAgentCannotBePutOnAChooserNobodySees(t *testing.T) {
+	r := startAgent(t, PersonaBindingError{Err: errors.New("persona nora is gone")})
+	select {
+	case err := <-r.done:
+		r.done <- err
+		var failed *BuildError
+		if !errors.As(err, &failed) {
+			t.Fatalf("error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent sat on a chooser")
+	}
+}

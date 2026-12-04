@@ -354,8 +354,7 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		m.configureVim(args)
 		return m.resumeListening()
 	case commandQuit:
-		m.quitting = true
-		return quitCmd()
+		return m.goodbye()
 	case commandMenu:
 		return func() tea.Msg { return returnToMenuMsg{} }
 	case commandSessions:

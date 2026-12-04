@@ -107,10 +107,9 @@ var rootCmd = &cobra.Command{
 		// input off, D3). Non-TTY, --no-tui, and --no-voice without --text
 		// keep the plain stdout loop (scripts / demos without mic).
 		if useConversationTUI() {
-			if attached, err := attachToAgent(cmd.Context(), cmd.OutOrStdout()); attached {
+			if attached, err := openWindowOnAgent(cmd.Context(), cmd.OutOrStdout()); attached {
 				return err
 			}
-			defer holdBackground()()
 			if config.CurrentProduct().ChatOnly {
 				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil))
 			}
@@ -743,14 +742,12 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 	}
 	nameGate, stopNameGate := installNameGateFor(rt, os.Stdout)
 	defer stopNameGate()
-	pause, stopStandby := standAsideForChat(ctx, rt, nameGate, os.Stdout)
-	defer stopStandby()
 	// Both plain CLI and native desktop/terminal now use the same prepared
 	// binding, restore, selector and persistence boundary.
 	rt.Pipeline.StartTimers()
 	rest, stopResting := restUntilNamed(rt, nameGate, os.Stdout)
 	defer stopResting()
-	return app.RunWith(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, app.Hooks{Pause: pause, Rest: rest, StayRunning: runningAsBackground})
+	return app.RunWith(ctx, rt.Pipeline, os.Stdin, textMode, noVoice, app.Hooks{Rest: rest, StayRunning: runningAsBackground})
 }
 
 // buildPipeline constructs the interactive pipeline through the library, so the

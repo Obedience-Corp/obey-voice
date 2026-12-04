@@ -28,8 +28,6 @@ const (
 	Asleep Phase = "asleep"
 	// Listening: awake, in a conversation.
 	Listening Phase = "listening"
-	// Paused: the chat is open and has the microphone.
-	Paused Phase = "paused"
 	// Unavailable: it could not start, and is trying again. Detail says why.
 	Unavailable Phase = "unavailable"
 )
@@ -103,8 +101,6 @@ type Tracker struct {
 
 	mu    sync.Mutex
 	state State
-	// before is the phase to go back to when the chat closes.
-	before Phase
 	// warned is the reason last notified for not starting, so a retry every
 	// few seconds does not raise the same notification again.
 	warned string
@@ -162,34 +158,6 @@ func (t *Tracker) Unavailable(reason string) {
 	}
 	t.state.Jobs = nil
 	t.setLocked(Unavailable, reason)
-}
-
-// Pause records that the chat has the microphone, and Resume that it gave it
-// back.
-func (t *Tracker) Pause() {
-	if t == nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.state.Phase != Paused {
-		t.before = t.state.Phase
-	}
-	t.setLocked(Paused, "")
-}
-
-// Resume goes back to asleep: a conversation the chat released starts asleep.
-func (t *Tracker) Resume() {
-	if t == nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	phase := t.before
-	if phase == "" || phase == Listening {
-		phase = Asleep
-	}
-	t.setLocked(phase, "")
 }
 
 func (t *Tracker) setLocked(phase Phase, detail string) {

@@ -74,6 +74,7 @@ const (
 	MethodFocus  = "focus"
 	MethodBlur   = "blur"
 	MethodWatch  = "watch" // Protocol: send state from here on
+	MethodStop   = "stop"  // end the agent; the connection closing is the answer
 )
 
 // Events the agent sends.
