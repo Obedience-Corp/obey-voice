@@ -176,6 +176,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if err := applyRenderProvider(cfg, &opts); err != nil {
+				return err
+			}
 			applyVoiceOverrides(cfg, &opts)
 			return writeAudiobookPreview(cmd.OutOrStdout(), opts)
 		},
@@ -215,6 +218,7 @@ func writeAudiobookPreview(out io.Writer, opts render.Options) error {
 			"format":         string(opts.ResolveFormat()),
 			"output_dir":     opts.OutDir,
 			"manifest":       opts.ManifestPath(),
+			"tts_provider":   opts.Provider,
 			"voice":          opts.Voice,
 			"language":       opts.Language,
 			"speed":          opts.Speed,
@@ -230,6 +234,9 @@ func writeAudiobookPreview(out io.Writer, opts render.Options) error {
 	fmt.Fprintf(out, "    format:   %s\n", opts.ResolveFormat())
 	fmt.Fprintf(out, "    out dir:  %s\n", opts.OutDir)
 	fmt.Fprintf(out, "    manifest: %s\n", opts.ManifestPath())
+	if opts.Provider != "" {
+		fmt.Fprintf(out, "    engine:   %s\n", opts.Provider)
+	}
 	if opts.Voice != "" {
 		fmt.Fprintf(out, "    voice:    %s\n", opts.Voice)
 	}
@@ -252,6 +259,9 @@ func writeAudiobookPreview(out io.Writer, opts render.Options) error {
 // the resolved options, shell-quoted so paths with spaces copy-paste correctly.
 func renderCommandLine(opts render.Options) string {
 	parts := []string{"obey-voice", "render", shellQuote(opts.Input), "--out-dir", shellQuote(opts.OutDir)}
+	if opts.Provider != "" {
+		parts = append(parts, "--tts-provider", shellQuote(opts.Provider))
+	}
 	if opts.Voice != "" {
 		parts = append(parts, "--voice", shellQuote(opts.Voice))
 	}

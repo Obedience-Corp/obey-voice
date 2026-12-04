@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -43,6 +44,10 @@ Examples:
   cat notes.txt | obey-voice render --stdin --out notes.wav
   obey-voice render book.epub --out-dir out/book --json
   obey-voice render --from-library "Crypto 101" --out-dir out/crypto
+  echo "Hello." | obey-voice render --stdin --out hi.wav --tts-provider openai-speech --voice Miles
+
+--tts-provider picks the speech engine for one call, so a script keeps its
+engine and voice whichever engine the app is set to.
 
 Markdown, HTML, URL, and PDF accept either --out (one WAV) or --out-dir (one
 WAV per section/heading/page plus a manifest). EPUB requires --out-dir. Plain
@@ -91,6 +96,7 @@ Scripting:
 // wrappers such as `audiobook create`, so their semantics cannot drift apart.
 func addRenderPassthroughFlags(cmd *cobra.Command, opts *render.Options) {
 	f := cmd.Flags()
+	f.StringVar(&opts.Provider, "tts-provider", "", "Use this TTS engine for this render only (kokoro|qwen3-tts|audio8|openai-speech); the saved setting is unchanged")
 	f.StringVar(&opts.Voice, "voice", "", "Override the configured TTS voice")
 	f.StringVar(&opts.Language, "language", "", "Override the configured Qwen synthesis language")
 	f.Float64Var(&opts.Speed, "speed", 0, "Override the configured speech speed")
@@ -104,6 +110,22 @@ func addRenderPassthroughFlags(cmd *cobra.Command, opts *render.Options) {
 	f.StringVar(&opts.PauseHeading, "pause-heading", "", "Silence after section headings in --out-dir renders (Go duration, e.g. 750ms; default none)")
 	f.StringVar(&opts.PauseParagraph, "pause-paragraph", "", "Silence after paragraphs (Go duration, e.g. 500ms; default none)")
 	f.StringVar(&opts.CodeBlocks, "code-blocks", "", "Markdown fenced code policy: skip|read (default skip)")
+}
+
+// applyRenderProvider points cfg at the --tts-provider engine, in memory only,
+// so one render can name its engine without touching the saved setting.
+func applyRenderProvider(cfg *config.Config, opts *render.Options) error {
+	if opts.Provider == "" {
+		return nil
+	}
+	name := strings.ToLower(strings.TrimSpace(opts.Provider))
+	spec, _ := config.SpecFor("tts_provider")
+	if !slices.Contains(spec.Enum, name) {
+		return fmt.Errorf("render: unknown --tts-provider %q (choose %s)", opts.Provider, strings.Join(spec.Enum, ", "))
+	}
+	cfg.TTSProvider = name
+	opts.Provider = name
+	return nil
 }
 
 // applyVoiceOverrides folds CLI --voice/--speed into cfg and writes the
