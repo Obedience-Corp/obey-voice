@@ -136,14 +136,35 @@ type desktopModel struct {
 	outputMessage    string
 	outputError      bool
 	app              App
-	rt               *ConversationRuntime
-	initial          tea.Cmd
-	publish          func(DesktopState)
-	last             time.Time
+	// rt is the one conversation a desktop controller is started with. An
+	// agent has none of its own: it follows the app's, which changes when
+	// the session or the model does.
+	rt      *ConversationRuntime
+	initial tea.Cmd
+	publish func(DesktopState)
+	last    time.Time
+	// agent is set where the app outlives its windows; see agent.go.
+	agent *agentWindow
 }
 
-func (m desktopModel) Init() tea.Cmd { return tea.Batch(m.initial, desktopTimer()) }
-func (m desktopModel) View() string  { return "" }
+// runtime is the conversation the app has now. nil is an agent between
+// conversations.
+func (m desktopModel) runtime() *ConversationRuntime {
+	if m.app.runtime != nil {
+		return m.app.runtime
+	}
+	return m.rt
+}
+
+func (m desktopModel) Init() tea.Cmd {
+	if m.agent != nil {
+		// Nothing is watching yet, and nothing runs on a timer until
+		// something is.
+		return m.initial
+	}
+	return tea.Batch(m.initial, desktopTimer())
+}
+func (m desktopModel) View() string { return "" }
 func desktopTimer() tea.Cmd {
 	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return desktopTick{} })
 }
@@ -183,10 +204,17 @@ func StartDesktopController(ctx context.Context, rt *ConversationRuntime, publis
 }
 
 func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// The desktop app has its own text field.
-	m.app.conversation.media.inputElsewhere = true
+	// The desktop app has its own text field. A terminal window on an agent
+	// types into the chat's.
+	m.app.conversation.media.inputElsewhere = m.agent == nil || !m.agent.attached
 	var cmd tea.Cmd
-	if action, ok := msg.(DesktopAction); ok {
+	rt := m.runtime()
+	if handled, agentCmd := m.agentUpdate(msg); handled {
+		cmd = agentCmd
+	} else if action, ok := msg.(DesktopAction); ok && rt == nil && action.Kind != "quit" {
+		// An agent between conversations: there is nothing to act on, and
+		// the status already says what it is doing.
+	} else if ok {
 		c := &m.app.conversation
 		switch action.Kind {
 		case "audio_reset", "audio_capture_start", "audio_capture_stop":
@@ -236,11 +264,11 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if c.turnCancel != nil {
 				c.turnCancel()
 			}
-			m.rt.Pipeline.StopPlaybackFrom(pipeline.StopSource{Name: "desktop"})
+			rt.Pipeline.StopPlaybackFrom(pipeline.StopSource{Name: "desktop"})
 		case "participation":
 			cmd = c.runParticipationCommand(strings.Fields(action.Text))
 		case "persona":
-			if m.rt.SelectPersona == nil {
+			if rt.SelectPersona == nil {
 				c.setStatus("This provider does not support live persona selection", true)
 			} else {
 				cmd = c.enqueuePersonaSelection(action.Text)
@@ -270,18 +298,7 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			next, nextCmd := m.app.onSwitchScreen(switchScreenMsg(target))
 			m.app, cmd = next.(App), nextCmd
 		case "return":
-			if m.app.screen == screenSettings {
-				if cfg, err := config.LoadRaw(); err == nil {
-					m.app.cfg = cfg
-				} else {
-					c.setStatus(err.Error(), true)
-				}
-				next, nextCmd := m.app.onSettingsDone(settingsDoneMsg{})
-				m.app, cmd = next.(App), nextCmd
-			} else {
-				next, nextCmd := m.app.onSwitchScreen(switchScreenMsg(screenConversation))
-				m.app, cmd = next.(App), nextCmd
-			}
+			cmd = m.backToConversation()
 		case "settings_refresh":
 			if m.app.screen == screenSettings {
 				cfg, err := config.LoadRaw()
@@ -330,21 +347,21 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			next, nextCmd := m.app.Update(workerSettingsSavedMsg{workers: cfg.VoiceWorkers})
 			m.app, cmd = next.(App), nextCmd
 		case "workers_enabled":
-			if err := saveWorkersEnabled(m.app.cfg, action.Enabled, nil, m.rt.Pipeline.SetWorkersEnabled); err != nil {
+			if err := saveWorkersEnabled(m.app.cfg, action.Enabled, nil, rt.Pipeline.SetWorkersEnabled); err != nil {
 				c.setStatus(err.Error(), true)
 			}
 		case "timer_cancel":
 			cmd = c.runTimersCommand([]string{"cancel", action.Text})
 		case "worker_stop":
-			if err := m.rt.Pipeline.CancelWork(action.Text); err != nil {
+			if err := rt.Pipeline.CancelWork(action.Text); err != nil {
 				c.setStatus(err.Error(), true)
 			}
 		case "workers_stop":
-			if err := m.rt.Pipeline.StopWorkers(); err != nil {
+			if err := rt.Pipeline.StopWorkers(); err != nil {
 				c.setStatus(err.Error(), true)
 			}
 		case "quit":
-			next, nextCmd := m.app.onQuit(quitMsg{})
+			next, nextCmd := m.app.onLeave()
 			m.app, cmd = next.(App), nextCmd
 		default:
 			c.setStatus(fmt.Sprintf("Unknown desktop action: %s", action.Kind), true)
@@ -356,40 +373,77 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.outputMessage = result.err.Error()
 		}
 	} else if _, ok := msg.(desktopTick); ok {
-		cmd = desktopTimer()
+		if m.agent == nil || m.agent.watched() {
+			cmd = desktopTimer()
+		} else {
+			m.agent.ticking = false
+		}
 	} else {
 		next, nextCmd := m.app.Update(msg)
 		m.app, cmd = next.(App), nextCmd
 	}
+	if m.agent != nil {
+		cmd = tea.Batch(cmd, m.agentAfter())
+		if !m.agent.watched() {
+			return m, cmd
+		}
+	}
 	if time.Since(m.last) >= 50*time.Millisecond {
 		m.last = time.Now()
-		if m.publish != nil {
+		if m.publish != nil && (m.agent == nil || m.agent.watchers > 0) {
 			m.publish(m.state())
 		}
 	}
 	return m, cmd
 }
 
+// backToConversation leaves whatever manager is showing for the chat.
+func (m *desktopModel) backToConversation() tea.Cmd {
+	if m.app.screen == screenSettings {
+		if cfg, err := config.LoadRaw(); err == nil {
+			m.app.cfg = cfg
+		} else {
+			m.app.conversation.setStatus(err.Error(), true)
+		}
+		next, cmd := m.app.onSettingsDone(settingsDoneMsg{})
+		m.app = next.(App)
+		return cmd
+	}
+	next, cmd := m.app.onSwitchScreen(switchScreenMsg(screenConversation))
+	m.app = next.(App)
+	return cmd
+}
+
 func (m desktopModel) state() DesktopState {
 	c := m.app.conversation
+	rt := m.runtime()
+	if rt == nil {
+		// Between conversations: one is being built, or saved ones are
+		// being looked through.
+		status := c.status
+		if stage := c.startup.stage.Text(); c.startup.active && stage != "" {
+			status = stage
+		}
+		return DesktopState{Name: c.agentName, Status: ansi.Strip(status), Error: c.statusErr, Busy: true}
+	}
 	status, statusErr := c.status, c.statusErr
 	if warning := c.providerWarning(); warning != "" {
 		status, statusErr = warning, true
 	}
-	state := DesktopState{SessionID: m.rt.SessionID, Name: c.agentName, Status: ansi.Strip(status), Error: statusErr, Mic: c.voiceEnabled,
-		VoiceAvailable: m.rt.Voice, OutputAvailable: m.rt.Output, Muted: c.outputMuted || !m.rt.Output, Busy: c.turnState != turnIdle, Recording: c.recordMode(), Thinking: c.streamingThink,
-		Response: c.streamingAgent, InputLevel: c.inputLevel, OutputLevel: c.outputLevel, Workers: m.rt.Pipeline.Workers(), WorkersEnabled: m.rt.Pipeline.WorkersEnabled()}
+	state := DesktopState{SessionID: rt.SessionID, Name: c.agentName, Status: ansi.Strip(status), Error: statusErr, Mic: c.voiceEnabled,
+		VoiceAvailable: rt.Voice, OutputAvailable: rt.Output, Muted: c.outputMuted || !rt.Output, Busy: c.turnState != turnIdle, Recording: c.recordMode(), Thinking: c.streamingThink,
+		Response: c.streamingAgent, InputLevel: c.inputLevel, OutputLevel: c.outputLevel, Workers: rt.Pipeline.Workers(), WorkersEnabled: rt.Pipeline.WorkersEnabled()}
 	m.outputState(&state)
-	if m.rt.SessionCfg != nil && m.rt.SessionCfg.GroupParticipationEnabled && m.rt.Participation != nil {
-		settings := m.rt.Participation()
+	if rt.SessionCfg != nil && rt.SessionCfg.GroupParticipationEnabled && rt.Participation != nil {
+		settings := rt.Participation()
 		state.Participation = &settings
 	}
 	state.Timers, state.TimerDone = c.timerStrip.desktop(time.Now())
 	state.BrainProvider, state.BrainModel = c.activeBrain()
 	state.BrainHosted = state.BrainProvider != "" && brain.IsHosted(state.BrainProvider)
 	state.AudioMode, state.AudioControls, state.AudioTranscript = c.selection.AudioMode, c.selection.AudioControls, c.selection.AudioTranscript
-	if m.rt.SessionCfg != nil {
-		state.WorkDir, state.WorkDirSource = m.rt.SessionCfg.WorkDir, m.rt.SessionCfg.WorkDirSource
+	if rt.SessionCfg != nil {
+		state.WorkDir, state.WorkDirSource = rt.SessionCfg.WorkDir, rt.SessionCfg.WorkDirSource
 	}
 	agentIndex := 0
 	state.Attachments = desktopMediaRefs(c.media.draft)
@@ -398,7 +452,7 @@ func (m desktopModel) state() DesktopState {
 	for _, turn := range c.plainTurns {
 		out := DesktopTurn{Role: turn.role, Content: turn.text, Name: turn.speaker, Attachments: desktopMediaRefs(turn.attachments)}
 		if turn.input != nil && turn.input.Audio != nil {
-			out.Recording = &DesktopRecording{ID: turn.input.ID, Epoch: turn.input.CaptureEpoch, Available: m.rt.Pipeline.RecordingAvailable(turn.input.ID, turn.input.CaptureEpoch)}
+			out.Recording = &DesktopRecording{ID: turn.input.ID, Epoch: turn.input.CaptureEpoch, Available: rt.Pipeline.RecordingAvailable(turn.input.ID, turn.input.CaptureEpoch)}
 		}
 		if turn.role == "assistant" {
 			for agentIndex < len(c.items) {

@@ -19,11 +19,11 @@ func (m *desktopModel) outputAction(kind string) tea.Cmd {
 	if m.outputActionBusy {
 		return nil
 	}
-	if m.rt == nil || m.rt.Pipeline == nil || m.rt.Pipeline.Player == nil {
+	if m.runtime() == nil || m.runtime().Pipeline == nil || m.runtime().Pipeline.Player == nil {
 		m.outputMessage, m.outputError = "Audio output is unavailable in this conversation", true
 		return nil
 	}
-	p := m.rt.Pipeline
+	p := m.runtime().Pipeline
 	ctx := m.app.runCtx
 	if ctx == nil {
 		ctx = context.Background()
@@ -62,10 +62,10 @@ func (m *desktopModel) outputAction(kind string) tea.Cmd {
 
 func (m desktopModel) outputState(state *DesktopState) {
 	state.OutputActionBusy, state.OutputMessage, state.OutputError = m.outputActionBusy, m.outputMessage, m.outputError
-	if m.rt == nil || m.rt.Pipeline == nil {
+	if m.runtime() == nil || m.runtime().Pipeline == nil {
 		return
 	}
-	player := m.rt.Pipeline.Player
+	player := m.runtime().Pipeline.Player
 	_, state.OutputResetAvailable = player.(audio.OutputResetter)
 	if provider, ok := player.(audio.OutputStatusProvider); ok {
 		status := provider.OutputStatus()

@@ -148,6 +148,11 @@ type App struct {
 	restartAfterDrain bool
 	leftSessionID     string
 	menuDone          chan struct{}
+
+	// leave, when set, is what the person asking to go gets in place of the
+	// app ending: the app is an agent that keeps running with no window, and
+	// only shutdownMsg stops it.
+	leave tea.Cmd
 }
 
 // discoverProviders is the startup provider scan. It starts every installed
@@ -235,8 +240,13 @@ type startPipelineMsg struct {
 	personaName string
 }
 
-// quitMsg signals the app should exit.
+// quitMsg is the person at the screen asking to go. In a terminal that ends
+// the app. Where the app outlives its window (App.leave), only the window
+// goes.
 type quitMsg struct{}
+
+// shutdownMsg ends the app whoever is or is not looking at it.
+type shutdownMsg struct{}
 
 func quitCmd() tea.Cmd {
 	return func() tea.Msg { return quitMsg{} }
@@ -296,7 +306,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if a.returnToMenu {
 		switch msg := msg.(type) {
-		case menuReadyMsg, tea.WindowSizeMsg, quitMsg:
+		case menuReadyMsg, tea.WindowSizeMsg, quitMsg, shutdownMsg:
 		case tea.KeyMsg:
 			key := msg.String()
 			if key != "ctrl+c" && key != "q" {
@@ -397,7 +407,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case returnToMenuMsg:
 		return a.onReturnToMenu(msg)
 	case quitMsg:
-		return a.onQuit(msg)
+		return a.onLeave()
+	case shutdownMsg:
+		return a.onQuit(quitMsg{})
 	case storageUsageMsg, storageMoveProgressMsg, storageMoveDoneMsg, storagePlanMsg, storageHangupMsg:
 		return a.onStorage(msg)
 	}

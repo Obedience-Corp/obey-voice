@@ -177,7 +177,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 			a.personas.ensureVisible()
 			return a, nil
 		}
-		a.fatalErr = msg.err
+		a.fatalErr = &BuildError{msg.err}
 		return a.onQuit(quitMsg{})
 	}
 	// Build finished after quit: slot already cleaned (or will be in run).

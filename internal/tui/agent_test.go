@@ -1,0 +1,198 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
+
+// agentRun is an agent running on conversations that are only counted.
+type agentRun struct {
+	t     *testing.T
+	agent *Agent
+	stop  context.CancelFunc
+	done  chan error
+
+	mu       sync.Mutex
+	built    []string // the session each build was asked for
+	cleaned  []string // the session of each conversation torn down
+	saved    []string
+	state    DesktopState
+	frames   int
+	lastView string
+	left     int
+	fail     error
+}
+
+func startAgent(t *testing.T, fail error) *agentRun {
+	t.Helper()
+	config.SetConfigDirForTest(t, t.TempDir())
+	r := &agentRun{t: t, done: make(chan error, 1), fail: fail}
+	r.agent = &Agent{
+		State: func(s DesktopState) { r.mu.Lock(); r.state = s; r.mu.Unlock() },
+		Frame: func(view string) { r.mu.Lock(); r.frames++; r.lastView = view; r.mu.Unlock() },
+		Left:  func() { r.mu.Lock(); r.left++; r.mu.Unlock() },
+	}
+	build := func(_ context.Context, _ BuildProgress, sessionID, _ string) (*ConversationRuntime, error) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.fail != nil {
+			return nil, r.fail
+		}
+		r.built = append(r.built, sessionID)
+		if sessionID == "" {
+			sessionID = fmt.Sprintf("new-%d", len(r.built))
+		}
+		rt := fakeRuntime()
+		rt.SessionID, rt.SessionCfg = sessionID, &config.Config{}
+		rt.Persist = func() { r.mu.Lock(); r.saved = append(r.saved, sessionID); r.mu.Unlock() }
+		rt.Cleanup = func() { r.mu.Lock(); r.cleaned = append(r.cleaned, sessionID); r.mu.Unlock() }
+		return rt, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.stop = cancel
+	go func() { r.done <- r.agent.Run(ctx, &config.Config{}, build) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-r.done:
+		case <-time.After(5 * time.Second):
+		}
+	})
+	return r
+}
+
+// until waits for what is true of the run, sending the agent something to
+// publish state on while it waits.
+func (r *agentRun) until(what string, ok func() bool) {
+	r.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		got := ok()
+		r.mu.Unlock()
+		if got {
+			return
+		}
+		select {
+		case err := <-r.done:
+			r.done <- err
+			r.t.Fatalf("the agent stopped (%v) waiting for: %s", err, what)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.t.Fatalf("never: %s (built %q, cleaned %q, state session %q)", what, r.built, r.cleaned, r.state.SessionID)
+}
+
+func (r *agentRun) end() error {
+	r.t.Helper()
+	r.stop()
+	select {
+	case err := <-r.done:
+		r.done <- err
+		return err
+	case <-time.After(5 * time.Second):
+		r.t.Fatal("the agent did not stop")
+		return nil
+	}
+}
+
+// Leaving for another model rebuilds the conversation inside the agent. It
+// is the same session, the agent is still there, and what is saved at the
+// end is the conversation it has then.
+func TestAgentOutlivesARebuildOfItsConversation(t *testing.T) {
+	r := startAgent(t, nil)
+	r.agent.Send(WatchMsg(1))
+	r.until("the first conversation", func() bool { return r.state.SessionID == "new-1" })
+
+	r.agent.Send(returnToMenuMsg{restart: true})
+	r.until("the conversation built again on its session", func() bool {
+		return len(r.built) == 2 && r.built[1] == "new-1" && len(r.cleaned) == 1 && r.state.SessionID == "new-1" && !r.state.Busy
+	})
+
+	// The person asking to go still only closes the window, after a rebuild
+	// that made the app anew.
+	r.agent.Send(AttachMsg{Width: 80, Height: 24})
+	r.until("a drawn screen", func() bool { return r.frames > 0 && r.lastView != "" })
+	r.agent.Send(quitMsg{})
+	r.until("the window let go", func() bool { return r.left == 1 })
+	r.agent.Send(AttachMsg{Width: 90, Height: 30})
+	r.until("a window again", func() bool { return r.frames > 1 })
+	r.agent.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	r.until("the window let go by ctrl+c", func() bool { return r.left == 2 })
+
+	if err := r.end(); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if strings.Join(r.cleaned, ",") != "new-1,new-1" || len(r.saved) < 2 {
+		t.Fatalf("at the end: cleaned %q, saved %q", r.cleaned, r.saved)
+	}
+}
+
+// A window closed on the list of saved conversations must not leave an
+// assistant with no conversation: it is not listening then.
+func TestAgentTakesItsConversationBackWhenTheWindowClosesOnTheSessions(t *testing.T) {
+	r := startAgent(t, nil)
+	r.agent.Send(WatchMsg(1))
+	r.until("the first conversation", func() bool { return r.state.SessionID == "new-1" })
+	r.agent.Send(AttachMsg{Width: 80, Height: 24})
+
+	r.agent.Send(returnToMenuMsg{sessions: true})
+	r.until("the conversation saved and put away", func() bool { return len(r.cleaned) == 1 && r.state.SessionID == "" })
+	r.mu.Lock()
+	if len(r.built) != 1 {
+		t.Fatalf("built %q with the window still on the sessions", r.built)
+	}
+	r.mu.Unlock()
+
+	r.agent.Send(DetachMsg())
+	r.until("the conversation that was left, back", func() bool {
+		return len(r.built) == 2 && r.built[1] == "new-1" && r.state.SessionID == "new-1"
+	})
+	if err := r.end(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With nothing watching there is no state to make and no screen to draw.
+func TestAgentDoesNoWatchingWorkUnwatched(t *testing.T) {
+	r := startAgent(t, nil)
+	r.until("the first conversation", func() bool { return len(r.built) == 1 })
+	time.Sleep(300 * time.Millisecond)
+	r.mu.Lock()
+	if r.frames != 0 || r.state.SessionID != "" {
+		t.Fatalf("unwatched: %d frames, state %+v", r.frames, r.state)
+	}
+	r.mu.Unlock()
+	r.agent.Send(WatchMsg(1))
+	r.until("state once watched", func() bool { return r.state.SessionID == "new-1" })
+}
+
+// A conversation that cannot be built ends the run in a way the caller can
+// tell from any other ending, to try again.
+func TestAgentSaysItsConversationCouldNotBeBuilt(t *testing.T) {
+	want := errors.New("model is not there")
+	r := startAgent(t, want)
+	select {
+	case err := <-r.done:
+		r.done <- err
+		var failed *BuildError
+		if !errors.As(err, &failed) || !errors.Is(err, want) {
+			t.Fatalf("error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent kept running with no conversation")
+	}
+}

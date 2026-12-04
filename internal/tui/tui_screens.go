@@ -53,7 +53,7 @@ func (a App) onKey(msg tea.KeyMsg) (App, tea.Cmd, bool) {
 		return a, nil, false // fall through to screen Update
 	}
 	if msg.String() == "ctrl+c" {
-		next, cmd := a.onQuit(quitMsg{})
+		next, cmd := a.onLeave()
 		return next.(App), cmd, true
 	}
 	return a, nil, false
@@ -377,6 +377,16 @@ func (a App) onReturnToMenu(msg returnToMenuMsg) (tea.Model, tea.Cmd) {
 	return a.beginMenuTransition()
 }
 
+// onLeave is the person at the screen asking to go: the end of a terminal
+// app, and only the window closing for an agent that runs without one.
+func (a App) onLeave() (tea.Model, tea.Cmd) {
+	if a.leave != nil {
+		return a, a.leave
+	}
+	return a.onQuit(quitMsg{})
+}
+
+// onQuit ends the app. Callers that mean the person asking to go use onLeave.
 func (a App) onQuit(msg quitMsg) (tea.Model, tea.Cmd) {
 	a.returnToMenu = false
 	if a.screen == screenPickBook {
