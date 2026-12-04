@@ -368,3 +368,18 @@ func (g *mediaGraphics) syncCommand(owner mediaOwner, media *mediaState, places 
 		return mediaPlaced{token, placed}
 	}
 }
+
+// TerminalGraphics says whether the terminal on out draws pictures, and how
+// many pixels one of its cells is (zero if it will not say). It is what a
+// window on an agent tells the agent about itself.
+func TerminalGraphics(env func(string) string, out *os.File) (ok bool, cellWidth, cellHeight int) {
+	if !wantsMediaGraphics(env) || out == nil || !term.IsTerminal(out.Fd()) {
+		return false, 0, 0
+	}
+	cellWidth, cellHeight = terminalCellPixels(out)
+	return true, cellWidth, cellHeight
+}
+
+// FreeTerminalPictures is what a window writes to its terminal as it closes:
+// picture data outlives the program otherwise.
+const FreeTerminalPictures = "\x1b_Ga=d,d=A,q=2\x1b\\"

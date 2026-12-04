@@ -113,6 +113,20 @@ func (s *Server) Frame(view string) {
 	}
 }
 
+// Raw sends bytes for the terminal itself to every terminal attached. They
+// are a picture's data: all of it has to arrive, in order.
+func (s *Server) Raw(data []byte) {
+	line := event(EventRaw, data)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		// Not to a terminal that did not ask: it would print them.
+		if c.terminal && c.graphics {
+			c.queue(line)
+		}
+	}
+}
+
 // Unavailable is shown to every terminal, attached now or later, until the
 // chat next draws: the assistant is up but has no conversation, and why.
 // Keys go nowhere then, so the window's own way out is named, and ctrl+c
@@ -208,7 +222,7 @@ func (s *Server) serve(c *client) {
 			}
 			s.mu.Lock()
 			if r.Method == MethodAttach {
-				c.terminal = true
+				c.terminal, c.graphics = true, r.Graphics
 				if s.notice != "" {
 					c.latest(&c.nextFrame, event(EventFrame, s.notice))
 				}
@@ -220,7 +234,7 @@ func (s *Server) serve(c *client) {
 			}
 			s.mu.Unlock()
 			if r.Method == MethodAttach {
-				s.chat.Send(tui.AttachMsg{Width: r.W, Height: r.H, Profile: r.Profile})
+				s.chat.Send(tui.AttachMsg{Width: r.W, Height: r.H, Profile: r.Profile, Graphics: r.Graphics, CellWidth: r.CellW, CellHeight: r.CellH})
 			} else {
 				s.recount(false)
 			}
@@ -233,6 +247,9 @@ func (s *Server) serve(c *client) {
 			s.mu.Unlock()
 			s.recount(was)
 		case MethodSize:
+			if r.CellW > 0 && r.CellH > 0 {
+				s.chat.Send(tui.CellSizeMsg{Width: r.CellW, Height: r.CellH})
+			}
 			s.chat.Send(tea.WindowSizeMsg{Width: r.W, Height: r.H})
 		case MethodKey:
 			if r.Key == nil {
@@ -270,6 +287,8 @@ type client struct {
 
 	// Guarded by Server.mu.
 	terminal, watching bool
+	// graphics is a terminal that draws pictures and is sent their data.
+	graphics bool
 
 	mu        sync.Mutex
 	wake      chan struct{}
