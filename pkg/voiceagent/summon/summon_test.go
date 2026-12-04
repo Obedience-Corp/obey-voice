@@ -111,3 +111,21 @@ func TestAddressedIgnoresSurroundingCaseAndSpace(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestIsWhatFollowsTheName(t *testing.T) {
+	m := NewMatcher("Nora", []string{"Miss Nora"})
+	for text, want := range map[string]string{
+		"Nora, start over.":       "start over.",
+		"Hey Nora — Start Over":   "start over",
+		"miss nora start over":    "start over",
+		"Nora.":                   "",
+		"start over":              "start over",
+		"  Start over. ":          "start over.",
+		"Norah, start over":       "norah, start over",
+		"hey there nora, goodbye": "hey there nora, goodbye",
+	} {
+		if got := m.Request(text); got != want {
+			t.Errorf("Request(%q) = %q, want %q", text, got, want)
+		}
+	}
+}

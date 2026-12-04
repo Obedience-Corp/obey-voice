@@ -120,6 +120,35 @@ func (m Matcher) Addressed(text string) bool {
 	return ok && m.startsWithName(rest)
 }
 
+// Request returns what text asks for once an opening name, and the one filler
+// allowed in front of it, are taken off: "Hey Nora, start over" is "start
+// over". Text that does not open with a name comes back as it was, less its
+// surrounding space. The result is lower case, for matching against commands.
+func (m Matcher) Request(text string) string {
+	body := trimLead(strings.ToLower(text))
+	after := func(body string) (string, bool) {
+		for _, name := range m.names {
+			if consumed, ok := matchPrefix(body, name); ok {
+				return strings.TrimSpace(trimLead(body[consumed:])), true
+			}
+		}
+		return "", false
+	}
+	if rest, ok := after(body); ok {
+		return rest
+	}
+	fillers := defaultFillers
+	if m.fillers != nil {
+		fillers = m.fillers
+	}
+	if rest, ok := cutFiller(body, fillers); ok {
+		if rest, ok := after(rest); ok {
+			return rest
+		}
+	}
+	return strings.TrimSpace(strings.ToLower(text))
+}
+
 // onlyName reports whether text is one of the names and nothing more, with at
 // most one filler in front: "Juno.", "Hey Juno?". It is the wake word said by
 // itself, with the request still to come.

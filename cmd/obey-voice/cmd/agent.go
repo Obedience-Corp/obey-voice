@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/service"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
 )
 
 // A product's assistant is one long-lived agent: the chat, run with no
@@ -60,7 +62,7 @@ func runAgent(ctx context.Context, out io.Writer) error {
 		if err := enterWorkDir(cfg.WorkDir); err != nil {
 			return err
 		}
-		err = chat.Run(ctx, cfg, followedByPresence(conversationRuntimeBuilder(nil)))
+		err = chat.Run(ctx, cfg, followedByPresence(continuing(lastConversation(cfg), conversationRuntimeBuilder)))
 		var failed *appTUI.BuildError
 		if errors.As(err, &failed) && ctx.Err() == nil {
 			// A window open now, or opened while waiting to try again,
@@ -70,6 +72,58 @@ func runAgent(ctx context.Context, out io.Writer) error {
 		}
 		return err
 	}, notify, out)
+}
+
+// lastConversation is the conversation the agent picks up when it starts:
+// the one it was last in, so that restarting it, or the machine, is not a
+// reason to begin again. Nil when there is none yet.
+//
+// A conversation is saved with the folder it was started in, and one opened
+// by hand goes back there. The agent's own carries on wherever the agent
+// works now: those saved folders came from how an earlier run was started,
+// and following them would leave the work_dir setting dead after the first
+// conversation. A folder chosen for a persona is a choice, and is kept.
+func lastConversation(cfg *config.Config) *session.Session {
+	last := session.Latest()
+	if last == nil {
+		return nil
+	}
+	now := config.WorkDirInfoFrom(cfg)
+	here := config.ConversationDirectory{Dir: now.Dir, Source: string(now.Source)}
+	kept := make(map[string]config.ConversationDirectory)
+	if last.Directories != nil {
+		for id, dir := range last.Directories.Personas {
+			if dir.Source == "persona" || dir.Source == "session" {
+				kept[id] = dir
+			}
+		}
+	}
+	last.Directories = &config.ConversationDirectories{Default: here, Personas: kept}
+	last.WorkDir, last.WorkDirSource = here.Dir, here.Source
+	return last
+}
+
+// continuing builds the agent's first conversation from last, and every
+// later one as the window asks. A saved conversation that can no longer be
+// opened must not keep the agent down, so that one failure starts a new
+// conversation instead. Anything else that fails, a model that is not there
+// yet, is tried again with the same conversation.
+func continuing(last *session.Session, builder func(*session.Session) appTUI.RuntimeBuilder) appTUI.RuntimeBuilder {
+	build := builder(last)
+	return func(ctx context.Context, progress appTUI.BuildProgress, sessionID, personaID string) (*appTUI.ConversationRuntime, error) {
+		picked := last
+		last = nil
+		rt, err := build(ctx, progress, sessionID, personaID)
+		var unusable *appTUI.PersonaBindingError
+		if err == nil || picked == nil || !errors.As(err, &unusable) || unusable.SessionID != picked.ID || ctx.Err() != nil {
+			return rt, err
+		}
+		if sessionID != "" && sessionID != picked.ID {
+			return rt, err
+		}
+		log.Printf("obey-voice: agent: conversation %s cannot be continued, starting a new one: %v", picked.ID, err)
+		return builder(nil)(ctx, progress, "", personaID)
+	}
 }
 
 // followedByPresence has `background status` and the desktop follow each

@@ -161,6 +161,15 @@ func (g *Gate) Names() []string {
 	return g.matcher.Names()
 }
 
+// Request returns what text asks for with an opening name taken off, in lower
+// case. See Matcher.Request.
+func (g *Gate) Request(text string) string {
+	if g == nil {
+		return strings.TrimSpace(strings.ToLower(text))
+	}
+	return g.matcher.Request(text)
+}
+
 // Addressed reports whether text opens with one of the agent's names. It is
 // the matching rule alone: bypass and the follow-up window are not consulted.
 func (g *Gate) Addressed(text string) bool {
