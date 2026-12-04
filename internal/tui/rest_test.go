@@ -1,0 +1,202 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/internal/namegate"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
+)
+
+// scriptedRest is a sleep that ends the way a test says.
+type scriptedRest struct {
+	// idles is how many times idle is called while asleep, after the call
+	// on the way in.
+	idles int
+	// named is whether the name is then heard. If not, the sleep goes on
+	// until the context ends.
+	named bool
+	// nobody is whether the listening that follows ends with nobody having
+	// spoken to the assistant.
+	nobody bool
+	rests  atomic.Int32
+}
+
+func (r *scriptedRest) Rest(ctx context.Context, idle func()) (context.Context, func() bool, bool) {
+	r.rests.Add(1)
+	idle()
+	for i := 0; i < r.idles; i++ {
+		idle()
+	}
+	if ctx.Err() != nil {
+		return nil, nil, false
+	}
+	if !r.named {
+		<-ctx.Done()
+		return nil, nil, false
+	}
+	listen, cancel := context.WithCancel(ctx)
+	if r.nobody {
+		cancel()
+	}
+	return listen, func() bool { cancel(); return r.nobody }, true
+}
+
+func heardSaying(text string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if ctx.Err() != nil {
+			return "half heard", ctx.Err()
+		}
+		return text, nil
+	}
+}
+
+func TestARestedTurnListensOnceNamed(t *testing.T) {
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return false }, heardSaying("nora, what time is it"))
+	if text != "nora, what time is it" || err != nil || yielded {
+		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
+	}
+}
+
+// Listening that ends with nobody speaking to the assistant is not a failed
+// turn, and what was half heard is dropped.
+func TestARestedTurnThatNobodySpokeInIsSilence(t *testing.T) {
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true, nobody: true}, func() bool { return false }, heardSaying("unused"))
+	if text != "" || err != nil || !yielded {
+		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
+	}
+}
+
+// Asleep, no recogniser is running for finished work to interrupt. The
+// sleep itself gives way, without recognising anything.
+func TestSleepGivesWayToFinishedWork(t *testing.T) {
+	ran := false
+	run := func(context.Context) (string, error) { ran = true; return "", nil }
+	_, err, yielded := restedTurn(context.Background(), &scriptedRest{idles: 1}, func() bool { return true }, run)
+	if err != nil || !yielded || ran {
+		t.Fatalf("err %v, yielded %v, recognised %v", err, yielded, ran)
+	}
+}
+
+// On the way in the driver has just chosen this turn over what is waiting;
+// giving way there would go round at once.
+func TestSleepDoesNotGiveWayOnTheWayIn(t *testing.T) {
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return true }, heardSaying("nora"))
+	if text != "nora" || err != nil || yielded {
+		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
+	}
+}
+
+// Typing while she is asleep cancels the turn, as it cancels one that is
+// listening: that is a cancelled turn and not silence.
+func TestACancelledSleepIsACancelledTurn(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(20*time.Millisecond, cancel)
+	_, err, yielded := restedTurn(ctx, &scriptedRest{}, func() bool { return false }, heardSaying("unused"))
+	if !errors.Is(err, context.Canceled) || yielded {
+		t.Fatalf("err %v, yielded %v", err, yielded)
+	}
+}
+
+// The driver sleeps before a voice turn, treats a sleep that gave way as
+// silence, and starts the next turn, which sleeps again.
+func TestTheDriverSleepsBetweenVoiceTurns(t *testing.T) {
+	rest := &scriptedRest{named: true, nobody: true}
+	m := conversationModel{
+		deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+		voiceEnabled: true, rest: rest,
+	}
+	cmd := m.resumeListening()
+	if cmd == nil || m.turnState != turnVoiceListening {
+		t.Fatal("no voice turn started")
+	}
+	done, ok := cmd().(voiceTurnDoneMsg)
+	if !ok || done.text != "" || done.err != nil || rest.rests.Load() != 1 {
+		t.Fatalf("turn ended %+v after %d rests", done, rest.rests.Load())
+	}
+	if next := m.handleVoiceTurnDone(done); next == nil || m.turnState != turnVoiceListening || m.voiceFailures != 0 {
+		t.Fatalf("after a sleep that gave way: state %v, failures %d", m.turnState, m.voiceFailures)
+	}
+}
+
+// Pressing the talk key is addressing her: its turn does not wait to be named.
+func TestTheTalkKeyDoesNotWaitToBeNamed(t *testing.T) {
+	rest := &scriptedRest{}
+	m := conversationModel{
+		deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+		voiceEnabled: true, rest: rest, talkKeyTurn: new(atomic.Bool),
+	}
+	m.keyOwnsTurn(true)
+	if _, ok := m.dispatchVoiceTurn()().(voiceTurnDoneMsg); !ok || rest.rests.Load() != 0 {
+		t.Fatalf("the talk key's turn rested %d times", rest.rests.Load())
+	}
+}
+
+type restMicrophone struct{ pipeline.CaptureMonitor }
+
+func (restMicrophone) Start(context.Context) error { return nil }
+func (restMicrophone) Stop()                       {}
+func (restMicrophone) Reset()                      {}
+
+// Only an agent sleeps. The chat in a terminal of its own was opened to be
+// talked to, and recognises everything as it always has.
+func TestOnlyAnAgentSleeps(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Command: "nora", StayAwake: time.Minute})
+	listening := 0
+	previous := listenForNames
+	listenForNames = func(*pipeline.Pipeline, *events.Bus, *config.Config, []string, func(error)) (func(), error) {
+		listening++
+		return func() { listening-- }, nil
+	}
+	t.Cleanup(func() { listenForNames = previous })
+
+	for _, agent := range []bool{false, true} {
+		cfg := &config.Config{NameSummonEnabled: true, AcousticNameEnabled: true}
+		app := NewApp(cfg)
+		if agent {
+			app.leave = func() tea.Msg { return nil }
+		}
+		app.conversation.agentName = "Nora"
+		gate, err := namegate.New("Nora", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.conversation.nameSummon = &summonGate{gate: gate, keyTurn: new(atomic.Bool)}
+		rt := fakeRuntime()
+		rt.Voice, rt.SessionCfg = true, cfg
+		rt.Pipeline.Capture = restMicrophone{}
+		app.installRest(rt)
+		if sleeps := app.conversation.rest != nil; sleeps != agent || (listening == 1) != agent {
+			t.Fatalf("agent %v: sleeps %v, keyword listeners %d", agent, sleeps, listening)
+		}
+		if rt.Cleanup != nil {
+			rt.Cleanup()
+		}
+		if listening != 0 {
+			t.Fatalf("agent %v: the keyword listener outlived its conversation", agent)
+		}
+	}
+}
+
+// Falling asleep and waking reach the chat's screen.
+func TestTheChatShowsAsleep(t *testing.T) {
+	m := sizedConversation(t, 100, 30)
+	m.voiceEnabled, m.deps.voice, m.deps.runner = true, true, &fakeTurnRunner{}
+	m.handleEvent(events.Resting{Asleep: true})
+	if !m.asleep || !strings.Contains(stripANSI(m.View()), "asleep") {
+		t.Fatal("asleep is not shown")
+	}
+	m.handleEvent(events.Resting{Asleep: false})
+	if m.asleep || strings.Contains(stripANSI(m.View()), "asleep") {
+		t.Fatal("awake is still shown as asleep")
+	}
+}

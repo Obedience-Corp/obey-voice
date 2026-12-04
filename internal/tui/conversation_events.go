@@ -45,6 +45,10 @@ func (m *conversationModel) handleEvent(e events.Event) {
 	if replyVisible(e) {
 		m.talkReplyStarted()
 	}
+	if resting, ok := e.(events.Resting); ok {
+		m.asleep = resting.Asleep
+		return
+	}
 
 	switch e := e.(type) {
 	case events.ContinuityBudget:
