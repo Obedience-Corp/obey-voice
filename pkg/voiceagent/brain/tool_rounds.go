@@ -18,6 +18,8 @@ const toolTimeAnswerInstruction = "The time budget for this job is nearly used. 
 
 const toolRepeatAnswerInstruction = "The same tool calls kept returning the same results without progress. No more tools are available. Answer now using the results already collected. State what was completed, what remains, and the concrete blocker that stopped progress. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
 
+const toolSameCallAnswerInstruction = "The same tool call was made again and again with nothing else tried in between, and it has not worked. No more tools are available. Answer now using the results already collected. State what was completed, what remains, and the concrete blocker that stopped progress. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
+
 const toolContextAnswerInstruction = "The context for this turn is nearly full. No more tools are available. Answer the user's request now using the results already collected. State what was completed, what remains, and any concrete blocker. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
 
 const toolReportAnswerInstruction = "The user asked for a report on this job. No more tools are available. Stop here and say what is done, what is not, and where anything you made is. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
@@ -25,12 +27,20 @@ const toolReportAnswerInstruction = "The user asked for a report on this job. No
 const (
 	maxRepeatedToolRounds = 3
 	repeatWindowRounds    = 12
+	// maxSameCallRounds is how many rounds in a row a live turn may make
+	// exactly the same calls, whatever they return. A command whose output
+	// carries the time, or the name of a new log file, never returns the
+	// same result twice, so the guard above cannot see it repeat: a live
+	// turn once ran one failing command 73 times in a row that way. In the
+	// conversations that turn was found among, no other went past four.
+	maxSameCallRounds = 5
 )
 
 const (
 	stopRequests = "request limit reached"
 	stopTime     = "worker time budget nearly used"
 	stopRepeat   = "the same tool call kept returning the same result"
+	stopSameCall = "the same tool call was made again and again"
 	stopReport   = "a report was requested"
 	stopContext  = "the context for this turn is nearly full"
 )
@@ -80,6 +90,10 @@ type toolRounds struct {
 	forced ForcedAnswer
 	recent []string
 	stale  int
+	// lastCalls is the previous round's calls, and again how many rounds
+	// in a row have made exactly those.
+	lastCalls string
+	again     int
 	// reporting reports a job asked to stop using tools and answer.
 	reporting func() bool
 }
@@ -127,7 +141,7 @@ func (r *toolRounds) contextFull() bool {
 // request.
 func answerRoundTokens() int {
 	n := 0
-	for _, instruction := range []string{toolContextAnswerInstruction, toolRepeatAnswerInstruction} {
+	for _, instruction := range []string{toolContextAnswerInstruction, toolRepeatAnswerInstruction, toolSameCallAnswerInstruction} {
 		n = max(n, estimateMessageTokens([]api.Message{{Role: "user", Content: instruction}}, nil))
 	}
 	return n
@@ -165,6 +179,7 @@ func (r *toolRounds) redirect() {
 		return
 	}
 	r.instruction, r.forced, r.stop, r.recent, r.stale = "", "", "", nil, 0
+	r.lastCalls, r.again = "", 0
 }
 
 // stopErr describes a final round that produced no usable answer.
@@ -199,7 +214,16 @@ func (r *toolRounds) cutOff(ctx, request context.Context, partial string) error 
 // recurring round separated by new work, such as a test rerun after each edit,
 // is progress. A live turn's forced answer is an ordinary reply; only a
 // worker's is reported as cut short.
+//
+// A live turn must also answer once it has made exactly the same calls
+// maxSameCallRounds times in a row, whatever they returned. A worker may:
+// waiting on something by asking again is part of a job.
 func (r *toolRounds) observe(calls []api.ToolCall, results []string) {
+	if made := canonicalToolCalls(calls); made == r.lastCalls {
+		r.again++
+	} else {
+		r.lastCalls, r.again = made, 1
+	}
 	sig := roundSignature(calls, results)
 	if slices.Contains(r.recent, sig) {
 		r.stale++
@@ -217,6 +241,9 @@ func (r *toolRounds) observe(calls []api.ToolCall, results []string) {
 		if r.worker {
 			r.forced = ForcedByRepeat
 		}
+	}
+	if r.instruction == "" && !r.worker && r.again >= maxSameCallRounds {
+		r.instruction, r.stop = toolSameCallAnswerInstruction, stopSameCall
 	}
 }
 

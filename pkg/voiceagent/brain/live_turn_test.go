@@ -327,6 +327,52 @@ func TestLiveTurnRepeatingOneCallIsStoppedByTheGuard(t *testing.T) {
 	})
 }
 
+// A call whose result is never the same twice, as a failing command's is
+// when its output names a new log file each time, is stopped too: by how
+// often the turn made it, since its results cannot be seen to repeat.
+func TestLiveTurnRepeatingOneCallWithNewResultsIsStopped(t *testing.T) {
+	const answer = "The log keeps changing and never says more, so I stopped reading it."
+	eachMode(t, func(t *testing.T, streaming bool) {
+		dir := t.TempDir()
+		l := newLiveTurns(t, liveDefaults(t), dir)
+		reply := func(n int, req api.ChatRequest) api.ChatResponse {
+			if len(req.Tools) == 0 {
+				return answerResponse(answer)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "run.log"), fmt.Appendf(nil, "failed, see log %d", n), 0o600); err != nil {
+				t.Error(err)
+			}
+			return toolResponse(readFileCall("run.log"))
+		}
+		got, reqs, err := l.run(t.Context(), streaming, "Read the log.", reply)
+		if err != nil || !strings.Contains(got, answer) || len(reqs) != maxSameCallRounds+1 {
+			t.Fatalf("answer=%q err=%v requests=%d", got, err, len(reqs))
+		}
+		last := reqs[len(reqs)-1]
+		if len(last.Tools) != 0 || !hasInstruction(last, toolSameCallAnswerInstruction) {
+			t.Fatalf("the answer did not come from the guard's answer round: tools=%d", len(last.Tools))
+		}
+	})
+}
+
+// A job may ask the same thing again and again: that is how it waits. Other
+// work in between starts a live turn's count again.
+func TestTheSameCallLimitIsForLiveTurnsMakingNothingElse(t *testing.T) {
+	poll, other := readFileCall("status"), readFileCall("other")
+	worker := &toolRounds{worker: true}
+	live := &toolRounds{}
+	for i := range maxSameCallRounds * 3 {
+		worker.observe(poll, []string{fmt.Sprint(i)})
+		if i%(maxSameCallRounds-1) == 0 {
+			live.observe(other, []string{fmt.Sprint(i)})
+		}
+		live.observe(poll, []string{fmt.Sprint(i)})
+	}
+	if worker.instruction != "" || live.instruction != "" {
+		t.Fatalf("stopped: worker %q, live %q", worker.stop, live.stop)
+	}
+}
+
 // A request that generates past ollama_response_tokens, after a tool round,
 // ends the turn with the output-limit result and is not continued.
 func TestLiveTurnRunawayRequestEndsWithOutputLimit(t *testing.T) {

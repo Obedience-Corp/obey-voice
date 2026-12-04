@@ -705,6 +705,11 @@ job did not finish and why. In the `voice_work_enabled` inbox the result is
 `partial` with the limitation "cut short: …". If the worker writes no answer in
 that round, the job fails with the reason, as before.
 
+A live turn also answers after making the same call five times in a row,
+whatever it returned. A worker does not: asking the same thing again is how a
+job waits, so a worker whose failing command prints something new each time
+is stopped only by its time or request limit.
+
 That guard compares each call together with its result, and a `run_command`
 result repeats the command, so a worker that rewords a command (`ls`, `ls -1`,
 `ls | cat`) gets past it even when the output never changes. Nothing stops a job
