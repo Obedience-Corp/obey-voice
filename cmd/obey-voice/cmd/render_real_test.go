@@ -459,3 +459,62 @@ func TestRenderVoiceIsConsistentAcrossTheChain(t *testing.T) {
 		}
 	}
 }
+
+// The reported failure: the app was left on qwen3-tts, and a script asking for
+// a Phonon voice at normal speed got "qwen3-tts does not support --speed".
+// --tts-provider picks the engine for the one call.
+func TestResolveRenderTTSConfigUsesTheNamedEngine(t *testing.T) {
+	cfg := &config.Config{TTSProvider: "qwen3-tts", QwenTTSMode: "customvoice", QwenTTSVoice: "Vivian", QwenTTSLanguage: "Auto"}
+	opts := render.Options{Provider: "OpenAI-Speech", Voice: "Miles", Speed: 1}
+	if err := resolveRenderTTSConfig(cfg, &opts); err != nil {
+		t.Fatalf("resolveRenderTTSConfig() error = %v", err)
+	}
+	if cfg.TTSProvider != config.OpenAISpeechProviderName {
+		t.Errorf("engine = %q, want %q", cfg.TTSProvider, config.OpenAISpeechProviderName)
+	}
+	if got := config.TTSVoiceFor(cfg, cfg.TTSProvider); got != "Miles" {
+		t.Errorf("synth voice = %q, want Miles", got)
+	}
+	if cfg.QwenTTSVoice != "Vivian" {
+		t.Errorf("qwen voice changed to %q; a voice for another engine must not land on Qwen's key", cfg.QwenTTSVoice)
+	}
+	if opts.TTSProvider != config.OpenAISpeechProviderName || opts.TTSVoice != "Miles" || opts.Speed != 1 {
+		t.Errorf("manifest metadata = provider %q voice %q speed %v", opts.TTSProvider, opts.TTSVoice, opts.Speed)
+	}
+	if id := synthIdentityFor(cfg); !strings.HasPrefix(id, config.OpenAISpeechProviderName) {
+		t.Errorf("resume identity %q does not name the requested engine", id)
+	}
+}
+
+func TestResolveRenderTTSConfigRejectsAnUnknownEngine(t *testing.T) {
+	cfg := &config.Config{TTSProvider: "kokoro"}
+	opts := render.Options{Provider: "phonon"}
+	err := resolveRenderTTSConfig(cfg, &opts)
+	if err == nil || !strings.Contains(err.Error(), "openai-speech") {
+		t.Fatalf("error = %v, want one that lists the engines", err)
+	}
+	if cfg.TTSProvider != "kokoro" {
+		t.Errorf("engine changed to %q on a refused override", cfg.TTSProvider)
+	}
+}
+
+func TestResolveRenderTTSConfigQwenSpeed(t *testing.T) {
+	for _, tt := range []struct {
+		speed   float64
+		wantErr bool
+	}{
+		{speed: 0},
+		{speed: 1},
+		{speed: 1.2, wantErr: true},
+	} {
+		cfg := &config.Config{TTSProvider: "qwen3-tts", QwenTTSMode: "customvoice", SpeechSpeed: 1.1}
+		opts := render.Options{Speed: tt.speed}
+		err := resolveRenderTTSConfig(cfg, &opts)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("speed %v: error = %v, wantErr %v", tt.speed, err, tt.wantErr)
+		}
+		if err == nil && (cfg.SpeechSpeed != 0 || opts.Speed != 0) {
+			t.Errorf("speed %v: qwen render carries speed cfg=%v opts=%v, want model-native", tt.speed, cfg.SpeechSpeed, opts.Speed)
+		}
+	}
+}

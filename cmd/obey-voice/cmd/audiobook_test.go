@@ -201,6 +201,7 @@ func TestAudiobookPreviewJSONEmitsStableFields(t *testing.T) {
 		"format":         "epub",
 		"output_dir":     "out/book",
 		"manifest":       "out/book/manifest.json",
+		"tts_provider":   "",
 		"voice":          "bf_alice",
 		"language":       "",
 		"speed":          1.0,
@@ -282,5 +283,21 @@ func TestResolveLibraryBookMOBIOnly(t *testing.T) {
 	_, _, err := resolveLibraryBook(context.Background(), client, "M")
 	if err == nil || !contains(err.Error(), "supported format") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A preview for another engine must route the voice to that engine's key and
+// print a command that renders with it, not with the saved engine.
+func TestAudiobookPreviewNamesTheRequestedEngine(t *testing.T) {
+	out, err := runAudiobook(t, forbidRender(t), fixedQwenConfig(),
+		"preview", "book.epub", "--out-dir", "out/book",
+		"--tts-provider", "openai-speech", "--voice", "Miles")
+	if err != nil {
+		t.Fatalf("audiobook preview error = %v", err)
+	}
+	for _, want := range []string{"engine:   openai-speech", "voice:    Miles", "--tts-provider openai-speech --voice Miles"} {
+		if !contains(out, want) {
+			t.Errorf("preview output missing %q:\n%s", want, out)
+		}
 	}
 }

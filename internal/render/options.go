@@ -36,6 +36,9 @@ type Options struct {
 	Voice    string  // override the configured TTS voice
 	Language string  // override the configured Qwen synthesis language
 	Speed    float64 // override the configured speech speed (0 = use config)
+	// Provider overrides the configured TTS engine for this call only; it is
+	// never saved.
+	Provider string
 	// TTS* fields are resolved provider metadata populated by the command
 	// layer. They are written to manifests without storing private reference
 	// audio or transcript content.

@@ -251,52 +251,9 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 	if err != nil {
 		return nil, nil, err
 	}
-	cliVoice, cliLanguage, cliSpeed := opts.Voice, opts.Language, opts.Speed
-	applyVoiceOverrides(cfg, opts)
-	// A book render is hours of synthesis that must be reproducible from its
-	// manifest: it renders on this computer even when conversations offload to
-	// a speech worker (spec/10 §3).
-	cfg.TTSPlace = config.TTSPlaceLocal
-	if strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), "qwen3-tts") {
-		if cliSpeed > 0 {
-			return nil, nil, errors.New("render: qwen3-tts does not support --speed")
-		}
-		// The shared speed default is Kokoro-specific. Managed Qwen does honor
-		// the selected preset voice, but still uses model-native speed.
-		cfg.TTSVoice = ""
-		cfg.SpeechSpeed = 0
-		opts.Speed = 0
-		if cliVoice != "" {
-			cfg.QwenTTSVoice = cliVoice
-			opts.Voice = cliVoice
-		}
-		if strings.TrimSpace(cfg.QwenTTSVoice) == "" {
-			cfg.QwenTTSVoice = managedqwen.DefaultVoice
-			opts.Voice = cfg.QwenTTSVoice
-		}
-		if cliLanguage != "" {
-			cfg.QwenTTSLanguage = cliLanguage
-			opts.Language = cliLanguage
-		}
-		if strings.TrimSpace(cfg.QwenTTSLanguage) == "" {
-			cfg.QwenTTSLanguage = managedqwen.DefaultLanguage
-			opts.Language = cfg.QwenTTSLanguage
-		}
-		if err := config.ValidateQwenTTSConfig(cfg); err != nil {
-			return nil, nil, fmt.Errorf("render: qwen3-tts configuration: %w", err)
-		}
-		if name, _, ok := managedqwen.ResolveVoice(cfg.QwenTTSVoice); ok {
-			cfg.QwenTTSVoice = name
-			opts.Voice = name
-		}
-		if language, ok := managedqwen.CanonicalLanguage(cfg.QwenTTSLanguage); ok {
-			cfg.QwenTTSLanguage = language
-			opts.Language = language
-		}
-	} else if cliLanguage != "" {
-		return nil, nil, errors.New("render: --language is supported only by qwen3-tts")
+	if err := resolveRenderTTSConfig(cfg, opts); err != nil {
+		return nil, nil, err
 	}
-	populateTTSMetadata(opts, cfg)
 	if err := config.EnsureRuntimeAssets(ctx, cfg, config.AssetRequest{NeedTTS: true}, nil); err != nil {
 		return nil, nil, fmt.Errorf("render: TTS assets: %w", err)
 	}
@@ -323,6 +280,63 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 		referenceAudio:      cfg.QwenTTSReferenceAudio,
 		referenceTranscript: cfg.QwenTTSReferenceText,
 	}, cleanup, nil
+}
+
+// resolveRenderTTSConfig applies the render's CLI overrides to the loaded
+// config, in memory only, and records the effective values in opts.
+func resolveRenderTTSConfig(cfg *config.Config, opts *render.Options) error {
+	if err := applyRenderProvider(cfg, opts); err != nil {
+		return err
+	}
+	cliVoice, cliLanguage, cliSpeed := opts.Voice, opts.Language, opts.Speed
+	applyVoiceOverrides(cfg, opts)
+	// A book render is hours of synthesis that must be reproducible from its
+	// manifest: it renders on this computer even when conversations offload to
+	// a speech worker (spec/10 §3).
+	cfg.TTSPlace = config.TTSPlaceLocal
+	if strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), "qwen3-tts") {
+		// Qwen speaks at its model's own pace, so only a speed other than
+		// normal asks for something it cannot do.
+		if cliSpeed > 0 && cliSpeed != 1 {
+			return errors.New("render: qwen3-tts does not support --speed")
+		}
+		// The shared speed default is Kokoro-specific. Managed Qwen does honor
+		// the selected preset voice, but still uses model-native speed.
+		cfg.TTSVoice = ""
+		cfg.SpeechSpeed = 0
+		opts.Speed = 0
+		if cliVoice != "" {
+			cfg.QwenTTSVoice = cliVoice
+			opts.Voice = cliVoice
+		}
+		if strings.TrimSpace(cfg.QwenTTSVoice) == "" {
+			cfg.QwenTTSVoice = managedqwen.DefaultVoice
+			opts.Voice = cfg.QwenTTSVoice
+		}
+		if cliLanguage != "" {
+			cfg.QwenTTSLanguage = cliLanguage
+			opts.Language = cliLanguage
+		}
+		if strings.TrimSpace(cfg.QwenTTSLanguage) == "" {
+			cfg.QwenTTSLanguage = managedqwen.DefaultLanguage
+			opts.Language = cfg.QwenTTSLanguage
+		}
+		if err := config.ValidateQwenTTSConfig(cfg); err != nil {
+			return fmt.Errorf("render: qwen3-tts configuration: %w", err)
+		}
+		if name, _, ok := managedqwen.ResolveVoice(cfg.QwenTTSVoice); ok {
+			cfg.QwenTTSVoice = name
+			opts.Voice = name
+		}
+		if language, ok := managedqwen.CanonicalLanguage(cfg.QwenTTSLanguage); ok {
+			cfg.QwenTTSLanguage = language
+			opts.Language = language
+		}
+	} else if cliLanguage != "" {
+		return errors.New("render: --language is supported only by qwen3-tts")
+	}
+	populateTTSMetadata(opts, cfg)
+	return nil
 }
 
 func populateTTSMetadata(opts *render.Options, cfg *config.Config) {
