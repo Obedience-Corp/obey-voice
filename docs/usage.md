@@ -284,8 +284,10 @@ A live Ollama turn that works with its own tools keeps going until the work is
 done; there is no limit on its number of tool rounds. It gets one final model
 request with tools disabled, to answer from the collected results and explain
 any blockers, when it repeats the same tool call with the same result three
-times with nothing new in between, or when its context window has no room for
-another tool round. Press `Esc`, send a new message or press the talk key to
+times with nothing new in between, when it makes the same tool call five times
+in a row whatever came back, or when its context window has no room for
+another tool round. The second catches a failing command whose output is never
+the same twice, such as one that names a new log file each time. Press `Esc`, send a new message or press the talk key to
 stop it: a running command is stopped and the rest of that round's tool calls
 do not run.
 Workers keep their request, runtime and token budgets. A failed or empty final
