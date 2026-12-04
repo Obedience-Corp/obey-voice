@@ -70,6 +70,14 @@ func runPrograms(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilde
 }
 
 func runProgram(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, startInConversation bool, program func(App) (tea.Model, error)) (bool, error) {
+	return runApp(cfg, build, meeting, startInConversation, true, program)
+}
+
+// runApp is runProgram with a say in whether the program owns a terminal.
+// One that does not keeps standard error where it is: there is no screen for
+// native libraries to draw over, and a service's log is where its crash
+// should be found.
+func runApp(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, startInConversation, ownsTerminal bool, program func(App) (tea.Model, error)) (bool, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -93,11 +101,13 @@ func runProgram(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder
 	// an unrecovered panic on a different goroutine (a pipeline or TTS worker,
 	// for instance) still crashes with fd 2 pointed at the log file — its
 	// stack trace lands in native-diagnostics.log instead of the terminal.
-	restoreDiagnostics, err := redirectNativeDiagnostics(DiagnosticsLogPath())
-	if err != nil {
-		return false, fmt.Errorf("redirect native diagnostics: %w", err)
+	if ownsTerminal {
+		restoreDiagnostics, err := redirectNativeDiagnostics(DiagnosticsLogPath())
+		if err != nil {
+			return false, fmt.Errorf("redirect native diagnostics: %w", err)
+		}
+		defer func() { _ = restoreDiagnostics() }()
 	}
-	defer func() { _ = restoreDiagnostics() }()
 
 	// Force dark + truecolor before Bubble Tea can issue OSC queries that
 	// hang or mis-detect on bare PTYs (VHS/ttyd). Same pattern as festival.

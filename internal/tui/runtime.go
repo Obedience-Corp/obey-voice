@@ -73,6 +73,15 @@ type ConversationRuntime struct {
 	Cleanup         func() // tears down pipeline resources and saves the session
 }
 
+// BuildError is a conversation that could not be built: a missing model, a
+// reply provider that is not running. It is what ends the app with nothing
+// else wrong, so something that keeps an assistant up can tell it from a
+// failure to shut down cleanly, and try again.
+type BuildError struct{ Err error }
+
+func (e *BuildError) Error() string { return e.Err.Error() }
+func (e *BuildError) Unwrap() error { return e.Err }
+
 // PersonaBindingError identifies a startup failure caused by an unavailable
 // or invalid persona binding. App can return to the chooser while preserving
 // the fatal handling for unrelated runtime construction failures.

@@ -1,0 +1,296 @@
+package tui
+
+import (
+	"context"
+	"io"
+	"sync"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
+
+// An assistant that is one long-lived agent runs the chat with no terminal
+// of its own. Windows come and go: a terminal attaches, is sent the chat's
+// drawn screen, and sends back key presses; anything else reads the state the
+// desktop app reads and sends the actions it sends. The chat is the same one
+// the terminal runs, built the same way, so leaving for another session or
+// another model rebuilds the conversation inside the agent.
+
+// Agent is the chat with no terminal. Set what it reports to before Run.
+type Agent struct {
+	// State receives snapshots while something is watching (WatchMsg). It
+	// must return promptly and never call Send.
+	State func(DesktopState)
+	// Frame receives the chat's drawn screen each time it changes while a
+	// window is attached. The same rules as State.
+	Frame func(view string)
+	// Left is told when the person at the window asked to leave. The agent
+	// has already let go of the window. It may call Send.
+	Left func()
+
+	mu      sync.Mutex
+	program *tea.Program
+	// Who is looking, kept here as well as in the running chat: Run ends
+	// when a conversation cannot be built and is called again, and the
+	// window that was open through that is still open.
+	watchers WatchMsg
+	window   *AttachMsg
+	// session is the conversation last held, which a Run after a failed
+	// build goes back to.
+	session string
+}
+
+// AttachMsg puts a terminal window of this size on the chat. Profile is the
+// window's colour support as a termenv profile number. There is one window:
+// a second attach takes over the size and the colours.
+type AttachMsg struct {
+	Width, Height int
+	Profile       int
+}
+
+// DetachMsg takes the window away.
+func DetachMsg() tea.Msg { return detachMsg{} }
+
+// WatchMsg is how many clients are reading State. With none, and no window,
+// the agent does no work on a timer.
+type WatchMsg int
+
+// ShutdownMsg ends the agent, as cancelling Run's context does.
+func ShutdownMsg() tea.Msg { return shutdownMsg{} }
+
+type detachMsg struct{ asked bool }
+
+// agentStartedMsg has a chat that has just started ask who is looking.
+type agentStartedMsg struct{}
+
+const (
+	// The size the chat is laid out at before any window has attached.
+	agentWidth, agentHeight = 100, 40
+)
+
+// Send hands the chat a message: a key press, a mouse event or a resize from
+// the attached window, AttachMsg, DetachMsg, WatchMsg, or a DesktopAction.
+// It is dropped when the agent is not running.
+func (g *Agent) Send(msg tea.Msg) {
+	g.mu.Lock()
+	switch msg := msg.(type) {
+	case WatchMsg:
+		g.watchers = msg
+	case AttachMsg:
+		g.window = &msg
+	case detachMsg:
+		g.window = nil
+	case tea.WindowSizeMsg:
+		if g.window != nil {
+			g.window.Width, g.window.Height = msg.Width, msg.Height
+		}
+	}
+	p := g.program
+	g.mu.Unlock()
+	if p != nil {
+		// In order: these are key presses.
+		p.Send(msg)
+	}
+}
+
+func (g *Agent) set(p *tea.Program) {
+	g.mu.Lock()
+	g.program = p
+	g.mu.Unlock()
+}
+
+// looking is who is looking now, for a chat that has just started.
+func (g *Agent) looking() (WatchMsg, *AttachMsg) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.window == nil {
+		return g.watchers, nil
+	}
+	window := *g.window
+	return g.watchers, &window
+}
+
+// Run is the chat until ctx ends or ShutdownMsg arrives, and the saving and
+// teardown after it. A conversation that could not be built ends it with a
+// *BuildError, for the caller to try again.
+func (g *Agent) Run(ctx context.Context, cfg *config.Config, build RuntimeBuilder) error {
+	_, err := runApp(cfg, build, nil, true, false, func(app App) (tea.Model, error) {
+		app.leave = func() tea.Msg {
+			g.mu.Lock()
+			g.window = nil
+			g.mu.Unlock()
+			return detachMsg{asked: true}
+		}
+		model := desktopModel{
+			app: app, publish: g.State,
+			agent: &agentWindow{frame: g.Frame, left: g.Left, looking: g.looking, held: g.hold},
+			initial: tea.Sequence(
+				func() tea.Msg { return tea.WindowSizeMsg{Width: agentWidth, Height: agentHeight} },
+				tea.Batch(
+					func() tea.Msg { return startPipelineMsg{sessionID: g.held()} },
+					app.meetingSweep,
+					func() tea.Msg { return agentStartedMsg{} },
+				),
+			),
+		}
+		p := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler(),
+			tea.WithFilter(keepRunning))
+		g.set(p)
+		defer g.set(nil)
+		// By message and not by context: the app makes itself a new run
+		// context every time it rebuilds the conversation.
+		stop := context.AfterFunc(ctx, func() { p.Send(shutdownMsg{}) })
+		defer stop()
+		final, err := p.Run()
+		// The app as it ended, which after a change of session is not the
+		// one this started with: its conversation is the one to save.
+		if m, ok := final.(desktopModel); ok {
+			return m.app, err
+		}
+		return app, err
+	})
+	return err
+}
+
+// keepRunning is the last word on what ends an agent. Screens that end a
+// terminal app by quitting it outright mean the person is done with the
+// window; only the app's own shutdown stops the program.
+func keepRunning(model tea.Model, msg tea.Msg) tea.Msg {
+	if _, quit := msg.(tea.QuitMsg); !quit {
+		return msg
+	}
+	if m, ok := model.(desktopModel); ok && !m.app.quitting {
+		return detachMsg{asked: true}
+	}
+	return msg
+}
+
+func (g *Agent) hold(session string) {
+	g.mu.Lock()
+	g.session = session
+	g.mu.Unlock()
+}
+
+func (g *Agent) held() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.session
+}
+
+// agentWindow is what an agent's headless model knows about who is looking.
+// It is shared by every copy of the model, which Bubble Tea passes by value.
+type agentWindow struct {
+	frame func(string)
+	left  func()
+	// looking is who the Agent knows to be looking, which a chat started
+	// again after a failed build has not been told.
+	looking func() (WatchMsg, *AttachMsg)
+	// held is told the conversation the agent has, each time it changes.
+	held func(session string)
+
+	attached bool
+	watchers int
+	ticking  bool
+	lastView string
+	// session is the conversation last held, and restore says a window was
+	// closed and the agent has yet to make sure there is a conversation to
+	// come back to.
+	session string
+	restore bool
+}
+
+func (w *agentWindow) watched() bool { return w.attached || w.watchers > 0 }
+
+// tick starts the timer that keeps state and the screen fresh, if something
+// is watching and it is not already running.
+func (w *agentWindow) tick() tea.Cmd {
+	if w.ticking || !w.watched() {
+		return nil
+	}
+	w.ticking = true
+	return desktopTimer()
+}
+
+// agentUpdate takes the messages that are about the agent's windows and not
+// about the chat.
+func (m *desktopModel) agentUpdate(msg tea.Msg) (handled bool, cmd tea.Cmd) {
+	w := m.agent
+	if w == nil {
+		return false, nil
+	}
+	switch msg := msg.(type) {
+	case agentStartedMsg:
+		watchers, window := w.looking()
+		w.watchers = max(int(watchers), 0)
+		if window != nil {
+			return m.agentUpdate(*window)
+		}
+		return true, w.tick()
+	case AttachMsg:
+		w.attached, w.lastView, w.restore = true, "", false
+		// Colour is one setting for the process: the last window wins.
+		lipgloss.SetHasDarkBackground(true)
+		lipgloss.SetColorProfile(termenv.Profile(msg.Profile))
+		next, resize := m.app.Update(tea.WindowSizeMsg{Width: msg.Width, Height: msg.Height})
+		m.app = next.(App)
+		return true, tea.Batch(resize, w.tick())
+	case detachMsg:
+		var told tea.Cmd
+		if w.attached && msg.asked && w.left != nil {
+			// From a command: Left may send, and nothing is read while
+			// this update runs.
+			left := w.left
+			told = func() tea.Msg { left(); return nil }
+		}
+		w.attached, w.restore = false, true
+		return true, told
+	case WatchMsg:
+		w.watchers = max(int(msg), 0)
+		if !w.watched() {
+			// The last client may have left the chat on Settings or the
+			// saved sessions, as a window can.
+			w.restore = true
+		}
+		return true, w.tick()
+	}
+	return false, nil
+}
+
+// agentAfter runs after every update. With no window, an agent must not be
+// left without a conversation: a window closed on the saved sessions, or on
+// Settings with the microphone held, would leave an assistant that is not
+// listening. It also sends the window its screen.
+func (m *desktopModel) agentAfter() tea.Cmd {
+	w, a := m.agent, m.app
+	if a.runtime != nil && a.runtime.SessionID != w.session {
+		w.session = a.runtime.SessionID
+		if w.held != nil {
+			w.held(w.session)
+		}
+	}
+	var cmd tea.Cmd
+	if w.restore && !w.attached && !a.quitting && !a.returnToMenu {
+		// Tried once for each window that closes: a conversation that
+		// cannot be built must not be built again and again.
+		w.restore = false
+		switch {
+		case a.screen == screenConversation:
+			// There already, or being built.
+		case a.runtime != nil:
+			cmd = m.backToConversation()
+		default:
+			next, start := a.Update(startPipelineMsg{sessionID: w.session})
+			m.app, cmd = next.(App), start
+		}
+	}
+	if w.attached && w.frame != nil {
+		if view := m.app.View(); view != w.lastView {
+			w.lastView = view
+			w.frame(view)
+		}
+	}
+	return cmd
+}
