@@ -46,6 +46,9 @@ type meetingRoutePlan struct {
 // App is the top-level bubbletea model.
 type App struct {
 	screen screen
+	// userQuit, when set, replaces quitting for a person at an attached window
+	// (SPIKE WI-b8d676).
+	userQuit tea.Cmd
 	// cfg is mutated only on the bubbletea Update goroutine (settings, audiobook,
 	// library screens write its fields directly). It is never handed to a live
 	// pipeline/brain goroutine: conversationRuntimeBuilder takes an independent
@@ -235,8 +238,9 @@ type startPipelineMsg struct {
 	personaName string
 }
 
-// quitMsg signals the app should exit.
-type quitMsg struct{}
+// quitMsg signals the app should exit. final is the host shutting down, as
+// opposed to the person at the window asking to leave (SPIKE WI-b8d676).
+type quitMsg struct{ final bool }
 
 func quitCmd() tea.Cmd {
 	return func() tea.Msg { return quitMsg{} }

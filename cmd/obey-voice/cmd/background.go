@@ -129,6 +129,7 @@ Opening the chat (%[2]s) pauses it until the chat closes. Starting at login
 is built for Linux so far; elsewhere, '%[2]s background run' in a terminal
 is the same assistant for as long as the terminal stays open.`, name, command),
 	}
+	background.AddCommand(newAgentSpikeCmds()...)
 	background.AddCommand(
 		&cobra.Command{
 			Use:   "run",

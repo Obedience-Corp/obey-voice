@@ -140,6 +140,10 @@ type desktopModel struct {
 	initial          tea.Cmd
 	publish          func(DesktopState)
 	last             time.Time
+	// SPIKE (WI-b8d676): a terminal attached to this headless chat.
+	frame    func(view string, detached bool)
+	attached bool
+	lastView string
 }
 
 func (m desktopModel) Init() tea.Cmd { return tea.Batch(m.initial, desktopTimer()) }
@@ -152,6 +156,10 @@ func desktopTimer() tea.Cmd {
 // have received a bounded drain and Cleanup has run. publish must return
 // promptly and never call Send synchronously. No terminal escape sequences or terminal reads are used.
 func StartDesktopController(ctx context.Context, rt *ConversationRuntime, publish func(DesktopState)) *DesktopController {
+	return startHeadless(ctx, rt, publish, nil)
+}
+
+func startHeadless(ctx context.Context, rt *ConversationRuntime, publish func(DesktopState), frame func(string, bool)) *DesktopController {
 	ctx, cancel := context.WithCancel(ctx)
 	cfg := *rt.SessionCfg
 	a := newApp(&cfg, nil, nil)
@@ -160,7 +168,11 @@ func StartDesktopController(ctx context.Context, rt *ConversationRuntime, publis
 	a.width, a.height = 100, 40
 	a, _ = a.onWindowSize(tea.WindowSizeMsg{Width: 100, Height: 40})
 	ready, initial := a.onRuntimeReady(runtimeReadyMsg{rt: rt})
-	model := desktopModel{app: ready.(App), rt: rt, initial: initial, publish: publish}
+	model := desktopModel{app: ready.(App), rt: rt, initial: initial, publish: publish, frame: frame}
+	if frame != nil {
+		forceTUIColorProfile()
+		model.app.userQuit = func() tea.Msg { return detachMsg{} }
+	}
 	p := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
 	d := &DesktopController{program: p, done: make(chan error, 1)}
 	go func() {
@@ -169,7 +181,7 @@ func StartDesktopController(ctx context.Context, rt *ConversationRuntime, publis
 		if !ok {
 			m = model
 		}
-		_, _ = m.app.onQuit(quitMsg{})
+		_, _ = m.app.onQuit(quitMsg{final: true})
 		cancel()
 		// Save before waiting on hardware or helper teardown, as the TUI does.
 		rt.Persist()
@@ -178,15 +190,25 @@ func StartDesktopController(ctx context.Context, rt *ConversationRuntime, publis
 		d.done <- err
 		close(d.done)
 	}()
-	go func() { <-ctx.Done(); p.Send(quitMsg{}) }()
+	go func() { <-ctx.Done(); p.Send(quitMsg{final: true}) }()
 	return d
 }
 
 func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// The desktop app has its own text field.
-	m.app.conversation.media.inputElsewhere = true
+	// The desktop app has its own text field; an attached terminal uses the chat's.
+	m.app.conversation.media.inputElsewhere = !m.attached
 	var cmd tea.Cmd
-	if action, ok := msg.(DesktopAction); ok {
+	if at, ok := msg.(AttachMsg); ok {
+		m.attached, m.lastView = true, ""
+		setAttachColor(at.Profile)
+		next, nextCmd := m.app.Update(tea.WindowSizeMsg{Width: at.Width, Height: at.Height})
+		m.app, cmd = next.(App), nextCmd
+	} else if _, ok := msg.(detachMsg); ok {
+		if m.attached && m.frame != nil {
+			m.frame("", true)
+		}
+		m.attached = false
+	} else if action, ok := msg.(DesktopAction); ok {
 		c := &m.app.conversation
 		switch action.Kind {
 		case "audio_reset", "audio_capture_start", "audio_capture_stop":
@@ -344,7 +366,7 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				c.setStatus(err.Error(), true)
 			}
 		case "quit":
-			next, nextCmd := m.app.onQuit(quitMsg{})
+			next, nextCmd := m.app.onQuit(quitMsg{final: true})
 			m.app, cmd = next.(App), nextCmd
 		default:
 			c.setStatus(fmt.Sprintf("Unknown desktop action: %s", action.Kind), true)
@@ -360,6 +382,12 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	} else {
 		next, nextCmd := m.app.Update(msg)
 		m.app, cmd = next.(App), nextCmd
+	}
+	if m.attached && m.frame != nil {
+		if view := m.app.View(); view != m.lastView {
+			m.lastView = view
+			m.frame(view, false)
+		}
 	}
 	if time.Since(m.last) >= 50*time.Millisecond {
 		m.last = time.Now()

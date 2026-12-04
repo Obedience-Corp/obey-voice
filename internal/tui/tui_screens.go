@@ -378,6 +378,11 @@ func (a App) onReturnToMenu(msg returnToMenuMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a App) onQuit(msg quitMsg) (tea.Model, tea.Cmd) {
+	// SPIKE (WI-b8d676): in an attached window, leaving closes the window,
+	// not the agent.
+	if a.userQuit != nil && !msg.final {
+		return a, a.userQuit
+	}
 	a.returnToMenu = false
 	if a.screen == screenPickBook {
 		a.pickBook.cancelResolve()
