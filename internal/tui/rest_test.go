@@ -310,4 +310,12 @@ func TestASpokenCommandMayOpenWithTheName(t *testing.T) {
 			t.Errorf("%q: cleared %v, want %v", text, cleared, want)
 		}
 	}
+	// The name in front of a word that ends a chat is a request to her.
+	m := conversationModel{
+		deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+		voiceEnabled: true, nameSummon: &summonGate{gate: gate},
+	}
+	if m.handleVoiceTurnDone(voiceTurnDoneMsg{text: "Nora, stop."}); m.quitting {
+		t.Error(`"Nora, stop" ended the chat`)
+	}
 }

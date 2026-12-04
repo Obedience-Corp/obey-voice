@@ -448,16 +448,17 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 
 	// Voice commands match post-turn, identical to today: a spoken "goodbye"
 	// has already received its spoken reply before the exit check runs.
+	cmd := app.NormalizeCommand(msg.text)
 	// Someone summoned by name says the name first: "Nora, start over".
-	spoken := msg.text
+	// Clearing only: "Nora, stop" is a request to her, not a goodbye.
+	clear := cmd
 	if m.nameSummon != nil {
-		spoken = m.nameSummon.gate.Request(spoken)
+		clear = app.NormalizeCommand(m.nameSummon.gate.Request(msg.text))
 	}
-	cmd := app.NormalizeCommand(spoken)
 	switch {
 	case app.IsExitCommand(cmd):
 		return m.goodbye()
-	case app.IsClearCommand(cmd):
+	case app.IsClearCommand(clear):
 		if m.selectionPending() {
 			m.commandError("persona selection in progress")
 			return m.resumeListening()
