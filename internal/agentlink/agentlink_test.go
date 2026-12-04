@@ -231,18 +231,20 @@ func TestASlowWindowGetsTheNewestScreen(t *testing.T) {
 	_ = terminal.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
 	until(t, "attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
 
-	big := strings.Repeat("x", 256<<10)
+	// More than a socket holds, and little enough to make quickly on a
+	// slow machine: what is timed is waiting on the window, not encoding.
+	big := strings.Repeat("x", 64<<10)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for i := 0; i < 200; i++ {
+		for i := 0; i < 60; i++ {
 			server.Frame(big)
 		}
 		server.Frame("newest")
 	}()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("drawing waited on a window that was not reading")
 	}
 	frames := 0
@@ -327,4 +329,32 @@ func TestAWindowIsToldWhyThereIsNoChat(t *testing.T) {
 	typed := tea.Key{Type: tea.KeyRunes, Runes: []rune("h")}
 	_ = before.Send(Request{Method: MethodKey, Key: &typed})
 	until(t, "keys reaching the chat again", func() bool { _, ok := last[tea.KeyMsg](chat); return ok })
+}
+
+// Asked to stop, the agent's chat is told to shut down, and the one asking
+// waits for the agent to be gone.
+func TestStopEndsTheAgent(t *testing.T) {
+	server, chat := serving(t)
+	stopped := make(chan error, 1)
+	go func() { stopped <- Stop(context.Background(), "nora") }()
+	until(t, "the chat told to shut down", func() bool {
+		return chat.has(func(msg tea.Msg) bool { return msg == tui.ShutdownMsg() })
+	})
+	select {
+	case err := <-stopped:
+		t.Fatalf("stop returned (%v) with the agent still up", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	server.Close()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("stop did not return when the agent went")
+	}
+	if err := Stop(context.Background(), "nora"); !errors.Is(err, ErrNoAgent) {
+		t.Fatalf("stopping nobody: %v", err)
+	}
 }

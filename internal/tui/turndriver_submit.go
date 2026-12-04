@@ -305,8 +305,7 @@ func (m *conversationModel) submitText(text string) tea.Cmd {
 	cmd := app.NormalizeCommand(text)
 	switch {
 	case app.IsExitCommand(cmd):
-		m.quitting = true
-		return quitCmd()
+		return m.goodbye()
 
 	case app.IsClearCommand(cmd):
 		if m.selectionPending() {
@@ -327,6 +326,17 @@ func (m *conversationModel) submitText(text string) tea.Cmd {
 		m.echoUserTurn(text)
 	}
 	return m.dispatchTextTurn(text)
+}
+
+// goodbye is the person saying or typing that they are done. A terminal chat
+// ends. An agent closes its window and goes on listening: "goodbye" must not
+// leave an assistant that is there all day deaf.
+func (m *conversationModel) goodbye() tea.Cmd {
+	if m.staysUp {
+		return tea.Batch(quitCmd(), m.resumeListening())
+	}
+	m.quitting = true
+	return quitCmd()
 }
 
 func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
@@ -406,6 +416,12 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 		}
 		switch app.ClassifyVoiceTurnFailure(msg.err, m.deps.ctx.Err(), msg.text, m.voiceFailures+1) {
 		case app.VoiceShutdown:
+			if m.staysUp && m.deps.ctx.Err() == nil {
+				// A cancelled turn is the end of a terminal chat. An
+				// agent's conversation is still there: listen again,
+				// after a pause so a turn that keeps ending cannot spin.
+				return tea.Tick(app.RetryBackoff, func(time.Time) tea.Msg { return voiceRetryMsg{} })
+			}
 			m.quitting = true
 			return quitCmd()
 		case app.VoiceFallback:
@@ -435,8 +451,7 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 	cmd := app.NormalizeCommand(msg.text)
 	switch {
 	case app.IsExitCommand(cmd):
-		m.quitting = true
-		return quitCmd()
+		return m.goodbye()
 	case app.IsClearCommand(cmd):
 		if m.selectionPending() {
 			m.commandError("persona selection in progress")

@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 
@@ -14,6 +15,14 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
+
+// microphone is capture from this machine's microphone. Injected and remote
+// audio sources are not it, and a keyword listener cannot hear them.
+type microphone interface {
+	Start(context.Context) error
+	Stop()
+	Reset()
+}
 
 // restUntilNamed makes a product's assistant, left running with no
 // interface, cheap to leave running and deaf to the room: while it is asleep

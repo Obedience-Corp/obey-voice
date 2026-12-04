@@ -155,7 +155,9 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 				bindingErr = &bindingValue
 			}
 		}
-		if bindingErr != nil {
+		// An agent has nobody at a chooser to pick another: it ends as any
+		// conversation that cannot be built does, and is tried again.
+		if bindingErr != nil && a.leave == nil {
 			// A bad/deleted persona is recoverable before the runtime has
 			// opened capture. Return to the chooser and let the next valid
 			// selection start the normal conversation build.

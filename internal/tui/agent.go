@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -65,6 +66,10 @@ type detachMsg struct{ asked bool }
 
 // agentStartedMsg has a chat that has just started ask who is looking.
 type agentStartedMsg struct{}
+
+// frameEvery is the least time between two drawings of the screen for a
+// window.
+const frameEvery = 30 * time.Millisecond
 
 const (
 	// The size the chat is laid out at before any window has attached.
@@ -195,6 +200,10 @@ type agentWindow struct {
 	watchers int
 	ticking  bool
 	lastView string
+	// drawn is when the screen was last drawn for the window. It is drawn
+	// at most once a frame, however many messages arrive; the timer draws
+	// what the last of them left.
+	drawn time.Time
 	// session is the conversation last held, and restore says a window was
 	// closed and the agent has yet to make sure there is a conversation to
 	// come back to.
@@ -286,7 +295,8 @@ func (m *desktopModel) agentAfter() tea.Cmd {
 			m.app, cmd = next.(App), start
 		}
 	}
-	if w.attached && w.frame != nil {
+	if w.attached && w.frame != nil && time.Since(w.drawn) >= frameEvery {
+		w.drawn = time.Now()
 		if view := m.app.View(); view != w.lastView {
 			w.lastView = view
 			w.frame(view)

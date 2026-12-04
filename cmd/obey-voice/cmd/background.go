@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,10 +20,11 @@ import (
 )
 
 // A product's assistant in the background: listening for its name with no
-// window open, the way a home assistant does. `background run` is that
-// conversation. The other commands make it a service of the login session,
-// so it is there from login and comes back if it stops. Obey Voice itself has
-// none of this; the commands are added to a product's tree only.
+// window open. `background run` is the assistant itself, one agent that the
+// chat command opens a window on (agent.go). The other commands make it a
+// service of the login session, so it is there from login and comes back if
+// it stops. Obey Voice itself has none of this; the commands are added to a
+// product's tree only.
 
 // runningAsBackground is set by `background run`. Spoken goodbyes do not end
 // an assistant that is meant to be there all day.
@@ -48,11 +50,11 @@ var (
 	retryStartMax   = time.Minute
 )
 
-// runBackground is the conversation with no interface, kept up. At login the
-// reply provider may not be running yet, and a model can be missing; neither
-// should leave the user with an assistant that is silently not there. It
-// says why in `background status` and on the desktop, and tries again.
-func runBackground(start func() error, notify presence.Notifier, out io.Writer) error {
+// runBackground is the assistant kept up. At login the reply provider may
+// not be running yet, and a model can be missing; neither should leave the
+// user with an assistant that is silently not there. It says why in
+// `background status` and on the desktop, and tries again until ctx ends.
+func runBackground(ctx context.Context, start func() error, notify presence.Notifier, out io.Writer) error {
 	running := config.CurrentProduct()
 	tracker, err := presence.Open(running.Slug, running.Name, notify)
 	if err != nil {
@@ -71,7 +73,12 @@ func runBackground(start func() error, notify presence.Notifier, out io.Writer) 
 		}
 		tracker.Unavailable(failed.Error())
 		fmt.Fprintf(out, "  %s cannot start: %v\n  Trying again in %s.\n", running.Name, failed, wait)
-		time.Sleep(wait)
+		select {
+		case <-ctx.Done():
+			// Told to stop while waiting: not a failure to report.
+			return nil
+		case <-time.After(wait):
+		}
 	}
 }
 
@@ -125,41 +132,12 @@ func newBackgroundCmd() *cobra.Command {
   %[2]s background stop       stop until the next login, or start
   %[2]s background uninstall  stop, and do not start at login
 
-Opening the chat (%[2]s) pauses it until the chat closes. Starting at login
-is built for Linux so far; elsewhere, '%[2]s background run' in a terminal
-is the same assistant for as long as the terminal stays open.`, name, command),
+The chat (%[2]s) is a window on the same assistant: it starts it if it is
+not running, and closing the window leaves it listening. Starting at login
+is built for Linux so far.`, name, command),
 	}
 	background.AddCommand(
-		newAgentCmd(),
-		&cobra.Command{
-			Use:   "run",
-			Short: "Be the background assistant (what the service runs)",
-			Args:  cobra.NoArgs,
-			RunE: func(*cobra.Command, []string) error {
-				// The voice conversation with no interface, whatever the
-				// terminal and flags say, and one that does not quit when
-				// someone says goodbye.
-				skipTUI, textMode, noVoice, runningAsBackground = true, false, false, true
-				absPathFlag(&transcriptLogPath)
-				var notify presence.Notifier
-				if cfg, err := config.Load(); err == nil && cfg.BackgroundNotifications {
-					notify = presence.Desktop(name)
-				}
-				return runBackground(func() error {
-					// Read again on every try: fixing a setting is one way
-					// out of not being able to start.
-					cfg, err := loadConversationSettings()
-					if err != nil {
-						return fmt.Errorf("load config: %w", err)
-					}
-					stampWorkDir(cfg)
-					if err := enterWorkDir(cfg.WorkDir); err != nil {
-						return err
-					}
-					return startPipeline(cfg, nil)
-				}, notify, os.Stdout)
-			},
-		},
+		newBackgroundRunCmd(),
 		&cobra.Command{
 			Use:   "install",
 			Short: "Start at login, and start now",
@@ -223,10 +201,21 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 				if err != nil {
 					return err
 				}
-				if err := svc.Stop(cmd.Context()); err != nil {
+				// A service that is installed is stopped as one, so it is
+				// not started again behind this. One the chat command
+				// started belongs to no service, and is asked to end.
+				err = svc.Stop(cmd.Context())
+				stopped, stopErr := stopAgent(cmd.Context())
+				switch {
+				case stopErr != nil:
+					return stopErr
+				case err != nil && !stopped:
 					return backgroundError(err)
+				case err != nil:
+					fmt.Fprintf(cmd.OutOrStdout(), "%s is stopped. `%s` starts it again.\n", name, command)
+					return nil
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s is stopped. It starts again at the next login, or with `%s background start`.\n", name, command)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is stopped. It starts again at the next login, with `%s background start`, or when `%s` is run.\n", name, command, command)
 				return nil
 			},
 		},
@@ -244,14 +233,14 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 				state, err := svc.Status(cmd.Context())
 				switch {
 				case err != nil && live:
-					// No service here, but one was started by hand.
-					fmt.Fprintln(out, "Running in a terminal.")
+					// No service here: the chat command started it.
+					fmt.Fprintln(out, "Running.")
 				case err != nil:
 					return backgroundError(err)
 				case state.Running:
 					fmt.Fprintf(out, "Running. %s\n", atLogin(state.Enabled))
 				case live:
-					fmt.Fprintf(out, "Running in a terminal. %s\n", installedLine(state, command))
+					fmt.Fprintf(out, "Running, started by `%s`. %s\n", command, installedLine(state, command))
 				case !state.Installed:
 					fmt.Fprintf(out, "Not installed. `%s background install` starts %s at login and now.\n", command, name)
 					return nil
@@ -267,6 +256,32 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 		},
 	)
 	return background
+}
+
+// newBackgroundRunCmd is `background run`: the assistant itself, which the
+// service runs and the chat command starts.
+func newBackgroundRunCmd() *cobra.Command {
+	var typed, silent bool
+	run := &cobra.Command{
+		Use:   "run",
+		Short: "Be the assistant (what the service runs)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A spoken goodbye does not end an assistant that is meant to
+			// be there all day.
+			skipTUI, textMode, noVoice, runningAsBackground = true, typed, silent, true
+			absPathFlag(&transcriptLogPath)
+			ctx, cancel := signalContext()
+			defer cancel()
+			return runAgent(ctx, cmd.OutOrStdout())
+		},
+	}
+	// For trying it without a microphone or a voice; not how it is used.
+	run.Flags().BoolVar(&typed, "text", false, "typed input only: do not open the microphone")
+	run.Flags().BoolVar(&silent, "no-voice", false, "do not speak replies")
+	_ = run.Flags().MarkHidden("text")
+	_ = run.Flags().MarkHidden("no-voice")
+	return run
 }
 
 func atLogin(enabled bool) string {
@@ -309,8 +324,6 @@ func describeBackground(out io.Writer, doing presence.State, now time.Time) {
 		fmt.Fprintf(out, "  Asleep, listening only for its name (%s).\n", since)
 	case presence.Listening:
 		fmt.Fprintf(out, "  Awake and listening (%s).\n", since)
-	case presence.Paused:
-		fmt.Fprintf(out, "  Paused while the chat is open (%s).\n", since)
 	case presence.Unavailable:
 		fmt.Fprintf(out, "  Cannot start, and is trying again (%s):\n    %s\n", since, doing.Detail)
 	}

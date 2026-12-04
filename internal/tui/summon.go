@@ -79,6 +79,7 @@ func (m *conversationModel) keyOwnsTurn(owns bool) {
 // only a queued Cmd at that point.
 func (a *App) installNameSummon(rt *ConversationRuntime) {
 	a.conversation.rest, a.conversation.asleep = nil, false
+	a.conversation.staysUp = a.leave != nil
 	cfg := cmp.Or(rt.SessionCfg, a.cfg)
 	if cfg == nil || !cfg.NameSummonEnabled || rt.Pipeline == nil {
 		return

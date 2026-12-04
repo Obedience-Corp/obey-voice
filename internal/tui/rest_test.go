@@ -200,3 +200,33 @@ func TestTheChatShowsAsleep(t *testing.T) {
 		t.Fatal("awake is still shown as asleep")
 	}
 }
+
+// Told goodbye, a terminal chat ends. An agent's window closes and it goes
+// on listening: an assistant there all day must not be left deaf.
+func TestGoodbyeLeavesAnAgentListening(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		m := conversationModel{
+			deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+			voiceEnabled: true, staysUp: agent,
+		}
+		cmd := m.handleVoiceTurnDone(voiceTurnDoneMsg{text: "Goodbye."})
+		if cmd == nil {
+			t.Fatalf("agent %v: goodbye did nothing", agent)
+		}
+		if listening := m.turnState == turnVoiceListening; listening != agent || m.quitting == agent {
+			t.Fatalf("agent %v: listening %v, quitting %v", agent, listening, m.quitting)
+		}
+	}
+}
+
+// A voice turn that ends cancelled is the end of a terminal chat. An agent
+// listens again, after a pause.
+func TestACancelledTurnDoesNotEndAnAgent(t *testing.T) {
+	m := conversationModel{
+		deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+		voiceEnabled: true, staysUp: true,
+	}
+	if cmd := m.handleVoiceTurnDone(voiceTurnDoneMsg{err: context.Canceled}); cmd == nil || m.quitting {
+		t.Fatalf("quitting %v", m.quitting)
+	}
+}

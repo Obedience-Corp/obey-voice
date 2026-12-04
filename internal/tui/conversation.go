@@ -178,6 +178,9 @@ type conversationModel struct {
 	// (rest.go), and asleep is whether it is asleep now.
 	rest   rester
 	asleep bool
+	// staysUp is a conversation that outlives its window (App.leave): being
+	// told goodbye closes the window and it listens on.
+	staysUp bool
 	// escStatus is the stop notice to restore once the stopped turn has drained.
 	escStatus                 string
 	pendingPause              bool

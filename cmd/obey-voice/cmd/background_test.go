@@ -4,7 +4,9 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +27,7 @@ func TestTheBackgroundAssistantKeepsTryingToStartAndSaysWhy(t *testing.T) {
 	var out bytes.Buffer
 	tries := 0
 	ended := errors.New("the conversation ended")
-	err := runBackground(func() error {
+	err := runBackground(context.Background(), func() error {
 		tries++
 		if tries < 3 {
 			if doing, live := backgroundDoing(slug); tries == 2 && (!live || doing.Phase != presence.Unavailable || !strings.Contains(doing.Detail, "not found")) {
@@ -60,11 +62,11 @@ func TestStatusDescribesWhatTheAssistantIsDoing(t *testing.T) {
 	now := time.Date(2026, 12, 3, 0, 40, 0, 0, time.UTC)
 	var out bytes.Buffer
 	describeBackground(&out, presence.State{
-		Phase: presence.Paused, Since: now.Add(-9 * time.Minute),
+		Phase: presence.Asleep, Since: now.Add(-9 * time.Minute),
 		Jobs: []presence.Job{{ID: "job-2", Task: "book a table", Started: now.Add(-30 * time.Second)}},
 		Last: &presence.Result{Task: "what the weather's like today", Outcome: "done", Text: "Sunny, high of 12.", At: now.Add(-3 * time.Minute)},
 	}, now)
-	want := `  Paused while the chat is open (for 9 minutes).
+	want := `  Asleep, listening only for its name (for 9 minutes).
   Working on (for 30 seconds): book a table
   Finished 3 minutes ago: what the weather's like today
     Sunny, high of 12.
@@ -77,5 +79,32 @@ func TestStatusDescribesWhatTheAssistantIsDoing(t *testing.T) {
 	describeBackground(&out, presence.State{Phase: presence.Unavailable, Since: now, Detail: `model "mimo" not found`}, now)
 	if want := "  Cannot start, and is trying again (just now):\n    model \"mimo\" not found\n"; out.String() != want {
 		t.Fatalf("got %q, want %q", out.String(), want)
+	}
+}
+
+// Told to stop while it waits to try again, it stops then, not at the next
+// try.
+func TestStopsWhileWaitingToTryAgain(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	retryStartAfter, retryStartMax = time.Hour, time.Hour
+	t.Cleanup(func() { retryStartAfter, retryStartMax = 5*time.Second, time.Minute })
+	ctx, cancel := context.WithCancel(context.Background())
+	tries := 0
+	done := make(chan error, 1)
+	go func() {
+		done <- runBackground(ctx, func() error {
+			tries++
+			cancel()
+			return &startError{errors.New("model not found")}
+		}, nil, io.Discard)
+	}()
+	select {
+	case err := <-done:
+		if err != nil || tries != 1 {
+			t.Fatalf("err %v after %d tries", err, tries)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("it waited out the retry before stopping")
 	}
 }
