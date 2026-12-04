@@ -88,6 +88,9 @@ func runAgent(ctx context.Context, out io.Writer) error {
 		err = chat.Run(ctx, cfg, followedByPresence(conversationRuntimeBuilder(nil)))
 		var failed *appTUI.BuildError
 		if errors.As(err, &failed) && ctx.Err() == nil {
+			// A window open now, or opened while waiting to try again,
+			// has no chat to show: tell it why.
+			server.Unavailable(failed.Err.Error())
 			return &startError{failed.Err}
 		}
 		return err
@@ -138,12 +141,13 @@ func attachToAgent(ctx context.Context, out io.Writer) (attached bool, err error
 	return true, nil
 }
 
-// refuseBesideAgent keeps the windowless background conversation from
-// starting next to an agent.
+// refuseBesideAgent keeps a second conversation, with its own microphone,
+// from starting next to an agent: the windowless background conversation,
+// one resumed by name, one with no terminal.
 func refuseBesideAgent() error {
 	running := config.CurrentProduct()
-	if agentlink.Running(running.Slug) {
-		return fmt.Errorf("%s is already running as an agent. Stop it first", running.Name)
+	if config.IsObeyVoice() || !agentlink.Running(running.Slug) {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%[1]s is already running. `%[2]s` opens a window on it, and /sessions there changes conversation", running.Name, running.Command)
 }

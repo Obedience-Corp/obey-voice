@@ -139,9 +139,6 @@ is the same assistant for as long as the terminal stays open.`, name, command),
 				// The voice conversation with no interface, whatever the
 				// terminal and flags say, and one that does not quit when
 				// someone says goodbye.
-				if err := refuseBesideAgent(); err != nil {
-					return err
-				}
 				skipTUI, textMode, noVoice, runningAsBackground = true, false, false, true
 				absPathFlag(&transcriptLogPath)
 				var notify presence.Notifier

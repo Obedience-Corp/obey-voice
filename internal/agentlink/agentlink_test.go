@@ -274,3 +274,57 @@ func TestAnotherProtocolIsRefused(t *testing.T) {
 		t.Fatal("a window on another protocol was attached")
 	}
 }
+
+// The socket's directory must be this user's alone: it carries key presses
+// and the conversation.
+func TestADirectoryOpenToOthersIsRefused(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "al")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	if err := os.Mkdir(dir+"/nora", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Listen(context.Background(), "nora", "Nora", &heard{}); err == nil || !strings.Contains(err.Error(), "0700") {
+		t.Fatalf("listening in a directory others can enter: %v", err)
+	}
+	if Running("nora") {
+		t.Fatal("an agent is said to run in a directory others can enter")
+	}
+	if _, err := Dial(context.Background(), "nora"); err == nil || errors.Is(err, ErrNoAgent) {
+		t.Fatalf("dialling into a directory others can enter: %v", err)
+	}
+}
+
+// With no conversation there is no chat to draw or to take keys. A window,
+// open already or opened then, is told why, and ctrl+c still leaves.
+func TestAWindowIsToldWhyThereIsNoChat(t *testing.T) {
+	server, chat := serving(t)
+	before := dial(t)
+	_ = before.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	until(t, "attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
+	server.Unavailable("the model is not there")
+
+	after := dial(t)
+	_ = after.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	for _, window := range []*Conn{before, after} {
+		var view string
+		if err := json.Unmarshal(next(t, window, EventFrame).Data, &view); err != nil || !strings.Contains(view, "the model is not there") || !strings.Contains(view, "ctrl+c") {
+			t.Fatalf("shown %q, %v", view, err)
+		}
+	}
+	quit := tea.Key{Type: tea.KeyCtrlC}
+	_ = after.Send(Request{Method: MethodKey, Key: &quit})
+	next(t, after, EventLeft)
+	if _, relayed := last[tea.KeyMsg](chat); relayed {
+		t.Fatal("a key was sent to a chat that is not there")
+	}
+
+	// The chat drawing again is the end of it.
+	server.Frame("chat")
+	typed := tea.Key{Type: tea.KeyRunes, Runes: []rune("h")}
+	_ = before.Send(Request{Method: MethodKey, Key: &typed})
+	until(t, "keys reaching the chat again", func() bool { _, ok := last[tea.KeyMsg](chat); return ok })
+}

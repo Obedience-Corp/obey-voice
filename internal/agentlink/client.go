@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,7 +20,11 @@ func Running(slug string) bool {
 	if !supported {
 		return false
 	}
-	conn, err := net.DialTimeout("unix", SocketPath(slug), dialTimeout)
+	path := SocketPath(slug)
+	if private(filepath.Dir(path)) != nil {
+		return false
+	}
+	conn, err := net.DialTimeout("unix", path, dialTimeout)
 	if err != nil {
 		return false
 	}
@@ -42,8 +49,15 @@ func Dial(ctx context.Context, slug string) (*Conn, error) {
 	if !supported {
 		return nil, ErrUnsupported
 	}
+	path := SocketPath(slug)
+	if err := private(filepath.Dir(path)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrNoAgent
+		}
+		return nil, err
+	}
 	dialer := net.Dialer{Timeout: dialTimeout}
-	conn, err := dialer.DialContext(ctx, "unix", SocketPath(slug))
+	conn, err := dialer.DialContext(ctx, "unix", path)
 	if err != nil {
 		return nil, ErrNoAgent
 	}
@@ -167,7 +181,14 @@ type endedMsg struct {
 
 func (w window) Init() tea.Cmd { return nil }
 
-func (w window) View() string { return w.view }
+func (w window) View() string {
+	if w.view == "" {
+		// Nothing drawn yet. Keys go to the agent, so name the way out
+		// that does not depend on it.
+		return "\n  Connecting…\n\n  ctrl+\\ closes this window.\n"
+	}
+	return w.view
+}
 
 func (w window) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {

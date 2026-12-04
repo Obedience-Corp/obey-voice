@@ -701,6 +701,9 @@ func wireCompact(p *pipeline.Pipeline, cfg *config.Config, bound func() *config.
 }
 
 func startPipeline(_ *config.Config, resumeSession *session.Session) error {
+	if err := refuseBesideAgent(); err != nil {
+		return err
+	}
 	ctx, cancel := signalContext()
 	defer cancel()
 	bindID := personaOverride

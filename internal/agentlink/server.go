@@ -35,6 +35,9 @@ type Server struct {
 	mu      sync.Mutex
 	clients map[*client]struct{}
 	state   []byte // the last state line, for a client that starts watching
+	// notice is what a terminal is shown while there is no chat to draw:
+	// why the assistant cannot start. The next drawn screen ends it.
+	notice string
 }
 
 // Listen starts serving the product named by slug. There is one agent for a
@@ -46,6 +49,9 @@ func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) 
 	path := SocketPath(slug)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("agentlink: create %s: %w", filepath.Dir(path), err)
+	}
+	if err := private(filepath.Dir(path)); err != nil {
+		return nil, err
 	}
 	var config net.ListenConfig
 	listener, err := config.Listen(ctx, "unix", path)
@@ -99,6 +105,24 @@ func (s *Server) Frame(view string) {
 	line := event(EventFrame, view)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.notice = ""
+	for c := range s.clients {
+		if c.terminal {
+			c.latest(&c.nextFrame, line)
+		}
+	}
+}
+
+// Unavailable is shown to every terminal, attached now or later, until the
+// chat next draws: the assistant is up but has no conversation, and why.
+// Keys go nowhere then, so the window's own way out is named, and ctrl+c
+// and q leave as they would in the chat.
+func (s *Server) Unavailable(reason string) {
+	notice := fmt.Sprintf("\n  %s cannot start, and is trying again:\n\n    %s\n\n  ctrl+c closes this window.\n", s.name, reason)
+	line := event(EventFrame, notice)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notice = notice
 	for c := range s.clients {
 		if c.terminal {
 			c.latest(&c.nextFrame, line)
@@ -185,6 +209,9 @@ func (s *Server) serve(c *client) {
 			s.mu.Lock()
 			if r.Method == MethodAttach {
 				c.terminal = true
+				if s.notice != "" {
+					c.latest(&c.nextFrame, event(EventFrame, s.notice))
+				}
 			} else if !c.watching {
 				c.watching = true
 				if s.state != nil {
@@ -206,7 +233,17 @@ func (s *Server) serve(c *client) {
 		case MethodSize:
 			s.chat.Send(tea.WindowSizeMsg{Width: r.W, Height: r.H})
 		case MethodKey:
-			if r.Key != nil {
+			if r.Key == nil {
+				break
+			}
+			s.mu.Lock()
+			noChat := s.notice != ""
+			if key := tea.KeyMsg(*r.Key).String(); noChat && (key == "ctrl+c" || key == "q") {
+				c.terminal = false
+				c.queue(event(EventLeft, nil))
+			}
+			s.mu.Unlock()
+			if !noChat {
 				s.chat.Send(tea.KeyMsg(*r.Key))
 			}
 		case MethodMouse:
