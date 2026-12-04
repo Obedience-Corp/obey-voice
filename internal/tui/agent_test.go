@@ -41,25 +41,9 @@ func startAgent(t *testing.T, fail error) *agentRun {
 		Frame: func(view string) { r.mu.Lock(); r.frames++; r.lastView = view; r.mu.Unlock() },
 		Left:  func() { r.mu.Lock(); r.left++; r.mu.Unlock() },
 	}
-	build := func(_ context.Context, _ BuildProgress, sessionID, _ string) (*ConversationRuntime, error) {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if r.fail != nil {
-			return nil, r.fail
-		}
-		r.built = append(r.built, sessionID)
-		if sessionID == "" {
-			sessionID = fmt.Sprintf("new-%d", len(r.built))
-		}
-		rt := fakeRuntime()
-		rt.SessionID, rt.SessionCfg = sessionID, &config.Config{}
-		rt.Persist = func() { r.mu.Lock(); r.saved = append(r.saved, sessionID); r.mu.Unlock() }
-		rt.Cleanup = func() { r.mu.Lock(); r.cleaned = append(r.cleaned, sessionID); r.mu.Unlock() }
-		return rt, nil
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.stop = cancel
-	go func() { r.done <- r.agent.Run(ctx, &config.Config{}, build) }()
+	go func() { r.done <- r.agent.Run(ctx, &config.Config{}, r.build) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -68,6 +52,23 @@ func startAgent(t *testing.T, fail error) *agentRun {
 		}
 	})
 	return r
+}
+
+func (r *agentRun) build(_ context.Context, _ BuildProgress, sessionID, _ string) (*ConversationRuntime, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail != nil {
+		return nil, r.fail
+	}
+	r.built = append(r.built, sessionID)
+	if sessionID == "" {
+		sessionID = fmt.Sprintf("new-%d", len(r.built))
+	}
+	rt := fakeRuntime()
+	rt.SessionID, rt.SessionCfg = sessionID, &config.Config{}
+	rt.Persist = func() { r.mu.Lock(); r.saved = append(r.saved, sessionID); r.mu.Unlock() }
+	rt.Cleanup = func() { r.mu.Lock(); r.cleaned = append(r.cleaned, sessionID); r.mu.Unlock() }
+	return rt, nil
 }
 
 // until waits for what is true of the run, sending the agent something to
@@ -130,6 +131,14 @@ func TestAgentOutlivesARebuildOfItsConversation(t *testing.T) {
 	r.until("a window again", func() bool { return r.frames > 1 })
 	r.agent.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
 	r.until("the window let go by ctrl+c", func() bool { return r.left == 2 })
+
+	// A screen that quits the program outright closes the window too.
+	r.agent.Send(AttachMsg{Width: 90, Height: 30})
+	r.agent.Send(tea.QuitMsg{})
+	r.until("the window let go by a screen quitting", func() bool { return r.left == 3 })
+	r.agent.Send(AttachMsg{Width: 90, Height: 30})
+	r.agent.Send(tea.WindowSizeMsg{Width: 70, Height: 20})
+	r.until("the chat still drawing", func() bool { return r.frames > 2 })
 
 	if err := r.end(); err != nil {
 		t.Fatal(err)
@@ -195,4 +204,56 @@ func TestAgentSaysItsConversationCouldNotBeBuilt(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the agent kept running with no conversation")
 	}
+}
+
+// A rebuild that fails ends the run, and the run after it goes back to the
+// conversation that was being held, at the size the window has now.
+func TestAgentGoesBackToItsConversationAfterAFailedRebuild(t *testing.T) {
+	r := startAgent(t, nil)
+	r.agent.Send(WatchMsg(1))
+	r.agent.Send(AttachMsg{Width: 80, Height: 24})
+	r.agent.Send(tea.WindowSizeMsg{Width: 61, Height: 19})
+	r.until("the first conversation", func() bool { return r.state.SessionID == "new-1" })
+
+	r.mu.Lock()
+	r.fail = errors.New("model is not there")
+	r.mu.Unlock()
+	r.agent.Send(returnToMenuMsg{restart: true})
+	var failed *BuildError
+	select {
+	case err := <-r.done:
+		if !errors.As(err, &failed) {
+			t.Fatalf("error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a failed rebuild did not end the run")
+	}
+
+	r.mu.Lock()
+	r.fail, r.frames = nil, 0
+	r.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	r.stop = cancel
+	go func() { r.done <- r.agent.Run(ctx, &config.Config{}, r.build) }()
+	r.until("the same conversation, with the window still on it", func() bool {
+		return len(r.built) == 2 && r.built[1] == "new-1" && r.frames > 0 && r.state.SessionID == "new-1"
+	})
+	if window := r.agent.window; window == nil || window.Width != 61 || window.Height != 19 {
+		t.Fatalf("window kept as %+v", window)
+	}
+	if err := r.end(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A client that reads state and is not a terminal can leave the chat on the
+// saved sessions as a window can.
+func TestAgentTakesItsConversationBackWhenTheLastClientGoes(t *testing.T) {
+	r := startAgent(t, nil)
+	r.agent.Send(WatchMsg(1))
+	r.until("the first conversation", func() bool { return r.state.SessionID == "new-1" })
+	r.agent.Send(returnToMenuMsg{sessions: true})
+	r.until("the conversation put away", func() bool { return len(r.cleaned) == 1 })
+	r.agent.Send(WatchMsg(0))
+	r.until("the conversation back", func() bool { return len(r.built) == 2 && r.built[1] == "new-1" })
 }
