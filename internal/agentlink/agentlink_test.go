@@ -359,6 +359,18 @@ func TestStopEndsTheAgent(t *testing.T) {
 	}
 }
 
+// Asked from a command, with no window open, the chat is told to clear.
+func TestClearReachesTheChatWithNoWindow(t *testing.T) {
+	_, chat := serving(t)
+	if err := Clear(context.Background(), "nora"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the chat told to clear", func() bool {
+		action, ok := last[tui.DesktopAction](chat)
+		return ok && action.Kind == MethodClear
+	})
+}
+
 // A picture's data goes to the terminals that draw pictures and to no other:
 // one that does not would print it.
 func TestPictureDataGoesOnlyToTerminalsThatDrawPictures(t *testing.T) {

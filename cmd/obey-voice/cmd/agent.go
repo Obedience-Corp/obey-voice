@@ -251,6 +251,16 @@ func stopAgent(ctx context.Context) (stopped bool, err error) {
 	return err == nil, err
 }
 
+// clearAgent asks a running agent to forget its conversation so far. asked
+// is false when there is none to ask.
+func clearAgent(ctx context.Context) (asked bool, err error) {
+	err = agentlink.Clear(ctx, config.CurrentProduct().Slug)
+	if errors.Is(err, agentlink.ErrNoAgent) || errors.Is(err, agentlink.ErrUnsupported) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // refuseBesideAgent keeps a second conversation, with its own microphone,
 // from starting next to the agent: one resumed by name, one with no terminal.
 func refuseBesideAgent() error {

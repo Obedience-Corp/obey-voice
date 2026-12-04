@@ -101,7 +101,7 @@ func TestBackgroundIsAProductCommand(t *testing.T) {
 		}
 	}
 	slices.Sort(subs)
-	if want := []string{"install", "run", "start", "status", "stop", "uninstall"}; !slices.Equal(subs, want) {
+	if want := []string{"clear", "install", "run", "start", "status", "stop", "uninstall"}; !slices.Equal(subs, want) {
 		t.Fatalf("background has %q, want %q", subs, want)
 	}
 	if !strings.Contains(background.Long, "nora background install") || strings.Contains(background.Long, "obey-voice") {
