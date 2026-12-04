@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
@@ -19,7 +20,9 @@ import (
 
 // Agency wires spawn/abort/status routes to the async job table and worker brain.
 type Agency struct {
-	pipeline    *Pipeline
+	// speakingSummary counts results being spoken by tryFlushPending.
+	speakingSummary atomic.Int32
+	pipeline        *Pipeline
 	jobs        *job.Table
 	worker      brain.Provider
 	cfg         *config.Config

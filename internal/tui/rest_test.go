@@ -50,6 +50,8 @@ func (r *scriptedRest) Rest(ctx context.Context, idle func()) (context.Context, 
 	return listen, func() bool { cancel(); return r.nobody }, true
 }
 
+func notSpeaking() bool { return false }
+
 func heardSaying(text string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if ctx.Err() != nil {
@@ -60,7 +62,7 @@ func heardSaying(text string) func(context.Context) (string, error) {
 }
 
 func TestARestedTurnListensOnceNamed(t *testing.T) {
-	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return false }, heardSaying("nora, what time is it"))
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return false }, notSpeaking, heardSaying("nora, what time is it"))
 	if text != "nora, what time is it" || err != nil || yielded {
 		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
 	}
@@ -69,7 +71,7 @@ func TestARestedTurnListensOnceNamed(t *testing.T) {
 // Listening that ends with nobody speaking to the assistant is not a failed
 // turn, and what was half heard is dropped.
 func TestARestedTurnThatNobodySpokeInIsSilence(t *testing.T) {
-	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true, nobody: true}, func() bool { return false }, heardSaying("unused"))
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true, nobody: true}, func() bool { return false }, notSpeaking, heardSaying("unused"))
 	if text != "" || err != nil || !yielded {
 		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
 	}
@@ -80,7 +82,7 @@ func TestARestedTurnThatNobodySpokeInIsSilence(t *testing.T) {
 func TestSleepGivesWayToFinishedWork(t *testing.T) {
 	ran := false
 	run := func(context.Context) (string, error) { ran = true; return "", nil }
-	_, err, yielded := restedTurn(context.Background(), &scriptedRest{idles: 1}, func() bool { return true }, run)
+	_, err, yielded := restedTurn(context.Background(), &scriptedRest{idles: 1}, func() bool { return true }, notSpeaking, run)
 	if err != nil || !yielded || ran {
 		t.Fatalf("err %v, yielded %v, recognised %v", err, yielded, ran)
 	}
@@ -89,7 +91,7 @@ func TestSleepGivesWayToFinishedWork(t *testing.T) {
 // On the way in the driver has just chosen this turn over what is waiting;
 // giving way there would go round at once.
 func TestSleepDoesNotGiveWayOnTheWayIn(t *testing.T) {
-	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return true }, heardSaying("nora"))
+	text, err, yielded := restedTurn(context.Background(), &scriptedRest{named: true}, func() bool { return true }, notSpeaking, heardSaying("nora"))
 	if text != "nora" || err != nil || yielded {
 		t.Fatalf("turn = %q, %v, yielded %v", text, err, yielded)
 	}
@@ -100,7 +102,7 @@ func TestSleepDoesNotGiveWayOnTheWayIn(t *testing.T) {
 func TestACancelledSleepIsACancelledTurn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, cancel)
-	_, err, yielded := restedTurn(ctx, &scriptedRest{}, func() bool { return false }, heardSaying("unused"))
+	_, err, yielded := restedTurn(ctx, &scriptedRest{}, func() bool { return false }, notSpeaking, heardSaying("unused"))
 	if !errors.Is(err, context.Canceled) || yielded {
 		t.Fatalf("err %v, yielded %v", err, yielded)
 	}
@@ -228,5 +230,55 @@ func TestACancelledTurnDoesNotEndAnAgent(t *testing.T) {
 	}
 	if cmd := m.handleVoiceTurnDone(voiceTurnDoneMsg{err: context.Canceled}); cmd == nil || m.quitting {
 		t.Fatalf("quitting %v", m.quitting)
+	}
+}
+
+// A finished job's result is spoken by the pipeline itself when no turn is
+// in flight, and a voice turn stops whatever is playing as it begins. So
+// while the result is being said the sleep does not give way to report it,
+// and listening does not start: the result was cut off after a second.
+func TestAResultBeingSpokenIsLetFinish(t *testing.T) {
+	var saying atomic.Bool
+	saying.Store(true)
+	ran := false
+	run := func(context.Context) (string, error) { ran = true; return "", nil }
+	// Work is waiting to be reported, but it is the thing being said.
+	rest := &scriptedRest{idles: 3, named: true}
+	started := make(chan struct{})
+	done := make(chan bool, 1)
+	go func() {
+		close(started)
+		_, _, yielded := restedTurn(context.Background(), rest, func() bool { return true }, saying.Load, run)
+		done <- yielded
+	}()
+	<-started
+	select {
+	case <-done:
+		t.Fatal("the turn went on while the result was being said")
+	case <-time.After(4 * spokenResultPoll):
+	}
+	if ran {
+		t.Fatal("listening started over the result")
+	}
+	saying.Store(false)
+	select {
+	case yielded := <-done:
+		if yielded || !ran {
+			t.Fatalf("after the result: yielded %v, listened %v", yielded, ran)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the turn never went on after the result was said")
+	}
+}
+
+// Asleep and awake reach the screen through the bridge, and are not dropped
+// when it is busy.
+func TestRestingIsCarriedToTheScreen(t *testing.T) {
+	bus, bridge := events.NewBus(), newEventBridge(4)
+	bridge.attach(bus)
+	bus.Emit(events.Resting{Asleep: true})
+	msg, ok := bridge.wait()().(busEventMsg)
+	if resting, is := msg.event.(events.Resting); !ok || !is || !resting.Asleep || !isDurableBridgeMsg(msg) {
+		t.Fatalf("carried %+v", msg)
 	}
 }

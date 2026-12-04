@@ -43,6 +43,9 @@ func newEventBridge(capacity int) *eventBridge {
 // transcript events (UserInput / ResponseReady).
 func (b *eventBridge) attach(bus *events.Bus) {
 	forward[events.STTPhase](b, bus)
+	// Asleep or awake is state, not a moment: one dropped would leave the
+	// screen wrong until the next (isDurableBridgeMsg).
+	forward[events.Resting](b, bus)
 	forward[events.UserInput](b, bus)
 	forward[events.InputTranscriptUpdated](b, bus)
 	forward[events.TranscriptPartial](b, bus)
@@ -111,7 +114,7 @@ func isDurableBridgeMsg(msg tea.Msg) bool {
 		return false
 	}
 	switch be.event.(type) {
-	case events.UserInput, events.InputTranscriptUpdated, events.ReplyImagesReady, events.ResponseReady, events.PersonaSelection, events.ConversationCleared, events.Error, events.TimerFired, events.TimersChanged, events.TodoChanged,
+	case events.UserInput, events.InputTranscriptUpdated, events.ReplyImagesReady, events.ResponseReady, events.PersonaSelection, events.ConversationCleared, events.Error, events.TimerFired, events.TimersChanged, events.TodoChanged, events.Resting,
 		events.ContinuityBudget, events.CompactionProgress,
 		events.ToolCallStarted, events.ToolCallFinished, events.WorkerSameOutput,
 		events.JobQueued, events.JobStarted, events.JobFinished, events.JobResultDelivered, events.JobFailed, events.JobAborted, events.JobExited, events.JobCorrection, events.JobReport:
