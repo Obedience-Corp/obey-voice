@@ -727,9 +727,14 @@ func TestRecallAfterWorkerCompactionKeepsToolResultsPaired(t *testing.T) {
 		if len(req.Tools) == 0 || i == 0 {
 			continue
 		}
-		// The genuine exchange the previous reply asked for is still there,
-		// call and result, and the request still ends with it.
-		prev := fmt.Sprintf("call-%d", i)
+		// The genuine exchange the last tool request asked for is still there,
+		// call and result, and the request still ends with it. A summary
+		// request in between asks for no call.
+		asked := i - 1
+		for asked > 0 && len(reqs[asked].Tools) == 0 {
+			asked--
+		}
+		prev := fmt.Sprintf("call-%d", asked+1)
 		last := req.Messages[len(req.Messages)-1]
 		if last.Role != "tool" || last.ToolCallID != prev {
 			t.Fatalf("request %d ends with %+v, not the result of %s", i+1, last, prev)

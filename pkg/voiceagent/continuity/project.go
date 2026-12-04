@@ -111,11 +111,17 @@ func projectJSON(v any, facts *[]string, depth int) {
 				projectJSON(x[key], facts, depth+1)
 			}
 		}
+		// A top-level text field such as a command's output is the result
+		// itself; nested ones are details behind the identifiers above.
+		limit := 300
+		if depth == 0 {
+			limit = NoteBytes
+		}
 		for _, key := range keys {
 			switch x[key].(type) {
 			case string, float64, bool:
 				if len(*facts) < 80 {
-					*facts = append(*facts, key+"="+Clip(fmt.Sprint(x[key]), 300))
+					*facts = append(*facts, key+"="+Clip(fmt.Sprint(x[key]), limit))
 				}
 			}
 		}

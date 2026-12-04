@@ -34,9 +34,16 @@ func (o *OllamaBrain) AddDelegationNote(brief, sourceRef string) string {
 	return o.AddContinuityNote(brief, continuity.Provenance{ToolName: "agent_delegate", SourceRef: sourceRef})
 }
 
+// projectedToolResult is what the model reads: the whole result, bounded by
+// the tool's own cap and trimmed only by fitContext under pressure. The note
+// goes to the archive. read_skill is the exception: its body is already
+// spliced into this turn's context.
 func (o *OllamaBrain) projectedToolResult(tc api.ToolCall, raw string) api.Message {
 	if o.cfg != nil && o.cfg.ContinuityProjectionEnabled {
-		raw = o.AddContinuityNote(raw, continuity.Provenance{ToolName: tc.Function.Name})
+		note := o.AddContinuityNote(raw, continuity.Provenance{ToolName: tc.Function.Name})
+		if tc.Function.Name == "read_skill" {
+			raw = note
+		}
 	}
 	// Preserve native tool role and call IDs: recent Ollama/Qwen requires paired
 	// tool messages. A projection is untrusted tool data, not assistant authority.
