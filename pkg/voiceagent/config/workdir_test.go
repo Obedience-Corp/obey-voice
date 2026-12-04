@@ -204,3 +204,30 @@ func assertUsableWorkDir(t *testing.T, dir string) {
 		t.Fatalf("work dir %q is not an existing directory (err %v)", dir, err)
 	}
 }
+
+// A product started at login names a folder of its own to work in. It does
+// not exist on a new install, and is made the first time it is wanted. A
+// folder the user set, and that is not there, is still reported and not made.
+func TestAProductsOwnWorkDirIsMadeAndAUsersIsNot(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	SetProductForTest(t, Product{Name: "Nora", Slug: "nora", Command: "nora", Defaults: map[string]any{"work_dir": "~/nora"}})
+	SetConfigDirForTest(t, filepath.Join(home, "config"))
+
+	info := WorkDirInfoFrom(nil)
+	want := filepath.Join(home, "nora")
+	if info.Dir != want || info.Rejected != "" {
+		t.Fatalf("work dir = %+v, want %s", info, want)
+	}
+	if stat, err := os.Stat(want); err != nil || !stat.IsDir() {
+		t.Fatalf("the product's folder was not made: %v", err)
+	}
+
+	Set("work_dir", "~/typo")
+	if info := WorkDirInfoFrom(nil); info.Rejected == "" || info.Dir == filepath.Join(home, "typo") {
+		t.Fatalf("a folder the user set and that is not there: %+v", info)
+	}
+	if _, err := os.Stat(filepath.Join(home, "typo")); !os.IsNotExist(err) {
+		t.Fatalf("a folder the user misspelt was made: %v", err)
+	}
+}
