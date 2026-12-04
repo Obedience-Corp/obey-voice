@@ -166,3 +166,16 @@ func TestGenerateImageFailures(t *testing.T) {
 		t.Fatalf("result without a picture maker = %q", result)
 	}
 }
+
+// A product's model is told the product's own command. Told `obey-voice`, it
+// goes looking for a program its user does not have.
+func TestPictureMakerOffNamesTheProductRunning(t *testing.T) {
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Command: "nora"})
+	if msg := pictureMakerOff(); !strings.Contains(msg, "off in Nora") || !strings.Contains(msg, "`nora config set image_generation comfyui`") || strings.Contains(msg, "obey-voice") || strings.Contains(msg, "Obey Voice") {
+		t.Fatalf("message = %q", msg)
+	}
+	gen := imageGenerator(&config.Config{ImageGeneration: config.ImageGenerationComfyUI, ComfyUIURL: "not a url"})
+	if _, err := gen.Generate(t.Context(), imagegen.Request{Prompt: "a fox"}); err == nil || !strings.Contains(err.Error(), "`nora config set comfyui_url") {
+		t.Fatalf("a bad address: %v", err)
+	}
+}
