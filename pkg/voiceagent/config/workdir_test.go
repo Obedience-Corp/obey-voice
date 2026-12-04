@@ -223,6 +223,19 @@ func TestAProductsOwnWorkDirIsMadeAndAUsersIsNot(t *testing.T) {
 		t.Fatalf("the product's folder was not made: %v", err)
 	}
 
+	// And through a loaded config, which is how a running product asks: the
+	// default arrives as the config's own WorkDir, not as a lookup.
+	if err := os.Remove(want); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load()
+	if err != nil || loaded.WorkDir != "~/nora" {
+		t.Fatalf("loaded work_dir = %q, %v", loaded.WorkDir, err)
+	}
+	if info := WorkDirInfoFrom(loaded); info.Dir != want || info.Rejected != "" {
+		t.Fatalf("through a loaded config: %+v, want %s", info, want)
+	}
+
 	Set("work_dir", "~/typo")
 	if info := WorkDirInfoFrom(nil); info.Rejected == "" || info.Dir == filepath.Join(home, "typo") {
 		t.Fatalf("a folder the user set and that is not there: %+v", info)
