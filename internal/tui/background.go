@@ -74,6 +74,27 @@ func (m *conversationModel) reconcileBackground() tea.Cmd {
 	return m.resumeListening()
 }
 
+// backgroundDue is the test dispatchBackground applies, for a turn that is
+// not on the update loop to ask: is there finished work that would be
+// reported now if nothing else had the pipeline. held is backgroundHeld as
+// it stood when the turn began.
+func (m *conversationModel) backgroundDue(held bool) func() bool {
+	runner := m.deps.runner
+	return func() bool {
+		if held {
+			return false
+		}
+		if capture, ok := runner.(interface{ HasCapturedInput() bool }); ok && capture.HasCapturedInput() {
+			return false
+		}
+		if capture, ok := runner.(backgroundCaptureReadiness); ok && !capture.BackgroundCaptureReady() {
+			return false
+		}
+		background, ok := runner.(backgroundRunner)
+		return ok && background.BackgroundPending()
+	}
+}
+
 func (m *conversationModel) hasCapturedInput() bool {
 	capture, ok := m.deps.runner.(interface{ HasCapturedInput() bool })
 	return ok && capture.HasCapturedInput()

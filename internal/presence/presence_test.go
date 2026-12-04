@@ -158,3 +158,26 @@ func TestSinceMovesOnlyWhenThePhaseChanges(t *testing.T) {
 		t.Fatalf("since %v, want when it fell asleep", got)
 	}
 }
+
+// An agent's chat says when it falls asleep and wakes; status follows.
+func TestFollowsFallingAsleepAndWaking(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	tracker, err := Open("nora", "Nora", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tracker.Close()
+	bus := events.NewBus()
+	defer tracker.Follow(bus)()
+	for _, asleep := range []bool{true, false} {
+		bus.Emit(events.Resting{Asleep: asleep})
+		want := Listening
+		if asleep {
+			want = Asleep
+		}
+		state, err := Read("nora")
+		if err != nil || state.Phase != want {
+			t.Fatalf("asleep %v: phase %q, %v", asleep, state.Phase, err)
+		}
+	}
+}

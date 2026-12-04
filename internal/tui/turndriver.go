@@ -288,12 +288,28 @@ func (m *conversationModel) dispatchVoiceTurn() tea.Cmd {
 	runner, wg := m.deps.runner, m.deps.wg
 	noticeEpoch := m.noticeEpoch
 	lifetime := m.deps.ctx
+	// Pressing the talk key is itself an address: its turn never waits to
+	// be named.
+	rest := m.rest
+	if m.talkKeyTurn != nil && m.talkKeyTurn.Load() {
+		rest = nil
+	}
+	pending := m.backgroundDue(m.backgroundHeld)
 	return trackedCommand(m.deps.ctx, wg, func() tea.Msg {
 		defer cancel()
 		// A Cmd can execute after shutdown began (cancel happens before the
 		// runtime waits on wg); never enter the pipeline on a dead context.
 		if ctx.Err() != nil {
 			return voiceTurnDoneMsg{lifetime: lifetime, err: ctx.Err(), noticeEpoch: noticeEpoch}
+		}
+		if rest != nil {
+			text, err, yielded := restedTurn(ctx, rest, pending, runner.RunTurn)
+			if yielded {
+				// As silence is: the driver looks at what is waiting and
+				// starts the next turn, which sleeps again.
+				return voiceTurnDoneMsg{lifetime: lifetime, noticeEpoch: noticeEpoch}
+			}
+			return voiceTurnDoneMsg{lifetime: lifetime, text: text, err: err, noticeEpoch: noticeEpoch}
 		}
 		text, err := runner.RunTurn(ctx)
 		return voiceTurnDoneMsg{lifetime: lifetime, text: text, err: err, noticeEpoch: noticeEpoch}

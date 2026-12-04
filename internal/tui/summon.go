@@ -78,6 +78,7 @@ func (m *conversationModel) keyOwnsTurn(owns bool) {
 // activity panel it writes to are set up there, and the first turn is still
 // only a queued Cmd at that point.
 func (a *App) installNameSummon(rt *ConversationRuntime) {
+	a.conversation.rest, a.conversation.asleep = nil, false
 	cfg := cmp.Or(rt.SessionCfg, a.cfg)
 	if cfg == nil || !cfg.NameSummonEnabled || rt.Pipeline == nil {
 		return
@@ -119,4 +120,5 @@ func (a *App) installNameSummon(rt *ConversationRuntime) {
 		}
 	}
 	a.conversation.appendActivity("name summon", a.conversation.nameSummon.names(), 0)
+	a.installRest(rt)
 }

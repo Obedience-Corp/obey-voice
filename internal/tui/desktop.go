@@ -104,22 +104,25 @@ type DesktopState struct {
 	Status               string                         `json:"status"`
 	Error                bool                           `json:"error"`
 	Mic                  bool                           `json:"mic"`
-	OutputAvailable      bool                           `json:"output_available"`
-	VoiceAvailable       bool                           `json:"voice_available"`
-	Muted                bool                           `json:"muted"`
-	Busy                 bool                           `json:"busy"`
-	Recording            string                         `json:"recording"`
-	Partial              string                         `json:"partial"`
-	Thinking             string                         `json:"thinking"`
-	Response             string                         `json:"response"`
-	InputLevel           float64                        `json:"input_level"`
-	OutputLevel          float64                        `json:"output_level"`
-	Turns                []DesktopTurn                  `json:"turns"`
-	Activity             []DesktopActivity              `json:"activity"`
-	Workers              []pipeline.WorkerInfo          `json:"workers"`
-	WorkersEnabled       bool                           `json:"workers_enabled"`
-	Timers               []DesktopTimer                 `json:"timers"`
-	TimerDone            string                         `json:"timer_done,omitempty"`
+	// Asleep is an assistant that sleeps until named being asleep: the
+	// microphone is open and only the name is listened for.
+	Asleep          bool                  `json:"asleep"`
+	OutputAvailable bool                  `json:"output_available"`
+	VoiceAvailable  bool                  `json:"voice_available"`
+	Muted           bool                  `json:"muted"`
+	Busy            bool                  `json:"busy"`
+	Recording       string                `json:"recording"`
+	Partial         string                `json:"partial"`
+	Thinking        string                `json:"thinking"`
+	Response        string                `json:"response"`
+	InputLevel      float64               `json:"input_level"`
+	OutputLevel     float64               `json:"output_level"`
+	Turns           []DesktopTurn         `json:"turns"`
+	Activity        []DesktopActivity     `json:"activity"`
+	Workers         []pipeline.WorkerInfo `json:"workers"`
+	WorkersEnabled  bool                  `json:"workers_enabled"`
+	Timers          []DesktopTimer        `json:"timers"`
+	TimerDone       string                `json:"timer_done,omitempty"`
 }
 
 type DesktopController struct {
@@ -430,7 +433,7 @@ func (m desktopModel) state() DesktopState {
 	if warning := c.providerWarning(); warning != "" {
 		status, statusErr = warning, true
 	}
-	state := DesktopState{SessionID: rt.SessionID, Name: c.agentName, Status: ansi.Strip(status), Error: statusErr, Mic: c.voiceEnabled,
+	state := DesktopState{SessionID: rt.SessionID, Name: c.agentName, Status: ansi.Strip(status), Error: statusErr, Mic: c.voiceEnabled, Asleep: c.asleep,
 		VoiceAvailable: rt.Voice, OutputAvailable: rt.Output, Muted: c.outputMuted || !rt.Output, Busy: c.turnState != turnIdle, Recording: c.recordMode(), Thinking: c.streamingThink,
 		Response: c.streamingAgent, InputLevel: c.inputLevel, OutputLevel: c.outputLevel, Workers: rt.Pipeline.Workers(), WorkersEnabled: rt.Pipeline.WorkersEnabled()}
 	m.outputState(&state)

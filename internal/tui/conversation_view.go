@@ -328,6 +328,10 @@ func (m conversationModel) View() string {
 	micChip := chipMutedStyle.Render("mic off")
 	if m.voiceOn() {
 		micChip = chipStyle.Render("mic on")
+		if m.asleep {
+			// The microphone is open, and only the name is listened for.
+			micChip = chipMutedStyle.Render("asleep")
+		}
 		if m.voiceMode == anim.ModeHearing {
 			micChip = lipgloss.NewStyle().Foreground(colorBg).Background(colorHearing).Bold(true).Padding(0, 1).Render("recording")
 		}

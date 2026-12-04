@@ -216,6 +216,12 @@ func (t *Tracker) Follow(bus *events.Bus) (stop func()) {
 			t.ended(e.ID, e.Task, "failed", e.Err)
 		case events.JobAborted:
 			t.ended(e.ID, e.Task, "stopped", "")
+		case events.Resting:
+			if e.Asleep {
+				t.Set(Asleep)
+			} else {
+				t.Set(Listening)
+			}
 		}
 	})
 }
