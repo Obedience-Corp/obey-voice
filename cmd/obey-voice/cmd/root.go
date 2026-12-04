@@ -107,6 +107,9 @@ var rootCmd = &cobra.Command{
 		// input off, D3). Non-TTY, --no-tui, and --no-voice without --text
 		// keep the plain stdout loop (scripts / demos without mic).
 		if useConversationTUI() {
+			if attached, err := attachToAgent(cmd.Context(), cmd.OutOrStdout()); attached {
+				return err
+			}
 			defer holdBackground()()
 			if config.CurrentProduct().ChatOnly {
 				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil))
@@ -698,6 +701,9 @@ func wireCompact(p *pipeline.Pipeline, cfg *config.Config, bound func() *config.
 }
 
 func startPipeline(_ *config.Config, resumeSession *session.Session) error {
+	if err := refuseBesideAgent(); err != nil {
+		return err
+	}
 	ctx, cancel := signalContext()
 	defer cancel()
 	bindID := personaOverride

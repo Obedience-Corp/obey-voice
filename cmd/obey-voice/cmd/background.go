@@ -130,6 +130,7 @@ is built for Linux so far; elsewhere, '%[2]s background run' in a terminal
 is the same assistant for as long as the terminal stays open.`, name, command),
 	}
 	background.AddCommand(
+		newAgentCmd(),
 		&cobra.Command{
 			Use:   "run",
 			Short: "Be the background assistant (what the service runs)",

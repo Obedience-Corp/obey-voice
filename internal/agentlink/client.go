@@ -1,0 +1,225 @@
+package agentlink
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// Running says whether an agent for the product answers.
+func Running(slug string) bool {
+	if !supported {
+		return false
+	}
+	path := SocketPath(slug)
+	if private(filepath.Dir(path)) != nil {
+		return false
+	}
+	conn, err := net.DialTimeout("unix", path, dialTimeout)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+// Conn is a client's connection, past the agent's hello.
+type Conn struct {
+	Hello Hello
+
+	conn net.Conn
+	scan *bufio.Scanner
+	mu   sync.Mutex
+	enc  *json.Encoder
+}
+
+// Dial connects to the product's agent and reads who answered. ErrNoAgent
+// when nothing does; an agent speaking another protocol is an error that
+// says to restart it.
+func Dial(ctx context.Context, slug string) (*Conn, error) {
+	if !supported {
+		return nil, ErrUnsupported
+	}
+	path := SocketPath(slug)
+	if err := private(filepath.Dir(path)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrNoAgent
+		}
+		return nil, err
+	}
+	dialer := net.Dialer{Timeout: dialTimeout}
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err != nil {
+		return nil, ErrNoAgent
+	}
+	c := &Conn{conn: conn, scan: bufio.NewScanner(conn), enc: json.NewEncoder(conn)}
+	c.scan.Buffer(make([]byte, 1<<16), lineLimit)
+	first, ok := c.Next()
+	if !ok || first.Event != EventHello || json.Unmarshal(first.Data, &c.Hello) != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("agentlink: the agent did not say hello")
+	}
+	if c.Hello.Protocol != Protocol {
+		_ = conn.Close()
+		return nil, &MismatchError{Agent: c.Hello.Protocol, Name: c.Hello.Name}
+	}
+	return c, nil
+}
+
+// MismatchError is an agent started by another version of the program.
+type MismatchError struct {
+	Agent int
+	Name  string
+}
+
+func (e *MismatchError) Error() string {
+	return fmt.Sprintf("%s is running from another version of this program (it speaks protocol %d, this speaks %d). Restart it", e.Name, e.Agent, Protocol)
+}
+
+// Send writes one request. An error is the connection gone, which Next
+// reports too.
+func (c *Conn) Send(r Request) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.enc.Encode(r)
+}
+
+// Next is the agent's next line; ok is false when the connection ends.
+func (c *Conn) Next() (Event, bool) {
+	for c.scan.Scan() {
+		var e Event
+		if json.Unmarshal(c.scan.Bytes(), &e) == nil && e.Event != "" {
+			return e, true
+		}
+	}
+	return Event{}, false
+}
+
+// Close ends the connection.
+func (c *Conn) Close() error { return c.conn.Close() }
+
+// How an attached window ended.
+const (
+	// Left: the person asked to leave, or closed the window, and the agent
+	// is still running.
+	Left = "left"
+	// Gone: the agent went away.
+	Gone = "gone"
+)
+
+// Attach puts this terminal on the product's agent until the person leaves
+// or the agent goes. It returns how it ended: Left or Gone, or a refusal as
+// an error.
+func Attach(ctx context.Context, slug string, options ...tea.ProgramOption) (ended string, err error) {
+	conn, err := Dial(ctx, slug)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	options = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithReportFocus(), tea.WithContext(ctx)}, options...)
+	p := tea.NewProgram(window{conn: conn}, options...)
+	go func() {
+		for {
+			e, ok := conn.Next()
+			if !ok {
+				p.Send(endedMsg{how: Gone})
+				return
+			}
+			switch e.Event {
+			case EventFrame:
+				var view string
+				if json.Unmarshal(e.Data, &view) == nil {
+					p.Send(frameMsg(view))
+				}
+			case EventLeft:
+				p.Send(endedMsg{how: Left})
+			case EventError:
+				var why string
+				_ = json.Unmarshal(e.Data, &why)
+				p.Send(endedMsg{err: fmt.Errorf("the agent refused the window: %s", why)})
+			}
+		}
+	}()
+	final, runErr := p.Run()
+	w, _ := final.(window)
+	if w.err != nil {
+		return "", w.err
+	}
+	if runErr != nil && ctx.Err() == nil {
+		return "", runErr
+	}
+	if w.ended == "" {
+		w.ended = Left
+	}
+	return w.ended, nil
+}
+
+// window is the whole terminal client: its size and key presses go to the
+// agent, and what the agent draws is shown.
+type window struct {
+	conn     *Conn
+	view     string
+	attached bool
+	ended    string
+	err      error
+}
+
+type frameMsg string
+type endedMsg struct {
+	how string
+	err error
+}
+
+func (w window) Init() tea.Cmd { return nil }
+
+func (w window) View() string {
+	if w.view == "" {
+		// Nothing drawn yet. Keys go to the agent, so name the way out
+		// that does not depend on it.
+		return "\n  Connecting…\n\n  ctrl+\\ closes this window.\n"
+	}
+	return w.view
+}
+
+func (w window) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		if !w.attached {
+			w.attached = true
+			_ = w.conn.Send(Request{Method: MethodAttach, Protocol: Protocol, W: msg.Width, H: msg.Height, Profile: int(lipgloss.ColorProfile())})
+		} else {
+			_ = w.conn.Send(Request{Method: MethodSize, W: msg.Width, H: msg.Height})
+		}
+	case tea.KeyMsg:
+		// Always this window's own way out, whatever the chat does with
+		// keys: the agent may be busy, or wedged.
+		if msg.String() == "ctrl+\\" {
+			w.ended = Left
+			return w, tea.Quit
+		}
+		key := tea.Key(msg)
+		_ = w.conn.Send(Request{Method: MethodKey, Key: &key})
+	case tea.MouseMsg:
+		event := tea.MouseEvent(msg)
+		_ = w.conn.Send(Request{Method: MethodMouse, Mouse: &event})
+	case tea.FocusMsg:
+		_ = w.conn.Send(Request{Method: MethodFocus})
+	case tea.BlurMsg:
+		_ = w.conn.Send(Request{Method: MethodBlur})
+	case frameMsg:
+		w.view = string(msg)
+	case endedMsg:
+		w.ended, w.err = msg.how, msg.err
+		return w, tea.Quit
+	}
+	return w, nil
+}

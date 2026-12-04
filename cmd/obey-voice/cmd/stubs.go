@@ -334,6 +334,9 @@ var continueCmd = &cobra.Command{
 // startResumed lands an interactive resume directly in the conversation
 // screen with history seeded. Gate matches root useConversationTUI (D3).
 func startResumed(cfg *config.Config, sess *session.Session) error {
+	if err := refuseBesideAgent(); err != nil {
+		return err
+	}
 	if useConversationTUI() {
 		defer holdBackground()()
 		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess))

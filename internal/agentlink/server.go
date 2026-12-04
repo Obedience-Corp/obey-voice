@@ -1,0 +1,355 @@
+package agentlink
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/internal/tui"
+)
+
+// Chat is the agent's chat: tui.Agent.
+type Chat interface {
+	Send(tea.Msg)
+}
+
+// Server is the agent's side. Its State, Frame and Left are what the chat
+// reports to (tui.Agent's fields of the same names); none of them waits on a
+// client.
+type Server struct {
+	chat     Chat
+	name     string
+	listener net.Listener
+	path     string
+	wg       sync.WaitGroup
+
+	mu      sync.Mutex
+	clients map[*client]struct{}
+	state   []byte // the last state line, for a client that starts watching
+	// notice is what a terminal is shown while there is no chat to draw:
+	// why the assistant cannot start. The next drawn screen ends it.
+	notice string
+}
+
+// Listen starts serving the product named by slug. There is one agent for a
+// product: ErrTaken when another answers.
+func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) {
+	if !supported {
+		return nil, ErrUnsupported
+	}
+	path := SocketPath(slug)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("agentlink: create %s: %w", filepath.Dir(path), err)
+	}
+	if err := private(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	var config net.ListenConfig
+	listener, err := config.Listen(ctx, "unix", path)
+	if err != nil {
+		// A socket file that still answers belongs to a live agent. One
+		// that does not was left by an agent that died.
+		if conn, dialErr := net.DialTimeout("unix", path, dialTimeout); dialErr == nil {
+			_ = conn.Close()
+			return nil, ErrTaken
+		}
+		if rmErr := os.Remove(path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return nil, fmt.Errorf("agentlink: remove the stale socket %s: %w", path, rmErr)
+		}
+		if listener, err = config.Listen(ctx, "unix", path); err != nil {
+			return nil, fmt.Errorf("agentlink: listen on %s: %w", path, err)
+		}
+	}
+	s := &Server{chat: chat, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
+	s.wg.Add(1)
+	go s.accept()
+	return s, nil
+}
+
+// Close drops every client and removes the socket.
+func (s *Server) Close() {
+	_ = s.listener.Close()
+	s.mu.Lock()
+	for c := range s.clients {
+		c.close()
+	}
+	s.mu.Unlock()
+	s.wg.Wait()
+	_ = os.Remove(s.path)
+}
+
+// State sends a snapshot to every client watching.
+func (s *Server) State(state tui.DesktopState) {
+	line := event(EventState, state)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state = line
+	for c := range s.clients {
+		if c.watching {
+			c.latest(&c.nextState, line)
+		}
+	}
+}
+
+// Frame sends the chat's drawn screen to every terminal attached.
+func (s *Server) Frame(view string) {
+	line := event(EventFrame, view)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notice = ""
+	for c := range s.clients {
+		if c.terminal {
+			c.latest(&c.nextFrame, line)
+		}
+	}
+}
+
+// Unavailable is shown to every terminal, attached now or later, until the
+// chat next draws: the assistant is up but has no conversation, and why.
+// Keys go nowhere then, so the window's own way out is named, and ctrl+c
+// and q leave as they would in the chat.
+func (s *Server) Unavailable(reason string) {
+	notice := fmt.Sprintf("\n  %s cannot start, and is trying again:\n\n    %s\n\n  ctrl+c closes this window.\n", s.name, reason)
+	line := event(EventFrame, notice)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notice = notice
+	for c := range s.clients {
+		if c.terminal {
+			c.latest(&c.nextFrame, line)
+		}
+	}
+}
+
+// Left tells every terminal that the person asked to leave. The chat has
+// already let go of its window.
+func (s *Server) Left() {
+	line := event(EventLeft, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		if c.terminal {
+			c.terminal = false
+			c.queue(line)
+		}
+	}
+}
+
+func (s *Server) accept() {
+	defer s.wg.Done()
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			return
+		}
+		c := newClient(conn)
+		s.mu.Lock()
+		s.clients[c] = struct{}{}
+		s.mu.Unlock()
+		s.wg.Add(2)
+		go func() { defer s.wg.Done(); c.write() }()
+		go func() {
+			defer s.wg.Done()
+			s.serve(c)
+			c.close()
+			s.mu.Lock()
+			delete(s.clients, c)
+			terminal := c.terminal
+			s.mu.Unlock()
+			// Whatever this client was, the chat hears who is left.
+			s.recount(terminal)
+		}()
+	}
+}
+
+// recount tells the chat how many are watching and, when a terminal has
+// gone, whether any window is left.
+func (s *Server) recount(terminalGone bool) {
+	s.mu.Lock()
+	watchers, terminals := 0, 0
+	for c := range s.clients {
+		if c.watching {
+			watchers++
+		}
+		if c.terminal {
+			terminals++
+		}
+	}
+	s.mu.Unlock()
+	if terminalGone && terminals == 0 {
+		s.chat.Send(tui.DetachMsg())
+	}
+	s.chat.Send(tui.WatchMsg(watchers))
+}
+
+func (s *Server) serve(c *client) {
+	c.queue(event(EventHello, Hello{Protocol: Protocol, Name: s.name, PID: os.Getpid()}))
+	scan := bufio.NewScanner(c.conn)
+	scan.Buffer(make([]byte, 1<<16), lineLimit)
+	for scan.Scan() {
+		var r Request
+		if json.Unmarshal(scan.Bytes(), &r) != nil {
+			continue
+		}
+		switch r.Method {
+		case MethodAttach, MethodWatch:
+			if r.Protocol != Protocol {
+				c.queue(event(EventError, fmt.Sprintf("this speaks protocol %d and the agent speaks %d", r.Protocol, Protocol)))
+				return
+			}
+			s.mu.Lock()
+			if r.Method == MethodAttach {
+				c.terminal = true
+				if s.notice != "" {
+					c.latest(&c.nextFrame, event(EventFrame, s.notice))
+				}
+			} else if !c.watching {
+				c.watching = true
+				if s.state != nil {
+					c.latest(&c.nextState, s.state)
+				}
+			}
+			s.mu.Unlock()
+			if r.Method == MethodAttach {
+				s.chat.Send(tui.AttachMsg{Width: r.W, Height: r.H, Profile: r.Profile})
+			} else {
+				s.recount(false)
+			}
+		case MethodDetach:
+			s.mu.Lock()
+			was := c.terminal
+			c.terminal = false
+			s.mu.Unlock()
+			s.recount(was)
+		case MethodSize:
+			s.chat.Send(tea.WindowSizeMsg{Width: r.W, Height: r.H})
+		case MethodKey:
+			if r.Key == nil {
+				break
+			}
+			s.mu.Lock()
+			noChat := s.notice != ""
+			if key := tea.KeyMsg(*r.Key).String(); noChat && (key == "ctrl+c" || key == "q") {
+				c.terminal = false
+				c.queue(event(EventLeft, nil))
+			}
+			s.mu.Unlock()
+			if !noChat {
+				s.chat.Send(tea.KeyMsg(*r.Key))
+			}
+		case MethodMouse:
+			if r.Mouse != nil {
+				s.chat.Send(tea.MouseMsg(*r.Mouse))
+			}
+		case MethodFocus:
+			s.chat.Send(tea.FocusMsg{})
+		case MethodBlur:
+			s.chat.Send(tea.BlurMsg{})
+		case "":
+		default:
+			s.chat.Send(tui.DesktopAction{Kind: r.Method, Text: r.Text, Enabled: r.Enabled, Paths: r.Paths, Image: r.Image})
+		}
+	}
+}
+
+// client is one connection and the one goroutine that writes to it. A slow
+// client gets the newest screen and state, not every one.
+type client struct {
+	conn net.Conn
+
+	// Guarded by Server.mu.
+	terminal, watching bool
+
+	mu        sync.Mutex
+	wake      chan struct{}
+	lines     [][]byte
+	nextFrame []byte
+	nextState []byte
+	closed    bool
+}
+
+func newClient(conn net.Conn) *client {
+	return &client{conn: conn, wake: make(chan struct{}, 1)}
+}
+
+func (c *client) signal() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// queue sends a line that must arrive, in order.
+func (c *client) queue(line []byte) {
+	c.mu.Lock()
+	c.lines = append(c.lines, line)
+	c.mu.Unlock()
+	c.signal()
+}
+
+// latest replaces a line that only the newest of matters.
+func (c *client) latest(slot *[]byte, line []byte) {
+	c.mu.Lock()
+	*slot = line
+	c.mu.Unlock()
+	c.signal()
+}
+
+// close ends the client after what is queued for it has been written: the
+// reader is stopped here, and the writer closes the connection.
+func (c *client) close() {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+	_ = c.conn.SetReadDeadline(time.Now())
+	c.signal()
+}
+
+func (c *client) write() {
+	for range c.wake {
+		for {
+			c.mu.Lock()
+			closed := c.closed
+			lines := c.lines
+			c.lines = nil
+			if closed {
+				// Only what must arrive: a refusal, or that the person left.
+				c.nextState, c.nextFrame = nil, nil
+			}
+			if c.nextState != nil {
+				lines = append(lines, c.nextState)
+				c.nextState = nil
+			}
+			if c.nextFrame != nil {
+				lines = append(lines, c.nextFrame)
+				c.nextFrame = nil
+			}
+			c.mu.Unlock()
+			for _, line := range lines {
+				_ = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+				if _, err := c.conn.Write(line); err != nil {
+					// Reading ends with the connection, and that is
+					// where the client is forgotten.
+					_ = c.conn.Close()
+					return
+				}
+			}
+			if closed {
+				_ = c.conn.Close()
+				return
+			}
+			if len(lines) == 0 {
+				break
+			}
+		}
+	}
+}
