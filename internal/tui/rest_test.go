@@ -14,6 +14,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
 
 // scriptedRest is a sleep that ends the way a test says.
@@ -280,5 +281,41 @@ func TestRestingIsCarriedToTheScreen(t *testing.T) {
 	msg, ok := bridge.wait()().(busEventMsg)
 	if resting, is := msg.event.(events.Resting); !ok || !is || !resting.Asleep || !isDurableBridgeMsg(msg) {
 		t.Fatalf("carried %+v", msg)
+	}
+}
+
+// Summoned by name, the name comes first: "Nora, start over" is still the
+// command, and something that merely mentions starting over is not.
+func TestASpokenCommandMayOpenWithTheName(t *testing.T) {
+	gate, err := summon.NewGate("Nora", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]bool{
+		"Nora, start over.":          true,
+		"Hey Nora, new conversation": true,
+		"Start over.":                true,
+		"Nora, should I start over?": false,
+		"Tell Nora to start over":    false,
+	} {
+		cleared := false
+		m := conversationModel{
+			deps: conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true,
+				clearHistory: func() { cleared = true }},
+			voiceEnabled: true, staysUp: true,
+			nameSummon: &summonGate{gate: gate},
+		}
+		m.handleVoiceTurnDone(voiceTurnDoneMsg{text: text})
+		if cleared != want {
+			t.Errorf("%q: cleared %v, want %v", text, cleared, want)
+		}
+	}
+	// The name in front of a word that ends a chat is a request to her.
+	m := conversationModel{
+		deps:         conversationDeps{runner: &fakeTurnRunner{}, ctx: context.Background(), voice: true},
+		voiceEnabled: true, nameSummon: &summonGate{gate: gate},
+	}
+	if m.handleVoiceTurnDone(voiceTurnDoneMsg{text: "Nora, stop."}); m.quitting {
+		t.Error(`"Nora, stop" ended the chat`)
 	}
 }

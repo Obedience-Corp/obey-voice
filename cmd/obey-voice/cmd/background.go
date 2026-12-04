@@ -220,6 +220,22 @@ is built for Linux so far.`, name, command),
 			},
 		},
 		&cobra.Command{
+			Use:   "clear",
+			Short: "Forget the conversation so far and start again",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				asked, err := clearAgent(cmd.Context())
+				if err == nil && !asked {
+					return fmt.Errorf("%s is not running, and it is the running %s that clears its conversation. Start it with `%s background start`", name, name, command)
+				}
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%s has been asked to start over.\n", name)
+				return nil
+			},
+		},
+		&cobra.Command{
 			Use:   "status",
 			Short: "Is it running, what is it doing, and does it start at login",
 			Args:  cobra.NoArgs,

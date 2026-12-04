@@ -251,6 +251,13 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "text":
 			c.input.SetValue(action.Text)
 			cmd = c.handleSubmit()
+		case "clear":
+			// Asked from outside any window: what is being typed in one
+			// is not part of it.
+			draft := c.input.Value()
+			c.input.SetValue("/clear")
+			cmd = c.handleSubmit()
+			c.input.SetValue(draft)
 		case "mic":
 			cmd = c.setInputMuted(!action.Enabled)
 		case "audio":

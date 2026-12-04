@@ -132,6 +132,17 @@ func Stop(ctx context.Context, slug string) error {
 	}
 }
 
+// Clear asks the product's agent to forget its conversation so far.
+// ErrNoAgent when none is running.
+func Clear(ctx context.Context, slug string) error {
+	conn, err := Dial(ctx, slug)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return conn.Send(Request{Method: MethodClear})
+}
+
 // How an attached window ended.
 const (
 	// Left: the person asked to leave, or closed the window, and the agent
