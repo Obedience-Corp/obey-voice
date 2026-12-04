@@ -295,6 +295,10 @@ func (m *conversationModel) dispatchVoiceTurn() tea.Cmd {
 		rest = nil
 	}
 	pending := m.backgroundDue(m.backgroundHeld)
+	speaking := func() bool { return false }
+	if spoken, ok := runner.(interface{ SummarySpeaking() bool }); ok {
+		speaking = spoken.SummarySpeaking
+	}
 	return trackedCommand(m.deps.ctx, wg, func() tea.Msg {
 		defer cancel()
 		// A Cmd can execute after shutdown began (cancel happens before the
@@ -303,7 +307,7 @@ func (m *conversationModel) dispatchVoiceTurn() tea.Cmd {
 			return voiceTurnDoneMsg{lifetime: lifetime, err: ctx.Err(), noticeEpoch: noticeEpoch}
 		}
 		if rest != nil {
-			text, err, yielded := restedTurn(ctx, rest, pending, runner.RunTurn)
+			text, err, yielded := restedTurn(ctx, rest, pending, speaking, runner.RunTurn)
 			if yielded {
 				// As silence is: the driver looks at what is waiting and
 				// starts the next turn, which sleeps again.

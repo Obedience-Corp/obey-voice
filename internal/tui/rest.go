@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/namegate"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent"
@@ -79,12 +80,21 @@ func (a *App) installRest(rt *ConversationRuntime) {
 	c.appendActivity("asleep until named", "nothing said nearby is recognised", 0)
 }
 
+// spokenResultPoll is how often a turn waiting for a result to be said looks
+// again.
+const spokenResultPoll = 50 * time.Millisecond
+
 // restedTurn runs one voice turn for an assistant that sleeps: it waits
 // asleep until the name is heard, then listens for as long as the name
 // gate's windows stay open. yielded is true when the wait or the listening
 // ended with nobody speaking to the assistant, or to let finished background
 // work be reported: not a failure, and nothing was said.
-func restedTurn(ctx context.Context, rest rester, pending func() bool, run func(context.Context) (string, error)) (text string, err error, yielded bool) {
+//
+// speaking says a finished job's result is being spoken. A voice turn stops
+// whatever is playing as it begins, and asleep there is no turn in flight to
+// hold the result back, so the result is let finish: the sleep does not give
+// way to report it, and listening does not start, until it has been said.
+func restedTurn(ctx context.Context, rest rester, pending, speaking func() bool, run func(context.Context) (string, error)) (text string, err error, yielded bool) {
 	restCtx, wake := context.WithCancel(ctx)
 	defer wake()
 	// Rest calls this on the way in and then once a second while asleep.
@@ -93,7 +103,7 @@ func restedTurn(ctx context.Context, rest rester, pending func() bool, run func(
 	// where the driver has just decided this turn goes first.
 	entered := false
 	idle := func() {
-		if entered && pending() {
+		if entered && pending() && !speaking() {
 			wake()
 		}
 		entered = true
@@ -101,6 +111,14 @@ func restedTurn(ctx context.Context, rest rester, pending func() bool, run func(
 	listen, lapsed, ok := rest.Rest(restCtx, idle)
 	if !ok {
 		return "", ctx.Err(), ctx.Err() == nil
+	}
+	for speaking() {
+		select {
+		case <-listen.Done():
+		case <-time.After(spokenResultPoll):
+			continue
+		}
+		break
 	}
 	text, err = run(listen)
 	if nobody := lapsed(); nobody && ctx.Err() == nil {

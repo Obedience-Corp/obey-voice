@@ -175,7 +175,9 @@ func (a *Agency) tryFlushPending() {
 			}
 			metrics.onAudible = func() { a.deliverResult(next, true) }
 		}
+		a.speakingSummary.Add(1)
 		err := a.pipeline.speakStandalone(ctx, nil, metrics, next.Text)
+		a.speakingSummary.Add(-1)
 		if next.releaseVoice != nil {
 			next.releaseVoice()
 		}
@@ -184,6 +186,14 @@ func (a *Agency) tryFlushPending() {
 			a.pipeline.emit(events.Info{Message: fmt.Sprintf("job %s summary speech failed: %v", next.JobID, err)})
 		}
 	}
+}
+
+// SummarySpeaking reports a finished job's result being spoken with no turn
+// in flight: the agency speaks it itself when the conversation is idle. A
+// voice turn stops whatever is playing as it begins, so a host that starts
+// turns by itself (one that sleeps until named) waits for this to end.
+func (p *Pipeline) SummarySpeaking() bool {
+	return p != nil && p.Agency != nil && p.Agency.speakingSummary.Load() > 0
 }
 
 func (a *Agency) canSpeakIdleSummary() bool {
