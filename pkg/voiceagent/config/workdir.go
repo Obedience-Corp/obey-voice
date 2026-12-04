@@ -198,6 +198,7 @@ func workDirCandidate(cfg *Config) (candidate string, source WorkDirSource, envV
 	configured := strings.TrimSpace(v.GetString("work_dir"))
 	mu.RUnlock()
 	if configured != "" {
+		makeProductWorkDir(configured)
 		src, name := workDirValueSource(configured)
 		return configured, src, name
 	}
@@ -207,6 +208,20 @@ func workDirCandidate(cfg *Config) (candidate string, source WorkDirSource, envV
 	// No cwd to launch from: the caller's guards turn this into a fallback,
 	// which carries its own source.
 	return "", WorkDirSourceLaunchDir, ""
+}
+
+// makeProductWorkDir creates the folder a product ships as its work_dir
+// default, the first time it is wanted. A product that is started at login
+// has no launch directory worth the name, so it names a folder of its own;
+// that folder cannot exist on a new install, and a work_dir that does not
+// exist falls back to the home folder. Only the product's own default is
+// made: a folder the user typed and misspelt is still reported, not created.
+func makeProductWorkDir(configured string) {
+	shipped, ok := CurrentProduct().Defaults["work_dir"].(string)
+	if !ok || strings.TrimSpace(shipped) == "" || strings.TrimSpace(shipped) != configured {
+		return
+	}
+	_ = os.MkdirAll(expandHomePath(configured), 0o755)
 }
 
 // workDirValueSource attributes a non-empty work_dir value to the layer that
