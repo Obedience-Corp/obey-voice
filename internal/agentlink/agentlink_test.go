@@ -377,6 +377,9 @@ func TestPictureDataGoesOnlyToTerminalsThatDrawPictures(t *testing.T) {
 	server, chat := serving(t)
 	plain, drawing := dial(t), dial(t)
 	_ = plain.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	// Two connections are read in no set order: the second attaches once
+	// the first has, so that it is the one the chat heard last.
+	until(t, "the first window attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
 	_ = drawing.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 90, H: 30, Graphics: true, CellW: 9, CellH: 18})
 	until(t, "the chat told what the window draws", func() bool {
 		window, ok := last[tui.AttachMsg](chat)
