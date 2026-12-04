@@ -321,3 +321,19 @@ func TestSpawnBriefLeavesOutTheHandoffLine(t *testing.T) {
 		t.Fatalf("a real reply was dropped:\n%s", brief)
 	}
 }
+
+func TestAssignedSpawnBriefGivesTheWorkerThePersonasTask(t *testing.T) {
+	const task = "List every subcommand in the CLI's help."
+	brief := assignedSpawnBrief(nil, "Spin up a worker and see what it can do.", task, "", nil, "")
+	for _, want := range []string{"The user then said: Spin up a worker", "The assistant gave you this task: " + task, "Do only the task the assistant gave you"} {
+		if !strings.Contains(brief, want) {
+			t.Fatalf("brief lacks %q:\n%s", want, brief)
+		}
+	}
+	if strings.Contains(brief, "requested by the latest user utterance") {
+		t.Fatalf("brief still points the worker at the user's words:\n%s", brief)
+	}
+	if spawnBrief(nil, "Do it", "", nil, "") != assignedSpawnBrief(nil, "Do it", "", "", nil, "") {
+		t.Fatal("a brief with no assigned task changed")
+	}
+}

@@ -37,7 +37,7 @@ func harnessPipeline(t *testing.T, tiered bool) (*Pipeline, *harnessFixtureBrain
 	t.Helper()
 	b := &harnessFixtureBrain{routedProjectionBrain: &routedProjectionBrain{fakeBrain: &fakeBrain{chunks: []string{"Conversation answer."}}, turns: []brain.Turn{{Role: "user", Content: "Use Denver, Colorado."}}}}
 	b.classify = func(context.Context, brain.LiveRouteRequest) (brain.StreamResult, error) {
-		return brain.StreamResult{Route: "spawn", RouteTier: config.WorkerTierSimple, RouteReasonCode: "bounded_action"}, nil
+		return brain.StreamResult{Route: "spawn", RouteTier: config.WorkerTierSimple, RouteReasonCode: "bounded_action", RouteTask: "Check the Denver forecast."}, nil
 	}
 	p := &Pipeline{Brain: b, Events: events.NewBus(), VoiceToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsRouteOnly}
 	p.SetOutputMuted(true)
@@ -97,6 +97,9 @@ func TestHarnessNaturalLookupRoutesThroughTextAndVoiceAdmission(t *testing.T) {
 				}
 				if tiered && route.Tier != config.WorkerTierSimple {
 					t.Fatalf("lost tier: %+v", route)
+				}
+				if route.Task != "Check the Denver forecast." {
+					t.Fatalf("lost the persona's task: %+v", route)
 				}
 				if len(b.requests[0].Conversation) != 1 || !strings.Contains(b.requests[0].Conversation[0].Content, "Denver") {
 					t.Fatal("location was lost")

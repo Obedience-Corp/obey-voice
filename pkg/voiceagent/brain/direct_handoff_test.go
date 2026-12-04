@@ -72,3 +72,34 @@ func TestDirectWorkerTakesOverAfterLocalInspection(t *testing.T) {
 		t.Fatalf("foreground inspection history: %+v", history)
 	}
 }
+
+func TestHandOffCarriesTheTaskThePersonaWrote(t *testing.T) {
+	const task = "List every subcommand in the CLI's help with its one-line description."
+	call := api.ToolCall{Function: api.ToolCallFunction{Name: backgroundWorkTool, Arguments: mustArgs(map[string]any{"task": "  " + task + "  "})}}
+	o, requests := imageClaimBrain(t, []api.Message{{Role: "assistant", ToolCalls: []api.ToolCall{call}}})
+	o.workDir = t.TempDir()
+	turn := runRoutedTurn(t, o, "Can you spin up a worker and see what it can do?", StreamOptions{ToolsEnabled: true, RouterToolsPolicy: RouterToolsDirect, BackgroundWorker: true})
+	if turn.result.Err != nil || turn.result.Route != "spawn" || turn.result.RouteTask != task {
+		t.Fatalf("hand-off: %+v", turn.result)
+	}
+	for _, tool := range (*requests)[0].Tools {
+		if tool.Function.Name == backgroundWorkTool && (len(tool.Function.Parameters.Required) != 1 || tool.Function.Parameters.Required[0] != "task") {
+			t.Fatalf("task is not required: %+v", tool.Function.Parameters)
+		}
+	}
+}
+
+func TestRouteTaskReadsTheSpawnGoalAndNothingElse(t *testing.T) {
+	route := func(kind, goal string) api.ToolCall {
+		return api.ToolCall{Function: api.ToolCallFunction{Name: "route", Arguments: mustArgs(map[string]any{"kind": kind, "goal": goal})}}
+	}
+	if got := routeTask([]api.ToolCall{route("spawn", "Check the build.")}); got != "Check the build." {
+		t.Fatalf("spawn goal: %q", got)
+	}
+	if got := routeTask([]api.ToolCall{route("chat", "Check the build.")}); got != "" {
+		t.Fatalf("chat goal became a task: %q", got)
+	}
+	if got := routeTask([]api.ToolCall{{Function: api.ToolCallFunction{Name: backgroundWorkTool}}}); got != "" {
+		t.Fatalf("hand-off with no task: %q", got)
+	}
+}

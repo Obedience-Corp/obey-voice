@@ -110,5 +110,5 @@ func classifyHarnessRoute(ctx context.Context, cfg *config.Config, req LiveRoute
 	if kind == "chat" {
 		kind = ""
 	}
-	return StreamResult{Route: kind, RouteTier: tier, RouteReasonCode: reason}, nil
+	return StreamResult{Route: kind, RouteTier: tier, RouteReasonCode: reason, RouteTask: routeTask([]api.ToolCall{call})}, nil
 }

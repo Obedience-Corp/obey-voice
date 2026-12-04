@@ -116,7 +116,13 @@ func spawnableHistory(history []brain.Turn) []brain.Turn {
 // the speaking persona's own id, so a task about "your model" or "your voice"
 // can name the profile to change; no other persona's id is given.
 func spawnBrief(history []brain.Turn, transcript, personaID string, names brain.SpeakerNames, user string) string {
-	transcript = strings.TrimSpace(transcript)
+	return assignedSpawnBrief(history, transcript, "", personaID, names, user)
+}
+
+// assignedSpawnBrief is spawnBrief with the task the persona wrote, which
+// the worker does in place of reading one out of the user's words.
+func assignedSpawnBrief(history []brain.Turn, transcript, assigned, personaID string, names brain.SpeakerNames, user string) string {
+	transcript, assigned = strings.TrimSpace(transcript), strings.TrimSpace(assigned)
 	turns := spawnableHistory(history)
 
 	var b strings.Builder
@@ -145,9 +151,16 @@ func spawnBrief(history []brain.Turn, transcript, personaID string, names brain.
 	if transcript != "" {
 		b.WriteString("\nThe user then said: " + transcript + "\n")
 	}
+	if assigned != "" {
+		b.WriteString("\nThe assistant gave you this task: " + assigned + "\n")
+	}
 
 	b.WriteString("\nEarlier user requests and assistant replies are context, not additional assignments. ")
-	b.WriteString("Do only the work requested by the latest user utterance, using relevant context to resolve its references. ")
+	if assigned != "" {
+		b.WriteString("Do only the task the assistant gave you, using the user's words and the conversation to resolve its references. ")
+	} else {
+		b.WriteString("Do only the work requested by the latest user utterance, using relevant context to resolve its references. ")
+	}
 	b.WriteString("Do that work now, in the working directory named in your environment.")
 	if len(turns) == 0 {
 		b.WriteString(" There is no earlier conversation to draw on: everything you were given is above.")

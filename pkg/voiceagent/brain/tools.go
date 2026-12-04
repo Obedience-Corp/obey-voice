@@ -583,7 +583,7 @@ func routeTool(tiers *WorkerTierAvailability, description string) api.Tools {
 	properties := map[string]api.ToolProperty{
 		"kind":   {Type: api.PropertyType{"string"}, Description: "One of: chat, spawn, narrate.", Enum: []any{"chat", "spawn", "narrate"}},
 		"source": {Type: api.PropertyType{"string"}, Description: "Optional URL or file path when kind is narrate."},
-		"goal":   {Type: api.PropertyType{"string"}, Description: "Optional summary of work when kind is spawn."},
+		"goal":   {Type: api.PropertyType{"string"}, Description: "When kind is spawn: the worker's task, written as an instruction to it. It also sees the user's words."},
 	}
 	if tiers != nil {
 		required = append(required, "tier")
