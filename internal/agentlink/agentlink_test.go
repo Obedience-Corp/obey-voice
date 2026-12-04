@@ -1,0 +1,276 @@
+package agentlink
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/internal/tui"
+)
+
+// heard is a chat that only keeps what it was sent.
+type heard struct {
+	mu   sync.Mutex
+	msgs []tea.Msg
+}
+
+func (h *heard) Send(msg tea.Msg) {
+	h.mu.Lock()
+	h.msgs = append(h.msgs, msg)
+	h.mu.Unlock()
+}
+
+func (h *heard) has(match func(tea.Msg) bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, msg := range h.msgs {
+		if match(msg) {
+			return true
+		}
+	}
+	return false
+}
+
+// last is the newest message of msg's type.
+func last[T tea.Msg](h *heard) (found T, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, msg := range h.msgs {
+		if typed, is := msg.(T); is {
+			found, ok = typed, true
+		}
+	}
+	return found, ok
+}
+
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("never: %s", what)
+}
+
+// serving is an agent's socket in a directory short enough for one.
+func serving(t *testing.T) (*Server, *heard) {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "al")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	chat := &heard{}
+	server, err := Listen(context.Background(), "nora", "Nora", chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	return server, chat
+}
+
+func dial(t *testing.T) *Conn {
+	t.Helper()
+	conn, err := Dial(context.Background(), "nora")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+func next(t *testing.T, conn *Conn, kind string) Event {
+	t.Helper()
+	got := make(chan Event, 1)
+	go func() {
+		for {
+			e, ok := conn.Next()
+			if !ok || e.Event == kind {
+				got <- e
+				return
+			}
+		}
+	}()
+	select {
+	case e := <-got:
+		if e.Event != kind {
+			t.Fatalf("the connection ended before a %q", kind)
+		}
+		return e
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no %q", kind)
+		return Event{}
+	}
+}
+
+func TestOneAgentForAProduct(t *testing.T) {
+	server, _ := serving(t)
+	if !Running("nora") {
+		t.Fatal("a listening agent is not running")
+	}
+	if _, err := Listen(context.Background(), "nora", "Nora", &heard{}); !errors.Is(err, ErrTaken) {
+		t.Fatalf("a second agent: %v", err)
+	}
+	if conn := dial(t); conn.Hello.Name != "Nora" || conn.Hello.Protocol != Protocol || conn.Hello.PID != os.Getpid() {
+		t.Fatalf("hello = %+v", conn.Hello)
+	}
+	server.Close()
+	if Running("nora") {
+		t.Fatal("a closed agent still answers")
+	}
+	if _, err := Dial(context.Background(), "nora"); !errors.Is(err, ErrNoAgent) {
+		t.Fatalf("dialling nobody: %v", err)
+	}
+}
+
+// A socket file left by an agent that died is not an agent.
+func TestAStaleSocketIsReplaced(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "al")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	if err := os.MkdirAll(dir+"/nora", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dead, err := net.ListenUnix("unix", &net.UnixAddr{Name: SocketPath("nora"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead.SetUnlinkOnClose(false)
+	_ = dead.Close()
+	server, err := Listen(context.Background(), "nora", "Nora", &heard{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+}
+
+// A terminal is sent the screen and nothing else; a watcher the state and
+// nothing else. The chat is told who is there, and who has gone.
+func TestWindowsAndWatchers(t *testing.T) {
+	server, chat := serving(t)
+	server.State(tui.DesktopState{SessionID: "before"})
+
+	terminal, watcher := dial(t), dial(t)
+	if err := terminal.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24, Profile: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := watcher.Send(Request{Method: MethodWatch, Protocol: Protocol}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the chat told of the window and the watcher", func() bool {
+		window, attached := last[tui.AttachMsg](chat)
+		watching, counted := last[tui.WatchMsg](chat)
+		return attached && window == tui.AttachMsg{Width: 80, Height: 24, Profile: 1} && counted && watching == 1
+	})
+
+	// Someone who starts watching is told how things stand at once.
+	var state tui.DesktopState
+	if err := json.Unmarshal(next(t, watcher, EventState).Data, &state); err != nil || state.SessionID != "before" {
+		t.Fatalf("first state = %+v, %v", state, err)
+	}
+
+	server.Frame("screen")
+	var view string
+	if err := json.Unmarshal(next(t, terminal, EventFrame).Data, &view); err != nil || view != "screen" {
+		t.Fatalf("frame = %q, %v", view, err)
+	}
+
+	key := tea.Key{Type: tea.KeyRunes, Runes: []rune("h")}
+	_ = terminal.Send(Request{Method: MethodKey, Key: &key})
+	_ = terminal.Send(Request{Method: MethodSize, W: 60, H: 20})
+	_ = watcher.Send(Request{Method: "text", Text: "hello"})
+	until(t, "the key, the size and the action", func() bool {
+		typed, isKey := last[tea.KeyMsg](chat)
+		size, isSize := last[tea.WindowSizeMsg](chat)
+		action, isAction := last[tui.DesktopAction](chat)
+		return isKey && typed.String() == "h" && isSize && size.Width == 60 && isAction && action.Kind == "text" && action.Text == "hello"
+	})
+
+	_ = watcher.Close()
+	until(t, "nobody watching", func() bool { n, ok := last[tui.WatchMsg](chat); return ok && n == 0 })
+	if chat.has(func(msg tea.Msg) bool { return msg == tui.DetachMsg() }) {
+		t.Fatal("a watcher going took the window away")
+	}
+	_ = terminal.Close()
+	until(t, "the window taken away", func() bool {
+		return chat.has(func(msg tea.Msg) bool { return msg == tui.DetachMsg() })
+	})
+}
+
+// The person asking to leave closes every window, and the windows are told.
+func TestLeftReachesTheWindow(t *testing.T) {
+	server, chat := serving(t)
+	terminal := dial(t)
+	_ = terminal.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	until(t, "attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
+	server.Left()
+	next(t, terminal, EventLeft)
+	server.Frame("after")
+	_ = terminal.Send(Request{Method: MethodFocus})
+	until(t, "the connection still read", func() bool { _, ok := last[tea.FocusMsg](chat); return ok })
+}
+
+// A window that does not read is given the newest screen when it does, not
+// every screen drawn meanwhile, and the agent never waits for it.
+func TestASlowWindowGetsTheNewestScreen(t *testing.T) {
+	server, chat := serving(t)
+	terminal := dial(t)
+	_ = terminal.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	until(t, "attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
+
+	big := strings.Repeat("x", 256<<10)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 200; i++ {
+			server.Frame(big)
+		}
+		server.Frame("newest")
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("drawing waited on a window that was not reading")
+	}
+	frames := 0
+	for {
+		var view string
+		if err := json.Unmarshal(next(t, terminal, EventFrame).Data, &view); err != nil {
+			t.Fatal(err)
+		}
+		frames++
+		if view == "newest" {
+			break
+		}
+	}
+	if frames > 20 {
+		t.Fatalf("%d screens sent to a window that was not reading", frames)
+	}
+}
+
+// An agent started by another version says so and stops.
+func TestAnotherProtocolIsRefused(t *testing.T) {
+	_, chat := serving(t)
+	conn := dial(t)
+	_ = conn.Send(Request{Method: MethodAttach, Protocol: Protocol + 1, W: 80, H: 24})
+	next(t, conn, EventError)
+	if _, ok := conn.Next(); ok {
+		t.Fatal("the connection stayed open")
+	}
+	if _, attached := last[tui.AttachMsg](chat); attached {
+		t.Fatal("a window on another protocol was attached")
+	}
+}

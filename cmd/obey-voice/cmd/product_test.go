@@ -95,7 +95,10 @@ func TestBackgroundIsAProductCommand(t *testing.T) {
 	}
 	var subs []string
 	for _, sub := range background.Commands() {
-		subs = append(subs, sub.Name())
+		// Hidden: the agent, which is not ready to be offered.
+		if !sub.Hidden {
+			subs = append(subs, sub.Name())
+		}
 	}
 	slices.Sort(subs)
 	if want := []string{"install", "run", "start", "status", "stop", "uninstall"}; !slices.Equal(subs, want) {
