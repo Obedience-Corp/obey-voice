@@ -45,12 +45,17 @@ func generateImageTool() api.Tool {
 
 // pictureMakerOff is what generate_image answers while no picture maker is
 // selected, so the model can tell the user what to set up instead of
-// guessing why it cannot make pictures.
-const pictureMakerOff = "picture making is off in Obey Voice (image_generation: off). " +
-	"It needs a ComfyUI server running with an image model; Obey Voice does not install either. " +
-	"Once ComfyUI is running, turn it on with `obey-voice config set image_generation comfyui` " +
-	"(and `obey-voice config set comfyui_url <address>` if it is not at " + config.DefaultComfyUIURL + "), " +
-	"then start a new conversation"
+// guessing why it cannot make pictures. It names the program that is
+// running: a product's model told to run `obey-voice` goes looking for a
+// command its user does not have.
+func pictureMakerOff() string {
+	running := config.CurrentProduct()
+	return "picture making is off in " + running.Name + " (image_generation: off). " +
+		"It needs a ComfyUI server running with an image model; " + running.Name + " does not install either. " +
+		"Once ComfyUI is running, turn it on with `" + running.Command + " config set image_generation comfyui` " +
+		"(and `" + running.Command + " config set comfyui_url <address>` if it is not at " + config.DefaultComfyUIURL + "), " +
+		"then start a new conversation"
+}
 
 // unavailable answers every request with why no picture can be made.
 type unavailable struct{ reason string }
@@ -66,11 +71,11 @@ var newImageGenerator = imageGenerator
 // or an unusable address, it is one that says why.
 func imageGenerator(cfg *config.Config) imagegen.Generator {
 	if config.ImageGenerationOf(cfg) != config.ImageGenerationComfyUI {
-		return unavailable{pictureMakerOff}
+		return unavailable{pictureMakerOff()}
 	}
 	gen, err := imagegen.NewComfyUI(cfg.ComfyUIURL, cfg.ImageWorkflow)
 	if err != nil {
-		return unavailable{err.Error() + "; fix it with `obey-voice config set comfyui_url <address>`"}
+		return unavailable{err.Error() + "; fix it with `" + config.CurrentProduct().Command + " config set comfyui_url <address>`"}
 	}
 	return gen
 }
