@@ -2,6 +2,18 @@
 # Shared by development installation and release packaging. No compilation or Python.
 set -euo pipefail
 [[ $# == 2 ]] || { echo "usage: stage-linux-native.sh BINARY STAGE" >&2; exit 2; }
+# Before anything is staged: a missing tool otherwise shows up as "command not
+# found" after the build has already run.
+missing=()
+for tool in patchelf readelf sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+done
+if (( ${#missing[@]} )); then
+    echo "packaging the Linux build needs tools that are not installed: ${missing[*]}" >&2
+    echo "  patchelf: the patchelf package. readelf: binutils. sha256sum: coreutils." >&2
+    echo "  Arch: sudo pacman -S patchelf binutils    Debian/Ubuntu: sudo apt-get install patchelf binutils" >&2
+    exit 1
+fi
 source_binary="$1"
 stage="$2"
 bin="$stage/obey-voice"
