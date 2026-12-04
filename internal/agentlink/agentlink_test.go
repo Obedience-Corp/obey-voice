@@ -51,9 +51,20 @@ func last[T tea.Msg](h *heard) (found T, ok bool) {
 	return found, ok
 }
 
+// patience is how long a test waits for something that should happen: as
+// long as the test run allows. A shorter wait of its own makes a test fail
+// on a busy machine with nothing wrong, and that is a bad test.
+func patience(t *testing.T) time.Duration {
+	t.Helper()
+	if end, ok := t.Deadline(); ok {
+		return time.Until(end) - 10*time.Second
+	}
+	return time.Hour
+}
+
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(patience(t)); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		if ok() {
 			return
 		}
@@ -107,7 +118,7 @@ func next(t *testing.T, conn *Conn, kind string) Event {
 			t.Fatalf("the connection ended before a %q", kind)
 		}
 		return e
-	case <-time.After(3 * time.Second):
+	case <-time.After(patience(t)):
 		t.Fatalf("no %q", kind)
 		return Event{}
 	}
@@ -231,20 +242,21 @@ func TestASlowWindowGetsTheNewestScreen(t *testing.T) {
 	_ = terminal.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
 	until(t, "attached", func() bool { _, ok := last[tui.AttachMsg](chat); return ok })
 
-	// More than a socket holds, and little enough to make quickly on a
-	// slow machine: what is timed is waiting on the window, not encoding.
+	// Far more than a socket holds: drawing that waited on the window
+	// would stop here, with nothing reading, for as long as the test runs.
+	const screens = 60
 	big := strings.Repeat("x", 64<<10)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for i := 0; i < 60; i++ {
+		for i := 0; i < screens; i++ {
 			server.Frame(big)
 		}
 		server.Frame("newest")
 	}()
 	select {
 	case <-done:
-	case <-time.After(20 * time.Second):
+	case <-time.After(patience(t)):
 		t.Fatal("drawing waited on a window that was not reading")
 	}
 	frames := 0
@@ -258,7 +270,9 @@ func TestASlowWindowGetsTheNewestScreen(t *testing.T) {
 			break
 		}
 	}
-	if frames > 20 {
+	// How many it was sent depends on what the socket held. All of them
+	// would mean none was dropped.
+	if frames > screens {
 		t.Fatalf("%d screens sent to a window that was not reading", frames)
 	}
 }
@@ -351,7 +365,7 @@ func TestStopEndsTheAgent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(patience(t)):
 		t.Fatal("stop did not return when the agent went")
 	}
 	if err := Stop(context.Background(), "nora"); !errors.Is(err, ErrNoAgent) {

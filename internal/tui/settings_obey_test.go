@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/discovery"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -28,7 +27,10 @@ func TestObeySettingsTerminalPersistence(t *testing.T) {
 	m.section, m.width, m.height = sectionBrain, 110, 35
 	m.visited[sectionBrain] = true
 	h := &workerTerminalHarness{model: m, states: make(chan workerTerminalState, 1)}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	// No time limit of its own: with the race detector this takes four
+	// seconds on an idle machine, and ten were not enough on a busy one.
+	// A key that is never answered ends with the test run.
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	p := tea.NewProgram(h, tea.WithInput(nil), tea.WithOutput(h), tea.WithContext(ctx), tea.WithoutSignalHandler())
 	done := make(chan error, 1)
