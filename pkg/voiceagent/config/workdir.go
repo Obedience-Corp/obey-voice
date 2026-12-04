@@ -190,6 +190,8 @@ func WorkDirInfoFrom(cfg *Config) WorkDirInfo {
 func workDirCandidate(cfg *Config) (candidate string, source WorkDirSource, envVar string) {
 	if cfg != nil {
 		if c := strings.TrimSpace(cfg.WorkDir); c != "" {
+			// A loaded config carries the product's default here.
+			makeProductWorkDir(c)
 			src, name := workDirValueSource(c)
 			return c, src, name
 		}
