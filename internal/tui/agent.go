@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -28,6 +29,11 @@ type Agent struct {
 	// Frame receives the chat's drawn screen each time it changes while a
 	// window is attached. The same rules as State.
 	Frame func(view string)
+	// Raw receives bytes for the window's terminal that are not part of the
+	// drawn screen: pictures, sent in the terminal's graphics protocol.
+	// Only called for a window that said it takes them (AttachMsg.Graphics).
+	// In order, and the same rules as State.
+	Raw func([]byte)
 	// Left is told when the person at the window asked to leave. The agent
 	// has already let go of the window. It may call Send.
 	Left func()
@@ -50,7 +56,16 @@ type Agent struct {
 type AttachMsg struct {
 	Width, Height int
 	Profile       int
+	// Graphics says the window's terminal draws pictures (the Kitty
+	// graphics protocol), with cells of this many pixels. Without it
+	// pictures are drawn with half-block characters.
+	Graphics              bool
+	CellWidth, CellHeight int
 }
+
+// CellSizeMsg is the window's cells changing size in pixels: a font change.
+// Send it before the tea.WindowSizeMsg it comes with.
+type CellSizeMsg struct{ Width, Height int }
 
 // DetachMsg takes the window away.
 func DetachMsg() tea.Msg { return detachMsg{} }
@@ -131,7 +146,7 @@ func (g *Agent) Run(ctx context.Context, cfg *config.Config, build RuntimeBuilde
 		}
 		model := desktopModel{
 			app: app, publish: g.State,
-			agent: &agentWindow{frame: g.Frame, left: g.Left, looking: g.looking, held: g.hold},
+			agent: &agentWindow{frame: g.Frame, raw: g.Raw, left: g.Left, looking: g.looking, held: g.hold},
 			initial: tea.Sequence(
 				func() tea.Msg { return tea.WindowSizeMsg{Width: agentWidth, Height: agentHeight} },
 				tea.Batch(
@@ -189,7 +204,11 @@ func (g *Agent) held() string {
 // It is shared by every copy of the model, which Bubble Tea passes by value.
 type agentWindow struct {
 	frame func(string)
+	raw   func([]byte)
 	left  func()
+	// cellW and cellH are the attached window's cell size in pixels, read
+	// by the pictures drawn for it.
+	cellW, cellH atomic.Int64
 	// looking is who the Agent knows to be looking, which a chat started
 	// again after a failed build has not been told.
 	looking func() (WatchMsg, *AttachMsg)
@@ -238,8 +257,13 @@ func (m *desktopModel) agentUpdate(msg tea.Msg) (handled bool, cmd tea.Cmd) {
 			return m.agentUpdate(*window)
 		}
 		return true, w.tick()
+	case CellSizeMsg:
+		w.cellW.Store(int64(msg.Width))
+		w.cellH.Store(int64(msg.Height))
+		return true, nil
 	case AttachMsg:
 		w.attached, w.lastView, w.restore = true, "", false
+		m.windowPictures(msg)
 		// Colour is one setting for the process: the last window wins.
 		lipgloss.SetHasDarkBackground(true)
 		lipgloss.SetColorProfile(termenv.Profile(msg.Profile))
@@ -255,6 +279,7 @@ func (m *desktopModel) agentUpdate(msg tea.Msg) (handled bool, cmd tea.Cmd) {
 			told = func() tea.Msg { left(); return nil }
 		}
 		w.attached, w.restore = false, true
+		m.windowPictures(AttachMsg{})
 		return true, told
 	case WatchMsg:
 		w.watchers = max(int(msg), 0)
@@ -266,6 +291,36 @@ func (m *desktopModel) agentUpdate(msg tea.Msg) (handled bool, cmd tea.Cmd) {
 		return true, w.tick()
 	}
 	return false, nil
+}
+
+// windowPictures has pictures drawn for the window that has just attached:
+// in its terminal's graphics protocol if it takes one, and with half-blocks
+// if not, or with no window. Each window starts with nothing sent to it: it
+// is another terminal, or the same one after its pictures were freed.
+func (m *desktopModel) windowPictures(window AttachMsg) {
+	w := m.agent
+	var graphics *mediaGraphics
+	if window.Graphics && w.raw != nil {
+		w.cellW.Store(int64(window.CellWidth))
+		w.cellH.Store(int64(window.CellHeight))
+		graphics = newMediaGraphics(writerFunc(w.raw), func() (int, int) {
+			return int(w.cellW.Load()), int(w.cellH.Load())
+		})
+		graphics.measure()
+	}
+	m.app.conversation.media.placed = nil
+	m.app.conversation.adoptGraphics(graphics)
+	m.app.workers.media.placed = nil
+	m.app.workers.adoptGraphics(graphics)
+}
+
+// writerFunc sends what is written to a window. A copy: the caller's buffer
+// is its own again when Write returns, and the bytes are sent later.
+type writerFunc func([]byte)
+
+func (f writerFunc) Write(p []byte) (int, error) {
+	f(append([]byte(nil), p...))
+	return len(p), nil
 }
 
 // agentAfter runs after every update. With no window, an agent must not be

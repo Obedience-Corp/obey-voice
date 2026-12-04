@@ -358,3 +358,44 @@ func TestStopEndsTheAgent(t *testing.T) {
 		t.Fatalf("stopping nobody: %v", err)
 	}
 }
+
+// A picture's data goes to the terminals that draw pictures and to no other:
+// one that does not would print it.
+func TestPictureDataGoesOnlyToTerminalsThatDrawPictures(t *testing.T) {
+	server, chat := serving(t)
+	plain, drawing := dial(t), dial(t)
+	_ = plain.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 80, H: 24})
+	_ = drawing.Send(Request{Method: MethodAttach, Protocol: Protocol, W: 90, H: 30, Graphics: true, CellW: 9, CellH: 18})
+	until(t, "the chat told what the window draws", func() bool {
+		window, ok := last[tui.AttachMsg](chat)
+		return ok && window == tui.AttachMsg{Width: 90, Height: 30, Graphics: true, CellWidth: 9, CellHeight: 18}
+	})
+	_ = drawing.Send(Request{Method: MethodSize, W: 100, H: 40, CellW: 10, CellH: 20})
+	until(t, "the new cell size, before the new window size", func() bool {
+		chat.mu.Lock()
+		defer chat.mu.Unlock()
+		for i, msg := range chat.msgs {
+			if msg == (tui.CellSizeMsg{Width: 10, Height: 20}) && i+1 < len(chat.msgs) {
+				size, ok := chat.msgs[i+1].(tea.WindowSizeMsg)
+				return ok && size.Width == 100
+			}
+		}
+		return false
+	})
+
+	picture := []byte("\x1b_Gf=100;AAAA\x1b\\")
+	server.Raw(picture)
+	server.Frame("after the picture")
+	var got []byte
+	if err := json.Unmarshal(next(t, drawing, EventRaw).Data, &got); err != nil || string(got) != string(picture) {
+		t.Fatalf("picture data = %q, %v", got, err)
+	}
+	// The plain terminal's next line is the screen: no picture came first.
+	e, ok := plain.Next()
+	for ok && e.Event == EventHello {
+		e, ok = plain.Next()
+	}
+	if !ok || e.Event != EventFrame {
+		t.Fatalf("a terminal that draws no pictures was sent %q", e.Event)
+	}
+}

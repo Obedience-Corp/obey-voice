@@ -13,6 +13,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Obedience-Corp/obey-voice/internal/tui"
 )
 
 // Supported says whether this system has an agent socket at all.
@@ -163,6 +165,14 @@ func Attach(ctx context.Context, slug string, options ...tea.ProgramOption) (end
 				if json.Unmarshal(e.Data, &view) == nil {
 					p.Send(frameMsg(view))
 				}
+			case EventRaw:
+				// Straight to the terminal, in one write, as the chat in
+				// a terminal of its own sends a picture: a frame drawn at
+				// the same moment cannot land in the middle of it.
+				var data []byte
+				if json.Unmarshal(e.Data, &data) == nil {
+					_, _ = os.Stdout.Write(data)
+				}
 			case EventLeft:
 				p.Send(endedMsg{how: Left})
 			case EventError:
@@ -173,6 +183,9 @@ func Attach(ctx context.Context, slug string, options ...tea.ProgramOption) (end
 		}
 	}()
 	final, runErr := p.Run()
+	if graphics, _, _ := tui.TerminalGraphics(os.Getenv, os.Stdout); graphics {
+		_, _ = os.Stdout.WriteString(tui.FreeTerminalPictures)
+	}
 	w, _ := final.(window)
 	if w.err != nil {
 		return "", w.err
@@ -216,11 +229,15 @@ func (w window) View() string {
 func (w window) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		// Asked again at every size: a font change resizes the window and
+		// its cells together.
+		graphics, cellW, cellH := tui.TerminalGraphics(os.Getenv, os.Stdout)
 		if !w.attached {
 			w.attached = true
-			_ = w.conn.Send(Request{Method: MethodAttach, Protocol: Protocol, W: msg.Width, H: msg.Height, Profile: int(lipgloss.ColorProfile())})
+			_ = w.conn.Send(Request{Method: MethodAttach, Protocol: Protocol, W: msg.Width, H: msg.Height, Profile: int(lipgloss.ColorProfile()),
+				Graphics: graphics, CellW: cellW, CellH: cellH})
 		} else {
-			_ = w.conn.Send(Request{Method: MethodSize, W: msg.Width, H: msg.Height})
+			_ = w.conn.Send(Request{Method: MethodSize, W: msg.Width, H: msg.Height, CellW: cellW, CellH: cellH})
 		}
 	case tea.KeyMsg:
 		// Always this window's own way out, whatever the chat does with

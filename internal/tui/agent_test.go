@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
@@ -271,5 +272,49 @@ func TestAgentCannotBePutOnAChooserNobodySees(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the agent sat on a chooser")
+	}
+}
+
+// A window whose terminal draws pictures gets them in its graphics protocol,
+// sized to its cells. One that does not, and an agent with no window, get
+// half-blocks. Each window starts with nothing sent to it.
+func TestAWindowGetsPicturesTheWayItsTerminalDrawsThem(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	var sent [][]byte
+	m := desktopModel{app: NewApp(&config.Config{}), agent: &agentWindow{raw: func(b []byte) { sent = append(sent, b) }}}
+
+	m.agentUpdate(AttachMsg{Width: 80, Height: 24})
+	if m.app.conversation.graphics != nil {
+		t.Fatal("pictures in a graphics protocol for a terminal that has none")
+	}
+
+	m.agentUpdate(AttachMsg{Width: 80, Height: 24, Graphics: true, CellWidth: 10, CellHeight: 20})
+	first := m.app.conversation.graphics
+	if first == nil || m.app.workers.graphics != first {
+		t.Fatal("a terminal that draws pictures was not given them")
+	}
+	ref := chatmedia.Ref{ID: "a", Width: 1000, Height: 1000, Frames: 1}
+	if box := first.box(ref, 40, 20); box.cols != 40 || box.rows != 20 {
+		t.Fatalf("at 10x20 cells: %+v", box)
+	}
+	m.agentUpdate(CellSizeMsg{Width: 20, Height: 40})
+	first.measure()
+	if box := first.box(ref, 80, 40); box.cols != 50 || box.rows != 25 {
+		t.Fatalf("at 20x40 cells: %+v", box)
+	}
+	if _, err := first.out.Write([]byte("picture")); err != nil || len(sent) != 1 || string(sent[0]) != "picture" {
+		t.Fatalf("sent %q, %v", sent, err)
+	}
+
+	// Another window is another terminal: nothing has been sent to it.
+	m.app.conversation.media.placed = map[mediaBox]int{{id: "a"}: 7}
+	m.agentUpdate(AttachMsg{Width: 80, Height: 24, Graphics: true, CellWidth: 10, CellHeight: 20})
+	if second := m.app.conversation.graphics; second == nil || second == first || m.app.conversation.media.placed != nil {
+		t.Fatal("a new window kept what was sent to the last one")
+	}
+
+	m.agentUpdate(detachMsg{})
+	if m.app.conversation.graphics != nil || m.app.workers.graphics != nil {
+		t.Fatal("pictures still drawn for a window that has gone")
 	}
 }

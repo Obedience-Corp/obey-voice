@@ -42,7 +42,7 @@ func runAgent(ctx context.Context, out io.Writer) error {
 	// Outside the tries below: a window open while the model is missing
 	// stays open, and is drawn on again when there is a conversation.
 	defer server.Close()
-	chat.State, chat.Frame, chat.Left = server.State, server.Frame, server.Left
+	chat.State, chat.Frame, chat.Raw, chat.Left = server.State, server.Frame, server.Raw, server.Left
 
 	var notify presence.Notifier
 	if cfg, err := config.Load(); err == nil && cfg.BackgroundNotifications {

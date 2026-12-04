@@ -66,9 +66,9 @@ func SocketPath(slug string) string {
 // Methods a client sends. Any other method is a desktop action of that
 // kind, with Text, Enabled, Paths and Image as the desktop bridge takes them.
 const (
-	MethodAttach = "attach" // W, H, Profile, Protocol: put a terminal on the chat
+	MethodAttach = "attach" // W, H, Profile, Protocol, and Graphics with CellW, CellH: put a terminal on the chat
 	MethodDetach = "detach" // take it away
-	MethodSize   = "size"   // W, H
+	MethodSize   = "size"   // W, H, and CellW, CellH if the terminal draws pictures
 	MethodKey    = "key"    // Key
 	MethodMouse  = "mouse"  // Mouse
 	MethodFocus  = "focus"
@@ -81,6 +81,7 @@ const (
 const (
 	EventHello = "hello" // Hello, first on every connection
 	EventFrame = "frame" // the chat's drawn screen, a string
+	EventRaw   = "raw"   // bytes for the terminal as they are: pictures, to a window that asked for them
 	EventState = "state" // tui.DesktopState
 	EventLeft  = "left"  // the person at the window asked to leave
 	EventError = "error" // a string; the request was refused
@@ -93,6 +94,9 @@ type Request struct {
 	W        int             `json:"w,omitempty"`
 	H        int             `json:"h,omitempty"`
 	Profile  int             `json:"profile,omitempty"`
+	Graphics bool            `json:"graphics,omitempty"`
+	CellW    int             `json:"cell_w,omitempty"`
+	CellH    int             `json:"cell_h,omitempty"`
 	Key      *tea.Key        `json:"key,omitempty"`
 	Mouse    *tea.MouseEvent `json:"mouse,omitempty"`
 	Text     string          `json:"text,omitempty"`
