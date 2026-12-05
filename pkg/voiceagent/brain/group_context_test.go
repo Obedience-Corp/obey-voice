@@ -39,8 +39,8 @@ func TestOllamaGroupProjectionUsesCompactWireLabels(t *testing.T) {
 		!strings.Contains(messages[0].Content, "Alex") {
 		t.Fatalf("group system guidance = %q", messages[0].Content)
 	}
-	if len(messages) != 5 {
-		t.Fatalf("messages = %d, want system, context block, own reply, tool note and the current message", len(messages))
+	if len(messages) != 4 {
+		t.Fatalf("messages = %d, want system, context block, own reply and the current message", len(messages))
 	}
 	if got := messages[1]; got.Role != "user" || got.Content != sharedContextHeader+"Lance user:\nhello\n\nAlex agent:\nchecking" {
 		t.Fatalf("earlier turns were not one labelled block = %+v", got)
@@ -48,11 +48,14 @@ func TestOllamaGroupProjectionUsesCompactWireLabels(t *testing.T) {
 	if messages[2].Role != "assistant" || messages[2].Content != "I can help" {
 		t.Fatalf("own assistant was not native = %+v", messages[2])
 	}
-	if messages[3].Role != "user" || messages[3].Content != "Alex tool (lookup):\ncobalt" {
-		t.Fatalf("shared tool wire message = %+v", messages[3])
+	// Another persona's tool result stays in its own context.
+	for _, m := range messages {
+		if strings.Contains(m.Content, "cobalt") {
+			t.Fatalf("peer tool result reached the wire: %+v", m)
+		}
 	}
-	if messages[4].Content != "Unknown user:\nanyone there?"+groupReplyInstruction(nil, "Samantha") {
-		t.Fatalf("the current message must stay on its own = %q", messages[4].Content)
+	if messages[3].Content != "Unknown user:\nanyone there?"+groupReplyInstruction(nil, "Samantha") {
+		t.Fatalf("the current message must stay on its own = %q", messages[3].Content)
 	}
 }
 

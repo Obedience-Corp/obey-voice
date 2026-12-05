@@ -36,13 +36,13 @@ func TestContinuitySanitizedPrefixAndEmptyWindowStayAligned(t *testing.T) {
 	}
 }
 
-func TestContinuityTransferKeepsShrunkForeignToolBody(t *testing.T) {
+func TestContinuityTransferKeepsShrunkToolBodyAndWithholdsItFromPeers(t *testing.T) {
 	original := []Turn{
 		{Role: "user", Content: "check this"},
 		{Role: "assistant", PersonaID: "jarvis", PersonaDisplayName: "Jarvis", ToolCalls: []TurnToolCall{{ID: "call", Name: "lookup", Arguments: "{}"}}},
 		{Role: "tool", PersonaID: "jarvis", PersonaDisplayName: "Jarvis", ToolName: "lookup", ToolCallID: "call", Content: strings.Repeat("raw result ", 1000)},
 	}
-	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "santa", AgentName: "Santa", MaxHistory: 20}}
+	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "jarvis", AgentName: "Jarvis", MaxHistory: 20}}
 	o.LoadHistory(original)
 	if !o.shrinkToolsToTokenLimit("", 300) {
 		t.Fatal("fixture did not shrink")
@@ -51,14 +51,21 @@ func TestContinuityTransferKeepsShrunkForeignToolBody(t *testing.T) {
 	if len(snapshot.Working[2].Content) >= len(original[2].Content) {
 		t.Fatal("working source restored raw tool body")
 	}
-	next := &OllamaBrain{cfg: &config.Config{ActivePersona: "jarvis", AgentName: "Jarvis", MaxHistory: 20}}
-	if err := next.ImportContinuity(snapshot); err != nil {
+	again := &OllamaBrain{cfg: &config.Config{ActivePersona: "jarvis", AgentName: "Jarvis", MaxHistory: 20}}
+	if err := again.ImportContinuity(snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if next.history[2].Role != "tool" || strings.Contains(next.history[2].Content, "Jarvis tool") || len(next.history[2].Content) > 1200 {
-		t.Fatalf("tool was relabeled or expanded: %+v", next.history[2])
+	if again.history[2].Role != "tool" || strings.Contains(again.history[2].Content, "Jarvis tool") || len(again.history[2].Content) > 1200 {
+		t.Fatalf("tool was relabeled or expanded: %+v", again.history[2])
 	}
-	if !reflect.DeepEqual(original, next.History()) {
+	if !reflect.DeepEqual(original, again.History()) {
 		t.Fatal("canonical evidence was shortened")
+	}
+	peer := &OllamaBrain{cfg: &config.Config{ActivePersona: "santa", AgentName: "Santa", MaxHistory: 20}}
+	if err := peer.ImportContinuity(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if len(peer.history) != 1 || peer.history[0].Role != "user" {
+		t.Fatalf("a peer received Jarvis's tool work: %+v", peer.history)
 	}
 }

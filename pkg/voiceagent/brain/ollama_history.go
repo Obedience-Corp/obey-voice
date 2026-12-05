@@ -359,6 +359,7 @@ func (o *OllamaBrain) loadHistoryProjection(turns []Turn, archiveProjection bool
 }
 
 func (o *OllamaBrain) loadHistoryProjectionForPersona(turns []Turn, archiveProjection, sharedUnowned bool) {
+	turns = withoutPeerToolWork(turns, o.activePersona())
 	history := make([]api.Message, 0, len(turns))
 	working := make([]Turn, 0, len(turns))
 	for i, t := range turns {
@@ -515,4 +516,37 @@ func toolResultMessage(tc api.ToolCall, result string) api.Message {
 		ToolName:   tc.Function.Name,
 		ToolCallID: tc.ID,
 	}
+}
+
+// withoutPeerToolWork keeps what other personas said and drops the tool calls
+// and results they made: a persona's tool work stays in its own context, and
+// the conversation it shares is what was spoken or shown. A reply left with
+// nothing said or shown is dropped. The canonical transcript keeps everything.
+func withoutPeerToolWork(turns []Turn, current string) []Turn {
+	if current == "" {
+		return turns
+	}
+	kept := make([]Turn, 0, len(turns))
+	for i, t := range turns {
+		switch t.Role {
+		case "tool":
+			owner := t.PersonaID
+			if owner == "" {
+				owner, _, _ = precedingToolOwner(turns, i)
+			}
+			if owner != "" && owner != current {
+				continue
+			}
+		case "assistant", "samantha":
+			if t.PersonaID == "" || t.PersonaID == current || len(t.ToolCalls) == 0 {
+				break
+			}
+			t.ToolCalls = nil
+			if strings.TrimSpace(t.Content) == "" && len(t.Attachments) == 0 && t.Utterance == nil {
+				continue
+			}
+		}
+		kept = append(kept, t)
+	}
+	return kept
 }

@@ -100,21 +100,25 @@ func TestOllamaPersonaProjectionOwnsToolGroupsAndStripsLegacyHeaders(t *testing.
 	if err := o.ImportHistory(turns); err != nil {
 		t.Fatal(err)
 	}
-	if o.history[1].Role != ollamaSharedRole || o.history[1].ToolCalls != nil || o.history[2].Role != ollamaSharedToolRole {
-		t.Fatalf("foreign tool group was native: %#v", o.history)
+	// The peer's reply stays as what it said; its call and result do not.
+	if len(o.history) != 4 || o.history[1].Role != ollamaSharedRole || o.history[1].ToolCalls != nil ||
+		strings.Contains(o.history[1].Content, "Tool call") || !strings.Contains(o.history[1].Content, "checking") {
+		t.Fatalf("foreign tool group was kept: %#v", o.history)
 	}
-	if o.history[3].Role != "assistant" || len(o.history[3].ToolCalls) != 1 || o.history[4].Role != "tool" {
+	if o.history[2].Role != "assistant" || len(o.history[2].ToolCalls) != 1 || o.history[3].Role != "tool" || o.history[3].Content != "Samantha result" {
 		t.Fatalf("own tool group was not native: %#v", o.history)
 	}
-	if strings.Contains(o.history[3].Content, "old-id") {
-		t.Fatalf("legacy response ID leaked into projection: %q", o.history[3].Content)
+	if strings.Contains(o.history[2].Content, "old-id") {
+		t.Fatalf("legacy response ID leaked into projection: %q", o.history[2].Content)
+	}
+	if !reflect.DeepEqual(o.CanonicalHistory(), turns) {
+		t.Fatal("canonical transcript lost the peer's tool work")
 	}
 }
 
-// Another persona's timer call is quoted by its result alone: a model that
-// reads the call as text copies it as text, or sends it empty, instead of
-// calling the tool.
-func TestOllamaPeerTimerCallIsQuotedByItsResultOnly(t *testing.T) {
+// Another persona's tool calls and results, a timer's included, stay in its own
+// context; the peer's reply is what it said. Any persona can list timers.
+func TestOllamaPeerToolWorkIsNotQuoted(t *testing.T) {
 	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "samantha"}}
 	turns := []Turn{
 		{Role: "user", Content: "Set a timer for five minutes."},
@@ -128,11 +132,8 @@ func TestOllamaPeerTimerCallIsQuotedByItsResultOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	quoted := o.history[1].Content
-	if strings.Contains(quoted, "Tool call: timer") || !strings.Contains(quoted, "Tool call: lookup({})") || !strings.Contains(quoted, "On it.") {
-		t.Fatalf("peer reply = %q", quoted)
-	}
-	if o.history[2].Role != ollamaSharedToolRole || !strings.Contains(o.history[2].Content, "Timer 1 is set, due 8:07 PM.") {
-		t.Fatalf("peer timer result = %#v", o.history[2])
+	if len(o.history) != 2 || strings.Contains(quoted, "Tool call") || !strings.Contains(quoted, "On it.") {
+		t.Fatalf("peer reply = %#v", o.history)
 	}
 }
 
@@ -320,7 +321,7 @@ func TestMidReplyLegacyMarkerIsQuotedOnImportAndLiveAppend(t *testing.T) {
 	}
 }
 
-func TestForeignToolRestoreArchivesRawAndKeepsResultsWhole(t *testing.T) {
+func TestForeignToolWorkIsWithheldAndOwnResultsStayWhole(t *testing.T) {
 	raw := strings.Repeat("raw lookup result cobalt ", 300)
 	cfg := &config.Config{ActivePersona: "samantha", ContinuityProjectionEnabled: true, ContinuityArchiveEnabled: true}
 	o := &OllamaBrain{cfg: cfg}
@@ -330,15 +331,22 @@ func TestForeignToolRestoreArchivesRawAndKeepsResultsWhole(t *testing.T) {
 		{Role: "tool", Content: raw, ToolName: "lookup", ToolCallID: "c1"},
 	}
 	o.LoadHistory(turns)
-	archive := o.ContinuityArchive()
-	if len(archive) != 1 || archive[0].Raw != raw {
-		t.Fatalf("foreign result missing from recall archive: %+v", archive)
-	}
-	if o.history[2].Role != ollamaSharedToolRole || o.history[2].Content != attributedToolContent("", "lookup", raw) {
-		t.Fatalf("foreign result not restored whole: %+v", o.history[2])
+	// Another persona's tool work enters neither this persona's history nor
+	// its archive; the canonical transcript keeps it.
+	if len(o.ContinuityArchive()) != 0 || len(o.history) != 1 {
+		t.Fatalf("foreign tool work kept: archive=%+v history=%+v", o.ContinuityArchive(), o.history)
 	}
 	if !reflect.DeepEqual(o.History(), turns) {
-		t.Fatal("tool projection changed canonical raw result")
+		t.Fatal("canonical lost the raw result")
+	}
+	// Its own tool work keeps the archive and, with a worker brief, the note.
+	cfg.ActivePersona = "obey"
+	o.LoadHistory(turns)
+	if archive := o.ContinuityArchive(); len(archive) != 1 || archive[0].Raw != raw {
+		t.Fatalf("own result missing from recall archive: %+v", archive)
+	}
+	if o.history[2].Role != "tool" || o.history[2].Content != raw {
+		t.Fatalf("own result not restored whole: %+v", o.history[2])
 	}
 	// A worker brief already carries a bounded note and its provenance. Restoring
 	// or switching personas must not add another envelope or clip that note again.
@@ -350,7 +358,7 @@ func TestForeignToolRestoreArchivesRawAndKeepsResultsWhole(t *testing.T) {
 		} else if err := o.ImportHistory(turns); err != nil {
 			t.Fatal(err)
 		}
-		if want := attributedToolContent("", "lookup", note); o.history[2].Content != want {
+		if o.history[2].Role != "tool" || o.history[2].Content != note {
 			t.Fatalf("restore=%v: already-projected note changed: %q", restore, o.history[2].Content)
 		}
 	}
