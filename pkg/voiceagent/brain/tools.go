@@ -137,29 +137,7 @@ func (s *toolSession) describe(name, summary, id string) ToolCall {
 // local Ollama should behave like a general harness and may load more than one
 // relevant skill without losing capabilities on the legacy worker path.
 func (s *toolSession) tools() api.Tools {
-	tools := routerToolsForSession(s.routerPolicy, s.catalog, s.workerTiers, s.singleCall)
-	if s.viewImage != nil && s.routerPolicy != RouterToolsRouteOnly {
-		tools = append(tools, viewImageTool())
-	}
-	if s.imageGen != nil && s.routerPolicy != RouterToolsRouteOnly {
-		tools = append(tools, generateImageTool())
-	}
-	if s.jobControl && s.routerPolicy != RouterToolsRouteOnly {
-		tools = append(tools, jobControlTool())
-	}
-	if s.timer && s.routerPolicy != RouterToolsRouteOnly {
-		tools = append(tools, timerTool())
-	}
-	if s.todos != nil && s.routerPolicy != RouterToolsRouteOnly {
-		tools = append(tools, todoTool())
-	}
-	if s.delegation != nil && !(s.routerPolicy == RouterToolsRouteOnly && s.workerTiers != nil) {
-		for _, tool := range delegationTools() {
-			if !s.inline || tool.Function.Name != "agent_delegate" {
-				tools = append(tools, tool)
-			}
-		}
-	}
+	tools := builtinToolsFor(s)
 	if s.budget != nil {
 		filtered := tools[:0]
 		for _, tool := range tools {
@@ -287,41 +265,8 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 
 // toolArgSummary is a short, non-sensitive description of tool arguments.
 func toolArgSummary(call api.ToolCall) string {
-	args := call.Function.Arguments.ToMap()
-	switch call.Function.Name {
-	case "list_files", "read_file", "write_file", viewImageToolName:
-		if p, _ := args["path"].(string); p != "" {
-			return p
-		}
-	case "run_command":
-		if c, _ := args["command"].(string); c != "" {
-			return redactToolText(c, 80)
-		}
-	case "web_search":
-		if q, _ := args["query"].(string); q != "" {
-			return q
-		}
-	case generateImageToolName:
-		if p, _ := args["prompt"].(string); p != "" {
-			return p
-		}
-	case todoToolName:
-		action, _ := args["action"].(string)
-		text, _ := args["text"].(string)
-		item, _ := todoItemArg(args["item"])
-		return strings.TrimSpace(action + " " + text + item)
-	case "fetch_url":
-		if u, _ := args["url"].(string); u != "" {
-			return u
-		}
-	case "read_skill":
-		if n, _ := args["name"].(string); n != "" {
-			return n
-		}
-	case "route":
-		if k, _ := args["kind"].(string); k != "" {
-			return k
-		}
+	if tool, ok := builtinTools[call.Function.Name]; ok && tool.summary != nil {
+		return tool.summary(call.Function.Arguments.ToMap())
 	}
 	return ""
 }
@@ -629,36 +574,7 @@ func executeToolWithTimeout(ctx context.Context, workDir string, call api.ToolCa
 }
 
 func executeToolWithOutcome(ctx context.Context, workDir string, call api.ToolCall, catalog []skills.Skill, commandTimeout time.Duration) (string, *events.ToolOutcome) {
-	args := call.Function.Arguments.ToMap()
-
-	var result string
-	var end toolEnd
-	switch call.Function.Name {
-	case "list_files":
-		result, end = toolListFiles(workDir, args)
-	case "read_file":
-		result, end = toolReadFile(workDir, args)
-	case "write_file":
-		result, end = toolWriteFile(workDir, args)
-	case "run_command":
-		return toolRunCommandWithTimeoutOutcome(ctx, workDir, args, commandTimeout)
-	case "web_search":
-		result, end = toolWebSearch(ctx, args)
-	case "fetch_url":
-		result, end = toolFetchURL(ctx, args)
-	case "read_skill":
-		result, end = toolReadSkill(catalog, args)
-	case "route":
-		result := toolRoute(args)
-		return result, &events.ToolOutcome{
-			Status:        events.ToolOutcomeSucceeded,
-			InputSummary:  toolArgSummary(call),
-			OutputPreview: toolResultPreview(result),
-		}
-	default:
-		return fmt.Sprintf("unknown tool: %s", call.Function.Name), nil
-	}
-	return result, end.outcome(call, result)
+	return runTool(ctx, toolInput{call: call, args: call.Function.Arguments.ToMap(), workDir: workDir, catalog: catalog, commandTimeout: commandTimeout})
 }
 
 // toolReadSkill returns the capped skill body and skill directory for scripts.
