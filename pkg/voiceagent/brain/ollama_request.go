@@ -186,8 +186,13 @@ func (o *OllamaBrain) chat(ctx context.Context, req *api.ChatRequest, fn api.Cha
 		completed := false
 		var callbackErr error
 		answered := false
+		var loop thinkingLoop
 		noteOffered(ctx, req.Tools)
 		err := o.clientChat(ctx, req, func(resp api.ChatResponse) error {
+			if loop.add(resp.Message.Thinking) {
+				callbackErr = ErrThinkingLoop
+				return callbackErr
+			}
 			if !answered {
 				answered = true
 				requestAnswered(ctx)

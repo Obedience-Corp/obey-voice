@@ -55,7 +55,9 @@ func TestRunawayResponseStopsAndReleasesTransport(t *testing.T) {
 			}
 			text, _ := drainStream(t, stream)
 			result := <-stream.Done
-			if !errors.Is(result.Err, ErrResponseLimit) || !result.Recovered || ctx.Err() != nil {
+			// Repeated reasoning is caught as a loop before the output limit.
+			stoppedBy := errors.Is(result.Err, ErrResponseLimit) || (thinking && errors.Is(result.Err, ErrThinkingLoop))
+			if !stoppedBy || !result.Recovered || ctx.Err() != nil {
 				t.Fatalf("runaway not recovered by output limit: %+v", result)
 			}
 			select {
