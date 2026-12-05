@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"reflect"
+	"regexp"
 	"slices"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
@@ -41,6 +42,11 @@ func (p *Pipeline) startWorkDecision(ctx context.Context, input string, point de
 		return nil
 	}
 	if kind, _, ok := classifyTurn(input, routeCtx); ok && routeKindSkipsBrain(kind) {
+		return nil
+	}
+	// The persona's own tools do this; asking whether it is work for a
+	// worker hands it away.
+	if ownToolRequest(input) {
 		return nil
 	}
 	if !reflect.ValueOf(p.Brain).Comparable() {
@@ -113,3 +119,12 @@ func (p *Pipeline) takeWorkDecision(ctx context.Context, pending *decisionTurn, 
 	metrics.route = RouteDecision{Kind: RouteSpawn, Tier: config.WorkerTierName(result.Proposal.Tier), ReasonCode: result.Proposal.ReasonCode, Source: "decision"}
 	return true
 }
+
+// ownToolWords name what the persona's own tools do in its turn: timers,
+// reminders, alarms, a stopwatch and its todo list. The work decision is
+// asked whether a request is a tool action for a worker, and these are tool
+// actions it cannot tell apart from one. A request naming them goes to the
+// persona, which can still hand work off itself.
+var ownToolWords = regexp.MustCompile(`(?i)\b(remind(er|ers)?|timers?|alarms?|stopwatch|to-?do( list)?|todos)\b`)
+
+func ownToolRequest(input string) bool { return ownToolWords.MatchString(input) }
