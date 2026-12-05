@@ -61,6 +61,9 @@ func (o *OllamaBrain) archiveTurns(messages []api.Message, turns []Turn) {
 	if len(turns) != len(messages) {
 		turns = nil
 	}
+	// The turns dropped here leave the context, so a recall block chosen
+	// before they were archived no longer covers what the context lacks.
+	o.recall.set = false
 	var note strings.Builder
 	flush := func() {
 		if note.Len() > 0 {

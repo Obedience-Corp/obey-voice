@@ -111,6 +111,14 @@ type OllamaBrain struct {
 		set    bool
 		notes  string
 	}
+	// reminder holds the local time set beside the current request, chosen
+	// once per user turn for the same reason: the clock moves during a tool
+	// loop.
+	reminder struct {
+		inputs uint64
+		set    bool
+		text   string
+	}
 	inputs uint64
 	// workerNotes are the archive notes as they stood when this worker last
 	// summarized its context: the record of the results the summary replaced.

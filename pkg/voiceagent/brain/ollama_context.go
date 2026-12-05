@@ -73,6 +73,10 @@ func (o *OllamaBrain) fitContext(skillCtx string, dropReserve, shrinkReserve int
 	}
 	budget = o.effectiveNumCtx()
 	limit = budget * 9 / 10
+	// Reasoning sent back within the turn goes before any tool result is cut.
+	if o.estimateTokens(skillCtx)+shrinkReserve > limit {
+		trimmed = o.dropThinking() || trimmed
+	}
 	if o.estimateTokens(skillCtx)+shrinkReserve > limit {
 		trimmed = o.shrinkToolsToTokenLimit(skillCtx, limit-shrinkReserve) || trimmed
 	}
@@ -231,4 +235,15 @@ func (o *OllamaBrain) promptBytes(skillCtx string) int {
 		}
 	}
 	return n
+}
+
+// dropThinking stops sending back the reasoning of this turn's tool calls.
+func (o *OllamaBrain) dropThinking() bool {
+	dropped := false
+	for i := range o.history {
+		if o.history[i].Thinking != "" {
+			o.history[i].Thinking, dropped = "", true
+		}
+	}
+	return dropped
 }

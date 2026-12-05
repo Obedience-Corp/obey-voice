@@ -22,12 +22,27 @@ func currentRequestContext(cfg *config.Config, opts StreamOptions) string {
 	return "\n\n" + systemPrompt(cfg, "current-request", map[string]string{"agent_name": currentAgentName(cfg)})
 }
 
-func currentRequestReminder(cfg *config.Config, opts StreamOptions) string {
-	reminder := ""
-	if hasCurrentRequest(cfg, opts) {
-		reminder = "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)})
+// turnReminder is currentRequestReminder with the local time as it stood at
+// the turn's first request. The line sits on the request itself, before the
+// turn's tool calls, so a new minute during a tool loop would make every later
+// round read the loop again. The todo list stays current: it changes only when
+// the persona edits it.
+func (o *OllamaBrain) turnReminder(opts StreamOptions) string {
+	if !o.reminder.set || o.reminder.inputs != o.inputs {
+		o.reminder.inputs, o.reminder.set, o.reminder.text = o.inputs, true, localTimeLine(o.cfg, opts)
 	}
-	return reminder + todoListLine(cfg, opts) + localTimeLine(cfg, opts)
+	return requestReplyLine(o.cfg, opts) + todoListLine(o.cfg, opts) + o.reminder.text
+}
+
+func currentRequestReminder(cfg *config.Config, opts StreamOptions) string {
+	return requestReplyLine(cfg, opts) + todoListLine(cfg, opts) + localTimeLine(cfg, opts)
+}
+
+func requestReplyLine(cfg *config.Config, opts StreamOptions) string {
+	if !hasCurrentRequest(cfg, opts) {
+		return ""
+	}
+	return "\n\n" + systemPrompt(cfg, "current-request-reply", map[string]string{"agent_name": currentAgentName(cfg)})
 }
 
 // localTimeLine states the local date and time on a turn the host keeps
