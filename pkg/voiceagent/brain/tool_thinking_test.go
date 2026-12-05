@@ -35,7 +35,9 @@ func TestToolCallReasoningIsSentBackWithinTheTurn(t *testing.T) {
 	}
 }
 
-func TestToolCallReasoningIsDroppedAtTheNextTurn(t *testing.T) {
+// The reasoning stays with its tool call at the next input: a model whose
+// template keeps it would otherwise read the whole tool exchange again.
+func TestToolCallReasoningIsKeptAtTheNextTurn(t *testing.T) {
 	o := &OllamaBrain{}
 	o.appendMessage(api.Message{Role: "user", Content: "Read it."}, nil)
 	o.appendMessage(api.Message{Role: "assistant", Thinking: "I should read it.", ToolCalls: readFileCall("f.txt")}, nil)
@@ -43,10 +45,8 @@ func TestToolCallReasoningIsDroppedAtTheNextTurn(t *testing.T) {
 		t.Fatalf("reasoning not kept in the turn: %+v", o.history[1])
 	}
 	o.appendMessage(api.Message{Role: "user", Content: "Thanks."}, nil)
-	for _, m := range o.history {
-		if m.Thinking != "" {
-			t.Fatalf("reasoning kept past its turn: %+v", o.history)
-		}
+	if o.history[1].Thinking != "I should read it." {
+		t.Fatalf("reasoning dropped at the next turn: %+v", o.history[1])
 	}
 	if turns := o.CanonicalHistory(); len(turns) != 3 {
 		t.Fatalf("canonical = %+v", turns)

@@ -170,6 +170,10 @@ type Turn struct {
 	PersonaDisplayName string    `json:"persona_display_name,omitempty"`
 	PromptHash         string    `json:"prompt_hash,omitempty"`
 	ResponseID         string    `json:"response_id,omitempty"`
+	// SentLines are the lines a local model's requests set after this user
+	// input, kept as last sent once the turn ran a tool, so later requests
+	// repeat them and the server can reuse what it read. Not saved.
+	SentLines string `json:"-"`
 }
 
 // PostedImage is a picture on a reply, with who wrote the reply.

@@ -138,6 +138,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		// exchanged is set once a tool round is in history; a later hand-off
 		// must keep that exchange whole.
 		exchanged := false
+		// workOffered is set once a request has offered background work. The
+		// later requests of the turn keep offering it even when a hand-off is
+		// no longer allowed, and a call is then refused: the tools and the
+		// system prompt come before the whole conversation, so taking it away
+		// would make the server read everything after them again.
+		workOffered := false
 		// The first request offers tool schemas too; leave room for them as a
 		// later round's fit does, so the check before sending agrees.
 		if opts.ToolsEnabled {
@@ -151,17 +157,19 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			finalAnswer, finalInstruction := rounds.final(ctx, i)
 			handoff := workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
 			var tools api.Tools
+			offer := false
 			if opts.ToolsEnabled && !routedChat && !finalAnswer {
 				tools = sess.tools()
-				if handoff {
+				if offer = handoff || workOffered; offer {
 					tools = withBackgroundWork(tools)
+					workOffered = true
 				}
 				if imageRepair != "" || routeRetried {
 					tools = withoutHostTools(tools)
 				}
 			}
 			if picking != nil {
-				tools = nil
+				tools, offer = nil, false
 			}
 
 			// The route is chosen from what the user said, not from a skill's
@@ -177,7 +185,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				return
 			}
 			messages := o.buildMessagesForTurn(roundCtx, opts.AgentContinuation && opts.Discussion == nil, opts)
-			if handoff {
+			if offer {
 				messages[0].Content += "\n\n" + systemPrompt(o.cfg, "live-background-work", nil)
 			}
 			if jsonChat {
@@ -525,7 +533,11 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 						done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err)}
 						return
 					}
-					result := sess.execute(ctx, o.workDir, tc)
+					// Reaching here, a background-work call was not handed off.
+					result := backgroundWorkClosed
+					if tc.Function.Name != backgroundWorkTool {
+						result = sess.execute(ctx, o.workDir, tc)
+					}
 					results = append(results, result)
 					if sess.limitErr != nil {
 						done <- StreamResult{Err: sess.limitErr}
@@ -550,7 +562,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// Re-budget after tools: a large result can push the user
 				// query out of num_ctx. qwen3.8 on Ollama 0.32.14 then 500s
 				// with "no user query found in messages" (ollama#17778).
-				o.fitAfterToolRound(o.roundFitCtx(skillCtx, opts, workerAvailable), sess.tools())
+				o.fitAfterToolRound(o.roundFitCtx(skillCtx, opts, workerAvailable || workOffered), sess.tools())
 				continue // re-request with tool results
 			}
 

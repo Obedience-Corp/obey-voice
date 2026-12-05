@@ -95,7 +95,52 @@ func (o *OllamaBrain) buildMessages(skillCtx string) []api.Message {
 }
 
 func (o *OllamaBrain) buildMessagesForTurn(skillCtx string, agentContinuation bool, options ...StreamOptions) []api.Message {
-	return o.buildMessagesFrom(turnView{prompt: o.fullSystemPrompt, history: o.history, working: o.working, recall: o.recallNotes(), reminder: o.turnReminder}, skillCtx, agentContinuation, options...)
+	view := turnView{prompt: o.fullSystemPrompt, history: o.history, working: o.working, recall: o.recallNotes(), reminder: o.turnReminder}
+	if len(options) > 0 && !agentContinuation {
+		o.keepSentLines(view, options[0])
+	}
+	return o.buildMessagesFrom(view, skillCtx, agentContinuation, options...)
+}
+
+// keepSentLines records the lines a request sets after the newest input once
+// the turn has a tool result. Taken off at the next input, they would change
+// the message before the whole tool exchange, and the server would read the
+// exchange again. A turn without one is short to read again, so its lines go.
+func (o *OllamaBrain) keepSentLines(view turnView, opts StreamOptions) {
+	lastUser := lastUserIndex(o.history)
+	if lastUser < 0 || lastUser >= len(o.working) || o.history[lastUser].Role != "user" || !slices.ContainsFunc(o.history[lastUser+1:], workResult) {
+		return
+	}
+	o.working[lastUser].SentLines = o.groupLine() + o.reminderLines(view, opts, true)
+}
+
+// workResult is a tool result other than the route call's.
+func workResult(m api.Message) bool {
+	return m.Role == "tool" && m.ToolName != "route"
+}
+
+// groupLine keeps the selected responder explicit beside the newest input.
+// Small models otherwise continue the last quoted agent's voice even with a
+// correct group roster in the leading system message. This stays on the
+// request projection, never in canonical user text.
+func (o *OllamaBrain) groupLine() string {
+	if !o.groupModeEnabled() || o.cfg == nil {
+		return ""
+	}
+	return groupReplyInstruction(o.cfg, o.cfg.AgentName)
+}
+
+// reminderLines place the human request boundary, todo list and local time
+// beside the actual input as well as in system context. Never add competing
+// text to a native recording.
+func (o *OllamaBrain) reminderLines(view turnView, opts StreamOptions, withOptions bool) string {
+	if !withOptions || o.audioResolver != nil && opts.Utterance != nil {
+		return ""
+	}
+	if view.reminder != nil {
+		return view.reminder(opts)
+	}
+	return currentRequestReminder(o.cfg, opts)
 }
 
 // turnView is the conversation state a request is built from. A live turn
@@ -165,21 +210,19 @@ func (o *OllamaBrain) buildMessagesFrom(view turnView, skillCtx string, agentCon
 		if m.Role == ollamaSharedRole || m.Role == ollamaSharedToolRole {
 			m.Role = "user"
 		}
-		// Keep the selected responder explicit beside the newest input. Small
-		// models otherwise continue the last quoted agent's voice even with a
-		// correct group roster in the leading system message. This stays on the
-		// request projection, never in canonical user text.
-		if ((i == lastUser && !agentContinuation) || (agentContinuation && i == len(history)-1)) && m.Role == "user" && o.groupModeEnabled() && o.cfg != nil {
-			m.Content += groupReplyInstruction(o.cfg, o.cfg.AgentName)
-		}
-		// Place the human request boundary beside the actual input as well as
-		// in system context. Never add competing text to a native recording.
-		if len(options) > 0 && i == lastUser && !(o.audioResolver != nil && opts.Utterance != nil) {
-			if view.reminder != nil {
-				m.Content += view.reminder(opts)
-			} else {
-				m.Content += currentRequestReminder(o.cfg, opts)
+		switch {
+		case i == lastUser && !agentContinuation:
+			m.Content += o.groupLine() + o.reminderLines(view, opts, len(options) > 0)
+		case agentContinuation && i == len(history)-1 && m.Role == "user":
+			m.Content += o.groupLine()
+			if i == lastUser {
+				m.Content += o.reminderLines(view, opts, len(options) > 0)
 			}
+		case m.Role == "user" && i < len(working) && working[i].SentLines != "":
+			// A tool turn's input keeps the lines it was last sent with.
+			m.Content += working[i].SentLines
+		case i == lastUser:
+			m.Content += o.reminderLines(view, opts, len(options) > 0)
 		}
 		msgs = append(msgs, m)
 	}

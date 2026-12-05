@@ -420,11 +420,6 @@ func (o *OllamaBrain) appendMessage(m api.Message, identity *TurnIdentity, dispo
 	if m.Role == "user" {
 		o.inputs++
 		t.Speaker, t.Content = decodeOllamaUser(m.Content)
-		// Reasoning is sent back only within the turn that produced it, so a
-		// tool loop's next request extends the last one as the model wrote it.
-		for i := range o.history {
-			o.history[i].Thinking = ""
-		}
 	}
 	thinking := m.Thinking
 	for _, tc := range m.ToolCalls {
