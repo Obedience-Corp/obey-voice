@@ -284,9 +284,9 @@ type Config struct {
 	// from a background job's request only when every slot is in use.
 	OllamaNumParallel int `mapstructure:"ollama_num_parallel"`
 	// OllamaResponseTokens bounds what one round of a foreground response
-	// generates: its request, a repair and any continuation. Each tool round
-	// starts with the full amount. Zero uses the default; workers retain their
-	// own budgets.
+	// generates: its request and any continuation, plus one malformed tool-call
+	// repair with its own full amount. Each tool round starts with the full
+	// amount. Zero uses the default; workers retain their own budgets.
 	OllamaResponseTokens int `mapstructure:"ollama_response_tokens"`
 	// VoiceWorkerNumCtx is the worker Chat window. 0 uses the worker model's
 	// advertised context capacity, independently of the voice conversation.

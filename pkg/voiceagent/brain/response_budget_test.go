@@ -85,7 +85,7 @@ func TestResponseBudgetSpansRoutingAndDoesNotContinue(t *testing.T) {
 			return
 		}
 		if calls == 1 {
-			if req.Options["num_predict"] != float64(32) {
+			if req.Options["num_predict"] != float64(64) {
 				t.Errorf("initial cap = %v", req.Options["num_predict"])
 			}
 			_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "stop", Metrics: api.Metrics{EvalCount: 20}, Message: api.Message{Role: "assistant", ToolCalls: []api.ToolCall{{Function: api.ToolCallFunction{Name: "route", Arguments: mustArgs(map[string]any{"kind": "chat"})}}}}})
@@ -185,6 +185,9 @@ func TestFullResponseLimitRollsBackAndWorkerBudgetRemainsSeparate(t *testing.T) 
 	}
 }
 
+// A request that offers tools gets the whole allowance; nothing is held back
+// for a repair. The repair of a malformed generation gets one fresh allowance
+// and still stops at it.
 func TestResponseBudgetChargesMalformedToolRepair(t *testing.T) {
 	calls := 0
 	o := repetitionBrain(t, func(w http.ResponseWriter, r *http.Request) {
@@ -194,18 +197,16 @@ func TestResponseBudgetChargesMalformedToolRepair(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if calls <= 2 {
-			if req.Options["num_predict"] != float64(32) {
-				t.Errorf("repair allowance=%v", req.Options["num_predict"])
-			}
-		} else {
+		if calls > 2 {
 			t.Errorf("unbudgeted extra generation: %d", calls)
+		} else if req.Options["num_predict"] != float64(64) {
+			t.Errorf("request %d allowance=%v, want 64", calls, req.Options["num_predict"])
 		}
 		if calls == 1 {
 			http.Error(w, `{"error":"XML syntax error: unexpected EOF in function parameter"}`, 500)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "length", Metrics: api.Metrics{EvalCount: 32}, Message: api.Message{Role: "assistant", Content: "An incomplete repair"}})
+		_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "length", Metrics: api.Metrics{EvalCount: 64}, Message: api.Message{Role: "assistant", Content: "An incomplete repair"}})
 	})
 	o.cfg.OllamaResponseTokens = 64
 	stream, err := o.ThinkStream(t.Context(), "Inspect the garden.", StreamOptions{ToolsEnabled: true, RouterToolsPolicy: RouterToolsRouteOnly})
@@ -215,7 +216,31 @@ func TestResponseBudgetChargesMalformedToolRepair(t *testing.T) {
 	text, _ := drainStream(t, stream)
 	result := <-stream.Done
 	if !errors.Is(result.Err, ErrResponseLimit) || calls != 2 || text != "" {
-		t.Fatalf("repair restarted allowance: calls=%d text=%q result=%+v", calls, text, result)
+		t.Fatalf("repair was not bounded: calls=%d text=%q result=%+v", calls, text, result)
+	}
+}
+
+// Only the first repair of a round is refilled, and a tool round restores it.
+func TestResponseBudgetRefillsOneRepairPerRound(t *testing.T) {
+	b := &responseBudget{limit: 64, remaining: 64, byteLimit: 64 * 16}
+	tools := func() *api.ChatRequest {
+		return &api.ChatRequest{Tools: api.Tools{{Function: api.ToolFunction{Name: "route"}}}}
+	}
+	if err := b.apply(tools()); err != nil || b.requestLimit != 64 {
+		t.Fatalf("tool request cap=%d err=%v, want 64", b.requestLimit, err)
+	}
+	if err := b.repair(tools()); err != nil || b.requestLimit != 64 {
+		t.Fatalf("first repair cap=%d err=%v, want 64", b.requestLimit, err)
+	}
+	if err := b.repair(tools()); !errors.Is(err, ErrResponseLimit) {
+		t.Fatalf("second repair in one round err=%v, want the output limit", err)
+	}
+	b.refill()
+	if err := b.apply(tools()); err != nil || b.requestLimit != 64 {
+		t.Fatalf("next round cap=%d err=%v", b.requestLimit, err)
+	}
+	if err := b.repair(tools()); err != nil || b.requestLimit != 64 {
+		t.Fatalf("next round repair cap=%d err=%v, want 64", b.requestLimit, err)
 	}
 }
 
@@ -242,8 +267,8 @@ func TestResponseBudgetRefillsAfterEachToolRound(t *testing.T) {
 			t.Fatalf("answer=%q err=%v requests=%d", answer, err, len(reqs))
 		}
 		for i, req := range reqs {
-			if req.Options["num_predict"] != float64(32) {
-				t.Fatalf("request %d cap = %v, want the full allowance's tool-round share 32", i+1, req.Options["num_predict"])
+			if req.Options["num_predict"] != float64(64) {
+				t.Fatalf("request %d cap = %v, want the full allowance 64", i+1, req.Options["num_predict"])
 			}
 		}
 	})

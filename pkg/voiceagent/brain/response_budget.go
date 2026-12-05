@@ -13,20 +13,27 @@ import (
 // restart the very generation this limit is meant to stop.
 var ErrResponseLimit = errors.New("response output limit reached; generation stopped")
 
+// defaultResponseTokens fits a thinking model's reasoning and its reply or tool
+// call in one round; Ollama counts reasoning against num_predict.
+const defaultResponseTokens = 16384
+
 // responseBudget bounds what the model generates for one round of a
-// foreground turn: its request, a malformed-call repair and any automatic
-// continuation share the allowance. A round whose tool calls ran starts the
-// next with a full allowance, so a long tool loop is bounded by its rounds,
-// not by the sum of them.
+// foreground turn: its request and any automatic continuation share the
+// allowance. A malformed tool-call repair is charged the failed request's cap
+// and then draws on one refill per round, so a round generates at most twice
+// the allowance. A round whose tool calls ran starts the next with a full
+// allowance, so a long tool loop is bounded by its rounds, not by the sum of
+// them.
 type responseBudget struct {
 	limit, remaining, byteLimit, requestBytes, requestLimit int
+	repairRefilled                                          bool
 }
 
 func newResponseBudget(cfg *config.Config, opts StreamOptions) *responseBudget {
 	if opts.workerBudget() != nil || opts.OmitTurnInstruction {
 		return nil
 	}
-	limit := 4096
+	limit := defaultResponseTokens
 	if cfg != nil && cfg.OllamaResponseTokens > 0 {
 		limit = min(cfg.OllamaResponseTokens, 131072)
 	}
@@ -38,7 +45,7 @@ func newResponseBudget(cfg *config.Config, opts StreamOptions) *responseBudget {
 // refill gives the next round a full allowance after a round's tool calls ran.
 func (b *responseBudget) refill() {
 	if b != nil {
-		b.remaining = b.limit
+		b.remaining, b.repairRefilled = b.limit, false
 	}
 }
 
@@ -57,10 +64,6 @@ func responseBudgetFromContext(ctx context.Context) *responseBudget {
 }
 
 func (b *responseBudget) apply(req *api.ChatRequest) error {
-	return b.applyRequest(req, len(req.Tools) > 0)
-}
-
-func (b *responseBudget) applyRequest(req *api.ChatRequest, reserveRepair bool) error {
 	if b == nil {
 		return nil
 	}
@@ -73,12 +76,6 @@ func (b *responseBudget) applyRequest(req *api.ChatRequest, reserveRepair bool) 
 	limit, ok := req.Options["num_predict"].(int)
 	if !ok || limit <= 0 || limit > b.remaining {
 		limit = b.remaining
-	}
-	// A rejected malformed tool generation can have no usage response. Reserve
-	// room for the existing one-shot repair, then charge its full issued cap
-	// if the provider cannot report what that failed generation consumed.
-	if reserveRepair && b.remaining > 1 {
-		limit = min(limit, b.remaining/2)
 	}
 	req.Options["num_predict"] = limit
 	b.requestLimit, b.requestBytes = limit, 0
@@ -114,10 +111,17 @@ func (b *responseBudget) observe(resp api.ChatResponse) error {
 	return nil
 }
 
+// repair budgets the one-shot retry of a rejected malformed tool generation.
+// That generation can have no usage response, so it is charged its full issued
+// cap. The first repair of a round then gets a full allowance again; a later
+// one only has what remains.
 func (b *responseBudget) repair(req *api.ChatRequest) error {
 	if b == nil {
 		return nil
 	}
 	b.remaining -= b.requestLimit
-	return b.applyRequest(req, false)
+	if !b.repairRefilled {
+		b.remaining, b.repairRefilled = b.limit, true
+	}
+	return b.apply(req)
 }
