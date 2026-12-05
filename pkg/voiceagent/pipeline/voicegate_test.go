@@ -419,6 +419,69 @@ func TestRunTurnVoiceGateKeepsPayloadOutOfTTS(t *testing.T) {
 	}
 }
 
+// The chat-only contract (send-code-blocks-and-paths-20261204-223706): a
+// streamed reply's fenced code and file paths land in the transcript for the
+// user to read and copy, while the voice gate keeps them out of the spoken
+// batch. The bubble and the speech are judged by different destinations, not
+// by one cleaned string.
+func TestStreamedReplyKeepsCodeBlocksAndPathsInTranscript(t *testing.T) {
+	bus := events.NewBus()
+	var response events.ResponseReady
+	responseSeen := make(chan struct{}, 1)
+	events.Subscribe(bus, func(e events.ResponseReady) {
+		response = e
+		select {
+		case responseSeen <- struct{}{}:
+		default:
+		}
+	})
+
+	player := newFakePlayer(10 * time.Millisecond)
+	defer player.Close()
+	tts := &fakeTTS{}
+
+	reply := "Here is the fix.\n```go\nfmt.Println(apiKey)\n```\n" +
+		"It lives in pkg/voiceagent/pipeline/voicegate.go.\nThat is all I have."
+
+	p := &Pipeline{
+		STT:     &fakeSTT{text: "show me the fix"},
+		Brain:   &fakeBrain{chunks: []string{reply}},
+		TTS:     tts,
+		Player:  player,
+		Capture: newFakeCapture(),
+		VAD:     &fakeVAD{},
+		Events:  bus,
+	}
+
+	if _, err := p.RunTurn(context.Background()); err != nil {
+		t.Fatalf("RunTurn() error = %v", err)
+	}
+
+	select {
+	case <-responseSeen:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for ResponseReady")
+	}
+	// The segmenter splits on the period inside fmt.Println and rejoins with
+	// a space; the assertion is that the code survives, not its exact spacing.
+	for _, want := range []string{"```go", "Println(apiKey)", "pkg/voiceagent/pipeline/voicegate.go"} {
+		if !strings.Contains(response.Response, want) {
+			t.Fatalf("transcript lost %q: %q", want, response.Response)
+		}
+	}
+	spoken := strings.Join(tts.Texts(), "\n")
+	for _, leak := range []string{"```", "fmt.Println", "apiKey", "voicegate.go"} {
+		if strings.Contains(spoken, leak) {
+			t.Fatalf("code/path content reached TTS: %q in %q", leak, spoken)
+		}
+	}
+	for _, want := range []string{"Here is the fix", "That is all I have"} {
+		if !strings.Contains(spoken, want) {
+			t.Fatalf("conversational text was not spoken: %q missing from %q", want, spoken)
+		}
+	}
+}
+
 // TestRunTurnTextModeVoiceGateSkipsAllLeakReply: a reply that is entirely tool
 // syntax is not spoken at all, but the turn still completes with the raw text.
 func TestRunTurnTextModeVoiceGateSkipsAllLeakReply(t *testing.T) {

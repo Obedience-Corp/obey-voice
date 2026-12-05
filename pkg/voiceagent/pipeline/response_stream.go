@@ -432,7 +432,12 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 				if fullResponse.Len() > 0 {
 					fullResponse.WriteByte(' ')
 				}
-				fullResponse.WriteString(display)
+				// The bubble keeps the reply as the model wrote it — fenced
+				// code and paths ride along for the user to read and copy
+				// (send-code-blocks-and-paths-20261204-223706). The voice
+				// gate above already keeps that structure out of the spoken
+				// batch; only this destination changes.
+				fullResponse.WriteString(strings.TrimSpace(stripVocalTags(text)))
 			}
 		}
 

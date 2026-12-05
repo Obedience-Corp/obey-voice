@@ -45,6 +45,7 @@ var notSpeechRE = regexp.MustCompile(`(?i)([{}|\\]` +
 	`|\b\w+=\S` + // AWS_SECRET_KEY=abc
 	`|://` +
 	`|(^|\s)/\w+(?:/\w+)+` + // /etc/passwd — not lone /tmp
+	`|(^|\s)[\w.-]+(?:/[\w.-]+)+\.[a-zA-Z]{1,5}\b` + // pkg/voiceagent/pipeline/voicegate.go — needs a slash AND an extension, so "and/or" and "w3.org" still speak
 	`|exited with code` +
 	`|^(final\s+)?output\s*:` +
 	`|^tool\s+result\s*:` +

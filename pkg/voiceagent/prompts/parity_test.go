@@ -86,11 +86,18 @@ func TestDefaultTurnGolden(t *testing.T) {
 	// Every deliberate addition, newest last. Adding a line here is the point at
 	// which someone has to justify changing what every provider is told.
 	//
-	// Empty on purpose. R-L3's short-opening instruction lived here and was
+	// The chat-only carve-out (send-code-blocks-and-paths-20261204-223706):
+	// fenced code blocks and file paths may ride along as chat content the
+	// voice gate keeps out of speech, so the per-turn instruction has to stop
+	// forbidding them outright. Justified in turn.yaml's metadata.
+	//
+	// Empty before this. R-L3's short-opening instruction lived here and was
 	// removed by D012 after measuring: it showed no benefit on either model
 	// tested and moved the wrong way on the one actually in use. The list stays
 	// so the next addition has somewhere to be declared.
-	var additions []string
+	var additions = []string{
+		"Exception: fenced code blocks and file paths are chat-only content — the host shows them in the chat and the voice gate keeps them out of speech, so include them when the user needs exact code or a path.",
+	}
 	want := original
 	for _, add := range additions {
 		want += "\n" + add
