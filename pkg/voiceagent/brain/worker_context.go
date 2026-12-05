@@ -223,6 +223,7 @@ func (o *OllamaBrain) prepareWorkerContext(ctx context.Context, skillCtx string,
 		archived = append(archived, before[d])
 	}
 	o.archiveTurns(archived, archivedTurns)
+	o.workerNotes = o.ContinuityNotes()
 	o.emitContinuity(events.Info{Message: fmt.Sprintf("continuity.worker_compact before=%d after=%d num_ctx=%d", beforeTokens, estimateMessageTokens(o.buildMessages(skillCtx), tools), o.effectiveNumCtx())})
 	return nil
 }

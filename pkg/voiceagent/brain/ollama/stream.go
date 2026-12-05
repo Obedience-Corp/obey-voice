@@ -68,6 +68,7 @@ type Round struct {
 	ctx           context.Context
 	options       RoundOptions
 	raw, emitted  strings.Builder
+	thought       strings.Builder
 	HadThinking   bool
 	outputChecked bool
 	split         textclean.ThinkFilter
@@ -101,6 +102,9 @@ func (r *Round) RawText() string     { return r.raw.String() }
 func (r *Round) EmittedText() string { return r.emitted.String() }
 func (r *Round) HeldText() string    { return strings.Join(r.held, "") }
 func (r *Round) Repeated() bool      { return r.gate.repeat }
+
+// Thinking is the reasoning the model sent in the thinking field this round.
+func (r *Round) Thinking() string { return r.thought.String() }
 
 // RepeatedReply is the earlier answer this round replayed.
 func (r *Round) RepeatedReply() string { return r.gate.matched }
@@ -163,6 +167,7 @@ func (r *Round) think(text string) error {
 func (r *Round) receive(msg api.Message) error {
 	fieldThink := msg.Thinking
 	if fieldThink != "" {
+		r.thought.WriteString(fieldThink)
 		if err := r.think(fieldThink); err != nil {
 			return err
 		}

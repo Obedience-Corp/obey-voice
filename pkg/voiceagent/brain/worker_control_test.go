@@ -1086,3 +1086,52 @@ func TestProviderEmbeddingTheOllamaWorkerTakesCorrections(t *testing.T) {
 		t.Fatal("no provider takes corrections")
 	}
 }
+
+// After a worker summarizes its context it is sent the notes of the results
+// the summary replaced, fixed until the next summary, so the requests between
+// two summaries still extend one another.
+func TestWorkerRequestsBetweenSummariesExtendEachOther(t *testing.T) {
+	payload := "Finding: " + strings.Repeat("tool detail ", 900)
+	h := newSteerHarness(t, nil, func(h *steerHarness, n int, req api.ChatRequest) (api.ChatResponse, int) {
+		if len(req.Tools) == 0 {
+			return api.ChatResponse{Done: true, DoneReason: "stop", Message: api.Message{Role: "assistant", Content: "Read the first artifacts; each holds a finding."}}, 0
+		}
+		if n >= 9 {
+			return answerResponse("Done."), 0
+		}
+		return toolResponse([]api.ToolCall{readCallID(fmt.Sprintf("call-%d", n), fmt.Sprintf("big-%d.txt", n%3+1))}), 0
+	})
+	for i := 1; i <= 3; i++ {
+		if err := os.WriteFile(filepath.Join(h.o.workDir, fmt.Sprintf("big-%d.txt", i)), []byte(payload+strconv.Itoa(i)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := continuityConfig()
+	cfg.IsWorker, cfg.ContinuitySoftLimitRatio = true, 0.5
+	h.o.cfg = cfg
+	if _, err := h.o.ThinkFull(t.Context(), "Inspect the artifacts.", h.opts()); err != nil {
+		t.Fatal(err)
+	}
+	reqs := h.requests()
+	extended := 0
+	for i := 1; i < len(reqs); i++ {
+		prev, cur := reqs[i-1], reqs[i]
+		if len(prev.Tools) == 0 || len(cur.Tools) == 0 || (i >= 2 && len(reqs[i-2].Tools) == 0) {
+			continue // a summary request, or the first request after one
+		}
+		if len(cur.Messages) < len(prev.Messages) {
+			continue // the next summary shortened the context
+		}
+		for k := range prev.Messages {
+			a, _ := json.Marshal(prev.Messages[k])
+			b, _ := json.Marshal(cur.Messages[k])
+			if string(a) != string(b) {
+				t.Fatalf("request %d changed message %d of the one before:\n%s\n%s", i+1, k, a, b)
+			}
+		}
+		extended++
+	}
+	if extended == 0 {
+		t.Fatal("no two consecutive tool requests to compare")
+	}
+}

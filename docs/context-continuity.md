@@ -77,6 +77,18 @@ This is bounded recall, not semantic search or durable memory. Clearing the
 conversation clears the archive. The shared canonical transcript is persisted
 separately from this bounded working context.
 
+Within a turn, each tool round's request repeats the one before it and adds to
+its end, so Ollama reads only the new part. The recall notes and the local time
+beside the request are chosen at the turn's first request and kept until the
+next input. Two things still change the request mid-turn: turns dropped for
+room, after which the notes are chosen again to cover them, and a todo edit,
+after which the list beside the request is the new one.
+A worker is sent the archive notes as they stood at its last summary, the
+record of the results that summary replaced, and the same notes until the
+next summary. A tool call goes back with the reasoning the model wrote before
+it until the next input. Under context pressure that reasoning is dropped
+before any tool result is cut.
+
 ## Worker generation limits
 
 When an Ollama worker receives `done_reason="length"`, the full-response loop

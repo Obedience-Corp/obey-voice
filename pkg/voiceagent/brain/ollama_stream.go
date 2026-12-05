@@ -512,6 +512,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				o.appendMessage(api.Message{
 					Role:      "assistant",
 					Content:   stripReplyConventions(o.cfg.AgentName, output.RawText()),
+					Thinking:  output.Thinking(),
 					ToolCalls: toolCalls,
 				}, opts.Identity)
 				output.EndThought()

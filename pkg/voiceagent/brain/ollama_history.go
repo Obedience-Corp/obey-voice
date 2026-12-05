@@ -171,6 +171,7 @@ func (o *OllamaBrain) ClearHistory() {
 	o.refreshGroupHistory(nil)
 	o.resetDelegation()
 	o.archive = continuity.Store{}
+	o.workerNotes = ""
 	o.history = nil
 	o.audioProjection = nil
 	o.inputTranscripts.Clear()
@@ -278,6 +279,7 @@ func (o *OllamaBrain) LoadHistory(turns []Turn) {
 	o.resetDelegation()
 	// Restore starts a distinct session; never recall another session's archive.
 	o.archive = continuity.Store{}
+	o.workerNotes = ""
 	o.setContextHighWater(0)
 	o.loadHistory(turns)
 }
@@ -322,6 +324,7 @@ func (o *OllamaBrain) ImportContinuity(snapshot ContinuitySnapshot) error {
 	o.loadHistoryProjectionForPersona(working, false, true)
 	o.canonical = deepCopyTurns(snapshot.Canonical)
 	o.archive = continuity.Store{}
+	o.workerNotes = ""
 	for _, entry := range snapshot.Archive {
 		o.archive.Add(entry)
 	}
@@ -359,6 +362,7 @@ func (o *OllamaBrain) loadHistoryProjection(turns []Turn, archiveProjection bool
 }
 
 func (o *OllamaBrain) loadHistoryProjectionForPersona(turns []Turn, archiveProjection, sharedUnowned bool) {
+	o.inputs++
 	turns = withoutPeerToolWork(turns, o.activePersona())
 	history := make([]api.Message, 0, len(turns))
 	working := make([]Turn, 0, len(turns))
@@ -414,8 +418,15 @@ func (o *OllamaBrain) appendMessage(m api.Message, identity *TurnIdentity, dispo
 		t.Disposition = disposition[0]
 	}
 	if m.Role == "user" {
+		o.inputs++
 		t.Speaker, t.Content = decodeOllamaUser(m.Content)
+		// Reasoning is sent back only within the turn that produced it, so a
+		// tool loop's next request extends the last one as the model wrote it.
+		for i := range o.history {
+			o.history[i].Thinking = ""
+		}
 	}
+	thinking := m.Thinking
 	for _, tc := range m.ToolCalls {
 		args, _ := json.Marshal(tc.Function.Arguments)
 		t.ToolCalls = append(t.ToolCalls, TurnToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: string(args)})
@@ -439,6 +450,9 @@ func (o *OllamaBrain) appendMessage(m api.Message, identity *TurnIdentity, dispo
 	w.PostedImages = slices.Clone(t.PostedImages)
 	o.working = append(o.working, w)
 	m = o.projectTurn(t, o.canonical, len(o.canonical)-1, false)
+	if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+		m.Thinking = thinking
+	}
 	o.history = append(o.history, m)
 }
 

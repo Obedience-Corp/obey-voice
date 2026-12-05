@@ -95,7 +95,7 @@ func (o *OllamaBrain) buildMessages(skillCtx string) []api.Message {
 }
 
 func (o *OllamaBrain) buildMessagesForTurn(skillCtx string, agentContinuation bool, options ...StreamOptions) []api.Message {
-	return o.buildMessagesFrom(turnView{prompt: o.fullSystemPrompt, history: o.history, working: o.working, recall: o.recallNotes()}, skillCtx, agentContinuation, options...)
+	return o.buildMessagesFrom(turnView{prompt: o.fullSystemPrompt, history: o.history, working: o.working, recall: o.recallNotes(), reminder: o.turnReminder}, skillCtx, agentContinuation, options...)
 }
 
 // turnView is the conversation state a request is built from. A live turn
@@ -106,6 +106,8 @@ type turnView struct {
 	history []api.Message
 	working []Turn
 	recall  string
+	// reminder gives the line beside the current request; nil builds it anew.
+	reminder func(StreamOptions) string
 }
 
 func (o *OllamaBrain) buildMessagesFrom(view turnView, skillCtx string, agentContinuation bool, options ...StreamOptions) []api.Message {
@@ -173,7 +175,11 @@ func (o *OllamaBrain) buildMessagesFrom(view turnView, skillCtx string, agentCon
 		// Place the human request boundary beside the actual input as well as
 		// in system context. Never add competing text to a native recording.
 		if len(options) > 0 && i == lastUser && !(o.audioResolver != nil && opts.Utterance != nil) {
-			m.Content += currentRequestReminder(o.cfg, opts)
+			if view.reminder != nil {
+				m.Content += view.reminder(opts)
+			} else {
+				m.Content += currentRequestReminder(o.cfg, opts)
+			}
 		}
 		msgs = append(msgs, m)
 	}

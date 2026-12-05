@@ -179,8 +179,10 @@ func (o *OllamaBrain) ThinkFull(ctx context.Context, input string, opts StreamOp
 				messages = append(messages, api.Message{Role: "user", Content: opts.Discussion.Original})
 			}
 		}
-		if opts.OmitTurnInstruction {
+		if opts.compactionTurn() {
 			messages = o.compactionMessages(skillCtx)
+		} else if opts.OmitTurnInstruction {
+			messages = o.withRecalledNotes(messages, o.workerNotes)
 		}
 		if finalAnswer {
 			messages = append(messages, api.Message{Role: "user", Content: finalInstruction})
@@ -218,7 +220,7 @@ func (o *OllamaBrain) ThinkFull(ctx context.Context, input string, opts StreamOp
 			requestCtx, cancelRequest = rounds.answerContext(ctx)
 		}
 		purpose := roundPurpose(sess.routerPolicy == RouterToolsRouteOnly && len(tools) > 0, false)
-		if opts.OmitTurnInstruction {
+		if opts.compactionTurn() {
 			purpose = PurposeCompaction
 		}
 		requestCtx = withModelRequestPurpose(requestCtx, purpose)
@@ -307,6 +309,7 @@ func (o *OllamaBrain) ThinkFull(ctx context.Context, input string, opts StreamOp
 			o.appendMessage(api.Message{
 				Role:      "assistant",
 				Content:   stripReplyConventions(o.cfg.AgentName, response.Content),
+				Thinking:  response.Thinking,
 				ToolCalls: response.ToolCalls,
 			}, opts.Identity)
 

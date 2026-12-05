@@ -61,6 +61,9 @@ func (o *OllamaBrain) archiveTurns(messages []api.Message, turns []Turn) {
 	if len(turns) != len(messages) {
 		turns = nil
 	}
+	// The turns dropped here leave the context, so a recall block chosen
+	// before they were archived no longer covers what the context lacks.
+	o.recall.set = false
 	var note strings.Builder
 	flush := func() {
 		if note.Len() > 0 {
@@ -246,7 +249,7 @@ func (o *OllamaBrain) messagesBudgetError(messages []api.Message, tools api.Tool
 func estimateMessageTokens(messages []api.Message, tools api.Tools) int {
 	bytes := 0
 	for _, m := range messages {
-		bytes += len(m.Content) + 16
+		bytes += len(m.Content) + len(m.Thinking) + 16
 		if len(m.ToolCalls) > 0 {
 			encoded, _ := json.Marshal(m.ToolCalls)
 			bytes += len(encoded)
@@ -263,14 +266,18 @@ func estimateMessageTokens(messages []api.Message, tools api.Tools) int {
 // Archived tool content must never gain a user/system instruction role. Omit
 // recall when it would crowd out the existing conversation and compact prompt.
 func (o *OllamaBrain) compactionMessages(skillCtx string) []api.Message {
-	messages := o.buildMessages(skillCtx)
+	return o.withRecalledNotes(o.buildMessages(skillCtx), o.ContinuityNotes())
+}
+
+// withRecalledNotes places notes, as a recall_context result, before the
+// newest user message.
+func (o *OllamaBrain) withRecalledNotes(messages []api.Message, notes string) []api.Message {
 	// Explicit-reference recall may already have promoted archive data.
 	for _, m := range messages {
 		if m.Role == "tool" && m.ToolCallID == "continuity-recall" {
 			return messages
 		}
 	}
-	notes := o.ContinuityNotes()
 	if notes == "" || len(messages) < 2 {
 		return messages
 	}
@@ -345,7 +352,22 @@ func (o *OllamaBrain) compactForContinuation(ctx context.Context) error {
 // recallNotes is an explicit, deterministic lookup: references such as workitem
 // IDs, or an explicit request for earlier context, can promote archived notes.
 // Ordinary turns keep their byte-stable prompt prefix and incur no recall.
+//
+// The block is chosen once per user turn. It sits before the request it
+// answers, and every tool result archives a note, so choosing it again on
+// each round of a tool loop would change it, and Ollama would read the request
+// and every tool exchange after it again. A note archived during the turn
+// describes a result the turn still holds.
 func (o *OllamaBrain) recallNotes() string {
+	if o.recall.set && o.recall.inputs == o.inputs {
+		return o.recall.notes
+	}
+	notes := o.chooseRecallNotes()
+	o.recall.inputs, o.recall.set, o.recall.notes = o.inputs, true, notes
+	return notes
+}
+
+func (o *OllamaBrain) chooseRecallNotes() string {
 	index := lastUserIndex(o.history)
 	if index < 0 {
 		return ""
