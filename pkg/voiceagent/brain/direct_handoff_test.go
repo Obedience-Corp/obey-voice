@@ -3,6 +3,7 @@ package brain
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/ollama/ollama/api"
@@ -28,19 +29,43 @@ func TestDirectWorkerOwnsInitialToolBatch(t *testing.T) {
 	}
 }
 
+// After a write a worker given the request would write again, so the turn is
+// not handed off. The later requests still offer background work, exactly as
+// the first did, so the server reuses what it read; a call is refused.
 func TestDirectWorkerCannotRestartPartiallyExecutedTurn(t *testing.T) {
-	o, requests := imageClaimBrain(t, []api.Message{
-		{Role: "assistant", ToolCalls: []api.ToolCall{{Function: api.ToolCallFunction{Name: "write_file", Arguments: mustArgs(map[string]any{"path": "result", "content": "done"})}}}},
-		{Role: "assistant", Content: "Done."},
-	})
-	o.workDir = t.TempDir()
-	turn := runRoutedTurn(t, o, "Save the note.", StreamOptions{ToolsEnabled: true, RouterToolsPolicy: RouterToolsDirect, BackgroundWorker: true})
-	if turn.result.Err != nil || turn.result.Route != "" || len(*requests) != 2 || hasTool((*requests)[1].Tools, backgroundWorkTool) {
-		t.Fatalf("unexpected handoff after a write: %+v", turn.result)
-	}
-	data, err := os.ReadFile(filepath.Join(o.workDir, "result"))
-	if err != nil || string(data) != "done" {
-		t.Fatalf("inline write: %q %v", data, err)
+	write := api.ToolCall{Function: api.ToolCallFunction{Name: "write_file", Arguments: mustArgs(map[string]any{"path": "result", "content": "done"})}}
+	handoff := api.ToolCall{ID: "late", Function: api.ToolCallFunction{Name: backgroundWorkTool, Arguments: mustArgs(map[string]any{"task": "Save the note."})}}
+	for name, replies := range map[string][]api.Message{
+		"answers":       {{Role: "assistant", ToolCalls: []api.ToolCall{write}}, {Role: "assistant", Content: "Done."}},
+		"asks a worker": {{Role: "assistant", ToolCalls: []api.ToolCall{write}}, {Role: "assistant", ToolCalls: []api.ToolCall{handoff}}, {Role: "assistant", Content: "Done."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, requests := imageClaimBrain(t, replies)
+			o.workDir = t.TempDir()
+			turn := runRoutedTurn(t, o, "Save the note.", StreamOptions{ToolsEnabled: true, RouterToolsPolicy: RouterToolsDirect, BackgroundWorker: true})
+			if turn.result.Err != nil || turn.result.Route != "" || len(*requests) != len(replies) {
+				t.Fatalf("unexpected handoff after a write: %+v", turn.result)
+			}
+			first := (*requests)[0]
+			for i, req := range (*requests)[1:] {
+				if !reflect.DeepEqual(req.Tools, first.Tools) || req.Messages[0].Content != first.Messages[0].Content {
+					t.Fatalf("request %d changed the tools or the system prompt", i+2)
+				}
+			}
+			if !hasTool(first.Tools, backgroundWorkTool) {
+				t.Fatal("background work was never offered")
+			}
+			data, err := os.ReadFile(filepath.Join(o.workDir, "result"))
+			if err != nil || string(data) != "done" {
+				t.Fatalf("inline write: %q %v", data, err)
+			}
+			if len(replies) == 3 {
+				last := (*requests)[2].Messages
+				if got := last[len(last)-1]; got.Role != "tool" || got.Content != backgroundWorkClosed {
+					t.Fatalf("the late call was answered with %+v", got)
+				}
+			}
+		})
 	}
 }
 

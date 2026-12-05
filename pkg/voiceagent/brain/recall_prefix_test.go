@@ -233,3 +233,69 @@ func TestContextPressureDropsReasoningBeforeToolResults(t *testing.T) {
 }
 
 func tail(s string) string { return s[max(0, len(s)-200):] }
+
+// A turn that ran a tool keeps the lines its input was sent with, and its tool
+// calls keep their reasoning, so the next turn's request repeats its last one
+// whole and the server reads only what follows. A turn without a tool result
+// is short to read again, and its input goes back to what was said.
+func TestNextTurnRepeatsAToolTurnWhole(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "f1.txt"), []byte("file 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var reqs []api.ChatRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/chat" {
+			_, _ = w.Write([]byte(`{"capabilities":["completion","tools"]}`))
+			return
+		}
+		var req api.ChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		reqs = append(reqs, req)
+		n := len(reqs)
+		mu.Unlock()
+		resp := answerResponse("done")
+		if n == 1 {
+			resp = toolResponse(readFileCall("f1.txt"))
+			resp.Message.Thinking = "I should read it."
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer server.Close()
+	host, _ := url.Parse(server.URL)
+	o := &OllamaBrain{client: api.NewClient(host, server.Client()), model: "fixture", workDir: dir,
+		cfg: &config.Config{MaxHistory: 100, OllamaNumCtx: 32768, ActivePersona: "ember", AgentName: "Ember", VoiceTimers: true}}
+	opts := StreamOptions{ToolsEnabled: true, RouterToolsPolicy: RouterToolsDirect, Timers: true}
+	for _, input := range []string{"Read f1.txt.", "Thanks.", "Bye."} {
+		stream, err := o.ThinkStream(t.Context(), input, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = drainStream(t, stream)
+		if err := (<-stream.Done).Err; err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reqs) != 4 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	// Turn 1's two rounds, then turn 2's request.
+	assertExtends(t, reqs[:3])
+	if call := reqs[2].Messages[2]; len(call.ToolCalls) != 1 || call.Thinking != "I should read it." {
+		t.Fatalf("the next turn sent the tool call as %+v", call)
+	}
+	// Turn 2 had no tool result: turn 3 sends its input as it was said.
+	if got := reqs[3].Messages[5]; got.Role != "user" || got.Content != "Thanks." {
+		t.Fatalf("turn 2's input in turn 3 = %q", got.Content)
+	}
+	if !strings.Contains(reqs[3].Messages[1].Content, "[Local date and time now:") {
+		t.Fatal("turn 1's input lost its lines")
+	}
+}

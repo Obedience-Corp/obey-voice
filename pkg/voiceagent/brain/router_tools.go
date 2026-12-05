@@ -111,6 +111,11 @@ func routerToolsForSession(policy RouterToolsPolicy, catalog []skills.Skill, tie
 
 const backgroundWorkTool = "start_background_work"
 
+// backgroundWorkClosed answers a background-work call made after the turn ran
+// a tool that may have changed something: a worker given the request would
+// run it again.
+const backgroundWorkClosed = "error: background work is not available for the rest of this turn, because this turn already ran a tool that may have changed something and a worker would repeat it. Finish the request here."
+
 // The worker receives the original request and its conversation context. Offer
 // ownership while the task can still be run without repeating side effects.
 func (opts StreamOptions) canHandOff() bool {

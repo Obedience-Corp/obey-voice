@@ -77,17 +77,29 @@ This is bounded recall, not semantic search or durable memory. Clearing the
 conversation clears the archive. The shared canonical transcript is persisted
 separately from this bounded working context.
 
-Within a turn, each tool round's request repeats the one before it and adds to
-its end, so Ollama reads only the new part. The recall notes and the local time
-beside the request are chosen at the turn's first request and kept until the
-next input. Two things still change the request mid-turn: turns dropped for
-room, after which the notes are chosen again to cover them, and a todo edit,
-after which the list beside the request is the new one.
-A worker is sent the archive notes as they stood at its last summary, the
-record of the results that summary replaced, and the same notes until the
-next summary. A tool call goes back with the reasoning the model wrote before
-it until the next input. Under context pressure that reasoning is dropped
-before any tool result is cut.
+Each request repeats the one before it and adds to its end wherever it can,
+so Ollama reads only the new part. On models whose cache resumes only at the
+points it saved (Ollama's MLX runner saves at the end of each request), any
+change before the end sends it back to an earlier save point, often the start.
+
+- Within a turn the recall notes and the local time beside the request are
+  chosen at the turn's first request and kept until the next input. Turns
+  dropped for room during the turn are the exception: the notes are chosen
+  again to cover them. A todo edit shows the new list.
+- A turn that ran a tool keeps the lines its input was last sent with (the
+  group responder, current-request reminder, todo list and local time) in
+  later requests, so the next turn repeats its tool exchange as sent. Those
+  lines are not saved and go at a resume. A turn without a tool result is
+  short to read again; its input goes back to what was said.
+- A tool call goes back with the reasoning the model wrote before it, in later
+  turns too. Under context pressure that reasoning is dropped before any tool
+  result is cut.
+- Once a turn has offered background work, its later requests keep the same
+  tools and system prompt. After a tool that may have changed something, a
+  `start_background_work` call is refused with a tool result instead of the
+  tool being withdrawn.
+- A worker is sent the archive notes as they stood at its last summary, the
+  same notes until the next summary.
 
 ## Worker generation limits
 
