@@ -67,7 +67,9 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 		s.viewImage = o.viewImage
 	}
 	s.jobControl = o.offersJobControl(opts)
-	s.timer = o.offersTimer(opts)
+	if s.timer = o.offersTimer(opts); s.timer {
+		s.timers = opts.TimerKeeper
+	}
 	if o.offersTodo(opts) {
 		s.todos = opts.Todos
 	}

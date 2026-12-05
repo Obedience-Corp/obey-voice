@@ -1,19 +1,17 @@
 package brain
 
 import (
-	"encoding/json"
-	"net/http"
-	"os"
-	"path/filepath"
+	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/ollama/ollama/api"
 
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/discussion"
 )
 
@@ -32,27 +30,29 @@ func timerModel(t *testing.T, rounds ...[]api.ChatResponse) (*OllamaBrain, func(
 	return o, sent
 }
 
-// endedAtTimer asserts the turn ended at the timer batch: nothing ran and no
-// further request was sent.
-func endedAtTimer(t *testing.T, o *OllamaBrain, turn routedTurn, sent []api.ChatRequest, requests int) *TimerCall {
-	t.Helper()
-	if turn.result.Route != TimerRoute || turn.result.Timer == nil {
-		t.Fatalf("turn did not end at the timer: %+v", turn.result)
-	}
-	if len(sent) != requests {
-		t.Fatalf("requests = %d, want %d", len(sent), requests)
-	}
-	if len(turn.tools) != 0 {
-		t.Fatalf("tools ran: %+v", turn.tools)
-	}
-	for _, m := range o.history {
-		for _, call := range m.ToolCalls {
-			if call.Function.Name == timerToolName {
-				t.Fatalf("the timer batch was written to history: %+v", m)
-			}
-		}
-	}
-	return turn.result.Timer
+// fakeKeeper records the timer calls a turn carries out.
+type fakeKeeper struct {
+	mu   sync.Mutex
+	reqs []TimerRequest
+}
+
+func (k *fakeKeeper) Settle(_ context.Context, req *TimerRequest) (string, string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.reqs = append(k.reqs, *req)
+	return fmt.Sprintf("Timer %d is set: %s.", len(k.reqs), req.Label), "Set " + req.Label + "."
+}
+
+func (k *fakeKeeper) all() []TimerRequest {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.Clone(k.reqs)
+}
+
+func keeping(k TimerKeeper) StreamOptions {
+	opts := liveTimers
+	opts.TimerKeeper = k
+	return opts
 }
 
 func TestTimerIsOfferedOnlyOnLiveDirectTurnsAnsweringAPerson(t *testing.T) {
@@ -117,24 +117,23 @@ func TestTimerDecodesEachAction(t *testing.T) {
 		args map[string]any
 		want TimerRequest
 	}{
-		"set in":            {map[string]any{"action": "set", "in": "10m", "label": " tea "}, TimerRequest{Action: TimerSet, In: "10m", Label: "tea"}},
-		"set at":            {map[string]any{"action": "set", "at": "3pm"}, TimerRequest{Action: TimerSet, At: "3pm"}},
-		"set with prompt":   {map[string]any{"action": "set", "in": "1m", "prompt": " draw a cat "}, TimerRequest{Action: TimerSet, In: "1m", Prompt: "draw a cat"}},
-		"set, empty other":  {map[string]any{"action": "set", "in": "", "at": "tomorrow 9am", "id": ""}, TimerRequest{Action: TimerSet, At: "tomorrow 9am"}},
-		"set, null other":   {map[string]any{"action": "set", "in": "5m", "at": nil}, TimerRequest{Action: TimerSet, In: "5m"}},
-		"list":              {map[string]any{"action": "list"}, TimerRequest{Action: TimerList}},
-		"list ignores rest": {map[string]any{"action": "list", "label": "x"}, TimerRequest{Action: TimerList}},
-		"cancel":            {map[string]any{"action": "cancel", "id": "2"}, TimerRequest{Action: TimerCancel, ID: "2"}},
-		"cancel, no id":     {map[string]any{"action": "cancel"}, TimerRequest{Action: TimerCancel}},
-		"edit in":           {map[string]any{"action": "edit", "id": " tea ", "in": "20m"}, TimerRequest{Action: TimerEdit, ID: "tea", In: "20m"}},
-		"edit all":          {map[string]any{"action": "edit", "id": "2", "at": "5pm", "label": "laundry", "prompt": "fold it"}, TimerRequest{Action: TimerEdit, ID: "2", At: "5pm", Label: "laundry", Prompt: "fold it"}},
-		"edit, nothing":     {map[string]any{"action": "edit", "id": "2"}, TimerRequest{Action: TimerEdit, ID: "2"}},
-		"repeat for":        {map[string]any{"action": "set", "every": "15m", "for": "5 hours", "prompt": "draw a boat"}, TimerRequest{Action: TimerSet, Every: "15m", For: "5 hours", Prompt: "draw a boat"}},
-		"repeat count":      {map[string]any{"action": "set", "every": "1h", "at": "9am", "count": float64(3)}, TimerRequest{Action: TimerSet, At: "9am", Every: "1h", Count: 3}},
-		"repeat count text": {map[string]any{"action": "set", "every": "1h", "count": "4"}, TimerRequest{Action: TimerSet, Every: "1h", Count: 4}},
-		"repeat until":      {map[string]any{"action": "set", "every": "30m", "until": "6pm"}, TimerRequest{Action: TimerSet, Every: "30m", Until: "6pm"}},
-		"set several": {map[string]any{"action": "set", "prompt": "stretch", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"at": "3pm", "label": "call"}}},
-			TimerRequest{Action: TimerSet, Batch: []TimerRequest{{Action: TimerSet, In: "10m", Prompt: "stretch"}, {Action: TimerSet, At: "3pm", Label: "call", Prompt: "stretch"}}}},
+		"set in":               {map[string]any{"action": "set", "in": "10m", "label": " tea "}, TimerRequest{Action: TimerSet, In: "10m", Label: "tea"}},
+		"set at":               {map[string]any{"action": "set", "at": "3pm"}, TimerRequest{Action: TimerSet, At: "3pm"}},
+		"set with prompt":      {map[string]any{"action": "set", "in": "1m", "prompt": " draw a cat "}, TimerRequest{Action: TimerSet, In: "1m", Prompt: "draw a cat"}},
+		"set, empty other":     {map[string]any{"action": "set", "in": "", "at": "tomorrow 9am", "id": ""}, TimerRequest{Action: TimerSet, At: "tomorrow 9am"}},
+		"set, null other":      {map[string]any{"action": "set", "in": "5m", "at": nil}, TimerRequest{Action: TimerSet, In: "5m"}},
+		"list":                 {map[string]any{"action": "list"}, TimerRequest{Action: TimerList}},
+		"list ignores rest":    {map[string]any{"action": "list", "label": "x"}, TimerRequest{Action: TimerList}},
+		"cancel":               {map[string]any{"action": "cancel", "id": "2"}, TimerRequest{Action: TimerCancel, ID: "2"}},
+		"cancel, no id":        {map[string]any{"action": "cancel"}, TimerRequest{Action: TimerCancel}},
+		"edit in":              {map[string]any{"action": "edit", "id": " tea ", "in": "20m"}, TimerRequest{Action: TimerEdit, ID: "tea", In: "20m"}},
+		"edit all":             {map[string]any{"action": "edit", "id": "2", "at": "5pm", "label": "laundry", "prompt": "fold it"}, TimerRequest{Action: TimerEdit, ID: "2", At: "5pm", Label: "laundry", Prompt: "fold it"}},
+		"edit, nothing":        {map[string]any{"action": "edit", "id": "2"}, TimerRequest{Action: TimerEdit, ID: "2"}},
+		"repeat for":           {map[string]any{"action": "set", "every": "15m", "for": "5 hours", "prompt": "draw a boat"}, TimerRequest{Action: TimerSet, Every: "15m", For: "5 hours", Prompt: "draw a boat"}},
+		"repeat count":         {map[string]any{"action": "set", "every": "1h", "at": "9am", "count": float64(3)}, TimerRequest{Action: TimerSet, At: "9am", Every: "1h", Count: 3}},
+		"repeat count text":    {map[string]any{"action": "set", "every": "1h", "count": "4"}, TimerRequest{Action: TimerSet, Every: "1h", Count: 4}},
+		"repeat until":         {map[string]any{"action": "set", "every": "30m", "until": "6pm"}, TimerRequest{Action: TimerSet, Every: "30m", Until: "6pm"}},
+		"set several":          {map[string]any{"action": "set", "prompt": "stretch", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"at": "3pm", "label": "call"}}}, TimerRequest{Action: TimerSet, Batch: []TimerRequest{{Action: TimerSet, In: "10m", Prompt: "stretch"}, {Action: TimerSet, At: "3pm", Label: "call", Prompt: "stretch"}}}},
 		"set a list of one":    {map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}}}, TimerRequest{Action: TimerSet, In: "10m"}},
 		"cancel several":       {map[string]any{"action": "cancel", "ids": []any{"1", " tea ", "1"}}, TimerRequest{Action: TimerCancel, IDs: []string{"1", "tea"}}},
 		"cancel a list of one": {map[string]any{"action": "cancel", "ids": []any{"3"}}, TimerRequest{Action: TimerCancel, ID: "3"}},
@@ -142,129 +141,112 @@ func TestTimerDecodesEachAction(t *testing.T) {
 		"stopwatch stop":       {map[string]any{"action": "stop_stopwatch", "id": "4"}, TimerRequest{Action: StopwatchStop, ID: "4"}},
 		"stopwatch, no id":     {map[string]any{"action": "stop_stopwatch"}, TimerRequest{Action: StopwatchStop}},
 	} {
-		got := decodeTimer([]api.ToolCall{timerCall(tc.args)}, true, true, "")
-		if got.Request == nil || !reflect.DeepEqual(*got.Request, tc.want) {
-			t.Errorf("%s: decoded %+v, want %+v", name, got, tc.want)
+		got, err := decodeTimerArgs(tc.args)
+		if err != nil || !reflect.DeepEqual(*got, tc.want) {
+			t.Errorf("%s: decoded %+v, %v; want %+v", name, got, err, tc.want)
 		}
 	}
 }
 
-func TestTimerRefusesWhatItCannotDecode(t *testing.T) {
-	set := timerCall(map[string]any{"action": "set", "in": "10m"})
+// A call that cannot be read says why, so the model can put it right.
+func TestTimerSaysWhatItCannotDecode(t *testing.T) {
 	for name, tc := range map[string]struct {
-		calls    []api.ToolCall
-		offered  bool
-		complete bool
-		want     TimerRefusal
+		args map[string]any
+		want string
 	}{
-		"not offered":      {[]api.ToolCall{set}, false, true, TimerNotOffered},
-		"incomplete":       {[]api.ToolCall{set}, true, false, TimerIncomplete},
-		"beside a tool":    {[]api.ToolCall{set, named("write_file", map[string]any{"path": "x", "content": "y"})}, true, true, TimerNotAlone},
-		"beside a control": {[]api.ToolCall{control("cancel", "job-1"), set}, true, true, TimerNotAlone},
-		"no action":        {[]api.ToolCall{timerCall(map[string]any{"in": "10m"})}, true, true, TimerMalformed},
-		"unknown action":   {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
-		"set with no time": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
-		"set with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"repeat, two ends": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "for": "1h", "count": 3})}, true, true, TimerMalformed},
-		"end, no repeat":   {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "15m", "count": 3})}, true, true, TimerMalformed},
-		"count not whole":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "count": 2.5})}, true, true, TimerMalformed},
-		"bad list item":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"label": "x"}}})}, true, true, TimerMalformed},
-		"edit a repeat":    {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "every": "10m"})}, true, true, TimerMalformed},
-		"edit with both":   {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"unknown field":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
-		"wrong type":       {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
+		"no action":        {map[string]any{"in": "10m"}, `"action" is missing`},
+		"unknown action":   {map[string]any{"action": "snooze"}, `unknown action "snooze"`},
+		"set with no time": {map[string]any{"action": "set", "label": "tea"}, `set needs "in", "at" or "every"`},
+		"set with both":    {map[string]any{"action": "set", "in": "10m", "at": "3pm"}, `set takes "in" or "at", not both`},
+		"unknown field":    {map[string]any{"action": "set", "in": "10m", "repeat": "daily"}, `unknown field "repeat"`},
+		"wrong type":       {map[string]any{"action": "set", "in": 10}, `"in" must be text`},
+		"repeat, two ends": {map[string]any{"action": "set", "every": "15m", "for": "1h", "count": 3}, `at most one of "until", "for" and "count"`},
+		"end, no repeat":   {map[string]any{"action": "set", "in": "15m", "count": 3}, `need "every"`},
+		"count not whole":  {map[string]any{"action": "set", "every": "15m", "count": 2.5}, `"count" must be a whole number`},
+		"bad list item":    {map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"label": "x"}}}, `timer 2 of the list`},
+		"edit a repeat":    {map[string]any{"action": "edit", "id": "1", "every": "10m"}, "edit cannot change how a timer repeats"},
+		"edit with both":   {map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"}, `edit takes "in" or "at", not both`},
 	} {
-		got := decodeTimer(tc.calls, tc.offered, tc.complete, "On it.")
-		if got.Request != nil || got.Refusal != tc.want || got.Spoken != "On it." {
-			t.Errorf("%s: decoded %+v, want refusal %q", name, got, tc.want)
+		if got, err := decodeTimerArgs(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: decoded %+v, %v; want an error saying %q", name, got, err, tc.want)
 		}
 	}
-	if got := decodeTimer([]api.ToolCall{set, set}, true, true, ""); got.Request == nil || len(got.Request.Batch) != 0 {
-		t.Errorf("an identical repeated call was not read as one: %+v", got)
-	}
-	other := timerCall(map[string]any{"action": "set", "at": "3pm", "label": "call"})
-	got := decodeTimer([]api.ToolCall{set, other}, true, true, "")
-	if want := []TimerRequest{{Action: TimerSet, In: "10m"}, {Action: TimerSet, At: "3pm", Label: "call"}}; got.Request == nil || !reflect.DeepEqual(got.Request.Batch, want) {
-		t.Errorf("two set calls in one batch decoded %+v, want one set of both", got)
-	}
-	mixed := decodeTimer([]api.ToolCall{set, timerCall(map[string]any{"action": "edit", "id": "1", "label": "tea"}), timerCall(map[string]any{"action": "list"})}, true, true, "")
-	if want := []TimerRequest{{Action: TimerSet, In: "10m"}, {Action: TimerEdit, ID: "1", Label: "tea"}, {Action: TimerList}}; mixed.Request == nil || mixed.Request.Action != TimerSteps || !reflect.DeepEqual(mixed.Request.Steps, want) {
-		t.Errorf("a set, an edit and a list in one batch decoded %+v, want each in order", mixed)
-	}
-	cancels := []api.ToolCall{timerCall(map[string]any{"action": "cancel", "id": "1"}), timerCall(map[string]any{"action": "cancel", "id": "2"})}
-	if got := decodeTimer(cancels, true, true, ""); got.Request == nil || !slices.Equal(got.Request.IDs, []string{"1", "2"}) {
-		t.Errorf("two cancel calls in one batch decoded %+v", got)
-	}
 }
 
-func TestTimerCallEndsTheTurn(t *testing.T) {
-	o, sent := timerModel(t, calls(timerCall(map[string]any{"action": "set", "in": "10m", "label": "tea"})))
-	turn := runRoutedTurn(t, o, "Set a tea timer for ten minutes.", liveTimers)
-	got := endedAtTimer(t, o, turn, sent(), 1)
-	if got.Request == nil || got.Request.In != "10m" || got.Request.Label != "tea" {
-		t.Fatalf("timer = %+v", got)
+// A timer call is a tool round: the model reads what it did and can make
+// another, then answer.
+func TestTimerCallsRunAsToolRounds(t *testing.T) {
+	keeper := &fakeKeeper{}
+	o, sent := timerModel(t,
+		calls(timerCall(map[string]any{"action": "set", "in": "10m", "label": "tea"})),
+		calls(timerCall(map[string]any{"action": "set", "at": "5pm", "label": "laundry"})),
+		says("Both are set."))
+	turn := runRoutedTurn(t, o, "Tea in ten, then laundry at five.", keeping(keeper))
+	if turn.result.Err != nil || turn.result.Route != "" || turn.answer != "Both are set." {
+		t.Fatalf("turn = %+v, answer %q", turn.result, turn.answer)
 	}
-}
-
-// Nothing beside a timer call runs.
-func TestTimerBatchRunsNoSibling(t *testing.T) {
-	for name, sibling := range map[string]api.ToolCall{
-		"write":           named("write_file", map[string]any{"path": "result", "content": "written"}),
-		"background work": named(backgroundWorkTool, nil),
-	} {
-		t.Run(name, func(t *testing.T) {
-			o, sent := timerModel(t, calls(sibling, timerCall(map[string]any{"action": "list"})))
-			o.cfg.VoiceJobControl = true
-			opts := liveTimers
-			opts.JobControl = true
-			turn := runRoutedTurn(t, o, "What timers do I have?", opts)
-			if got := endedAtTimer(t, o, turn, sent(), 1); got.Refusal != TimerNotAlone {
-				t.Fatalf("timer = %+v, want refused as not alone", got)
-			}
-			if _, err := os.Stat(filepath.Join(o.workDir, "result")); !os.IsNotExist(err) {
-				t.Fatal("a sibling wrote its file")
-			}
-		})
+	if got := keeper.all(); len(got) != 2 || got[0].Label != "tea" || got[1].Label != "laundry" {
+		t.Fatalf("carried out %+v", got)
 	}
-}
-
-// With the option on, a call where the tool was not offered runs nothing
-// and is refused.
-func TestTimerNotOfferedRunsNothing(t *testing.T) {
-	routeOnly := liveTimers
-	routeOnly.RouterToolsPolicy = RouterToolsRouteOnly
-	o, sent := timerModel(t, calls(timerCall(map[string]any{"action": "list"})))
-	turn := runRoutedTurn(t, o, "What timers do I have?", routeOnly)
-	if got := endedAtTimer(t, o, turn, sent(), 1); got.Refusal != TimerNotOffered {
-		t.Fatalf("timer = %+v, want not offered", got)
-	}
-}
-
-// A repair attempt never offers the tool; a call on what it returns is
-// refused, judged by the attempt that produced it.
-func TestTimerIsNeverOfferedOnARetry(t *testing.T) {
-	config.SetConfigDirForTest(t, t.TempDir())
-	o, sent := toolModel(t, true, func(w http.ResponseWriter, n int, req api.ChatRequest) {
-		if n == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": "XML syntax error on line 1: unexpected EOF"})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(toolResponse([]api.ToolCall{timerCall(map[string]any{"action": "list"})}))
-	})
-	o.cfg.VoiceTimers = true
-	turn := runRoutedTurn(t, o, "What timers do I have?", liveTimers)
 	requests := sent()
-	if got := endedAtTimer(t, o, turn, requests, 2); got.Refusal != TimerNotOffered {
-		t.Fatalf("timer = %+v, want not offered", got)
+	if len(requests) != 3 {
+		t.Fatalf("requests = %d, want 3", len(requests))
 	}
-	if !hasTool(requests[0].Tools, timerToolName) || hasTool(requests[1].Tools, timerToolName) {
-		t.Fatal("the retry offered the timer tool")
+	if result := toolResult(t, requests[1], timerToolName); result != "Timer 1 is set: tea." {
+		t.Fatalf("first result %q", result)
+	}
+	if !hasTool(requests[1].Tools, timerToolName) || !hasTool(requests[2].Tools, timerToolName) {
+		t.Fatal("the tool was not offered again after a timer round")
 	}
 }
 
-// A worker never has the tool: a call to it is an unknown tool, answered as
-// one.
+// A malformed call is answered with what is wrong and nothing is done.
+func TestMalformedTimerCallTellsTheModel(t *testing.T) {
+	keeper := &fakeKeeper{}
+	o, sent := timerModel(t, calls(timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})), says("Which did you mean?"))
+	runRoutedTurn(t, o, "Set it.", keeping(keeper))
+	if result := toolResult(t, sent()[1], timerToolName); !strings.Contains(result, `error: set takes "in" or "at", not both`) {
+		t.Fatalf("result %q", result)
+	}
+	if n := len(keeper.all()); n != 0 {
+		t.Fatalf("carried out %d calls", n)
+	}
+}
+
+// A reply cut at its output limit carries out none of its timer calls: its
+// last call may have lost its end.
+func TestCutOffTimerCallIsNotCarriedOut(t *testing.T) {
+	keeper := &fakeKeeper{}
+	cut := []api.ChatResponse{{Message: api.Message{Role: "assistant", ToolCalls: []api.ToolCall{timerCall(map[string]any{"action": "set", "in": "5m", "prompt": "draw"})}}, Done: true, DoneReason: "length"}}
+	o, _ := timerModel(t, cut, says("Sorry, try again."))
+	if turn := runRoutedTurn(t, o, "Set lots.", keeping(keeper)); turn.result.Err == nil {
+		t.Fatalf("a cut reply did not fail the turn: %+v", turn.result)
+	}
+	if n := len(keeper.all()); n != 0 {
+		t.Fatalf("carried out %d calls", n)
+	}
+}
+
+// A model that keeps setting timers one at a time is stopped and answers.
+func TestTimerCallsPerTurnAreCapped(t *testing.T) {
+	keeper := &fakeKeeper{}
+	var rounds [][]api.ChatResponse
+	for i := range maxTimerCallsPerTurn {
+		rounds = append(rounds, calls(timerCall(map[string]any{"action": "set", "in": "10m", "label": fmt.Sprintf("t%d", i)})))
+	}
+	rounds = append(rounds, says("Set as many as I could."))
+	o, sent := timerModel(t, rounds...)
+	turn := runRoutedTurn(t, o, "Keep setting timers.", keeping(keeper))
+	if n := len(keeper.all()); n != maxTimerCallsPerTurn {
+		t.Fatalf("carried out %d calls, want %d", n, maxTimerCallsPerTurn)
+	}
+	requests := sent()
+	if turn.result.Err != nil || turn.answer != "Set as many as I could." || len(requests) != maxTimerCallsPerTurn+1 || len(requests[maxTimerCallsPerTurn].Tools) != 0 {
+		t.Fatalf("turn err %v, answer %q, %d requests", turn.result.Err, turn.answer, len(requests))
+	}
+}
+
+// A worker never has the tool: a call to it is answered as unavailable.
 func TestWorkerCallToTimerIsAnUnknownTool(t *testing.T) {
 	o, sent := timerModel(t, calls(timerCall(map[string]any{"action": "list"})), says("Done."))
 	o.cfg.IsWorker = true
@@ -272,7 +254,7 @@ func TestWorkerCallToTimerIsAnUnknownTool(t *testing.T) {
 	if err != nil || answer != "Done." {
 		t.Fatalf("answer %q err %v", answer, err)
 	}
-	if result := toolResult(t, sent()[1], timerToolName); !strings.Contains(result, "unknown tool: timer") {
+	if result := toolResult(t, sent()[1], timerToolName); !strings.Contains(result, "timer is not available") {
 		t.Fatalf("timer result %q", result)
 	}
 }

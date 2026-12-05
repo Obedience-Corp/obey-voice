@@ -2,27 +2,21 @@ package pipeline
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
 )
 
 const (
-	timerNotLiveNotice    = "A timer request arrived after its turn stopped, so no timer was changed."
-	timerUnreadable       = "I couldn't read that timer request, so no timer was changed."
-	timerNotAloneLine     = "I can only change timers on their own, not together with other tools, so no timer was changed."
-	timerCutOffLine       = "That timer request was cut off, so no timer was changed."
-	timerNotOfferedLine   = "Timers weren't available for that reply, so no timer was changed."
-	timersUnavailableLine = "Timers aren't available right now, so no timer was changed."
-	noTimersLine          = "You have no timers."
-	noStopwatchLine       = "No stopwatch is running."
+	noTimersLine    = "You have no timers."
+	noStopwatchLine = "No stopwatch is running."
 )
 
 // keepsTimers reports whether a turn may offer the timer tool: there is a
@@ -163,88 +157,54 @@ func (p *Pipeline) timerSound(spoken bool) events.TimerSound {
 	return events.TimerBell
 }
 
-// handleTimer settles the timer call a live turn ended at and speaks one line
-// of the host's after whatever the persona had already said.
-func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics *turnMetrics) {
-	call := metrics.timerCall
-	stale := ctx.Err() != nil || metrics.interrupted || metrics.speechStopped()
-	if call != nil {
-		if spoken := strings.TrimSpace(brain.CleanForVoice(call.Spoken)); spoken != "" {
-			if !metrics.controlSpoken && !stale {
-				p.speakUnrecorded(ctx, turn, metrics, speakableFromResponse(p.gateForSpeech(spoken, metrics), responseMentionName(ctx)))
-			}
-			if metrics.routedSpeech != nil {
-				*metrics.routedSpeech = append(*metrics.routedSpeech, spoken)
-			}
-		}
+// turnTimers is the keeper that carries out a turn's timer calls, nil where
+// the turn keeps no timers. A prompt a timer carries is run by the persona
+// answering the turn.
+func (p *Pipeline) turnTimers(metrics *turnMetrics, keeps bool) brain.TimerKeeper {
+	if !keeps {
+		return nil
 	}
-	if stale {
-		p.emit(events.Info{Message: timerNotLiveNotice})
-		return
+	var cfg *config.Config
+	if p.Agency != nil {
+		cfg = p.Agency.currentConfig()
 	}
-	line, routed := p.settleTimer(call, metrics.response.PersonaID, metrics.response.ResponseID)
-	metrics.routedTool = routed
-	if err := p.speakStandalone(ctx, turn, metrics, line); err != nil {
-		p.emit(events.Info{Message: fmt.Sprintf("timer speech failed: %v", err)})
-	}
+	return &turnTimerKeeper{p: p, persona: briefPersonaID(metrics, cfg)}
 }
 
-// settleTimer carries out a timer call and returns the line the user hears,
-// and the calls and results kept for the model. Several calls in one
-// response are settled in order, and their lines said together. persona is
-// who made the call, and runs a prompt the timer carries.
-func (p *Pipeline) settleTimer(call *brain.TimerCall, persona, responseID string) (string, *routedToolCall) {
-	if call == nil || p.Timers == nil {
-		return timersUnavailableLine, nil
-	}
-	if call.Request == nil {
-		log.Printf("obey-voice: timer.refused reason=%s", call.Refusal)
-		return timerRefusalLine(call.Refusal), nil
-	}
-	now := p.Timers.Now()
-	steps := []brain.TimerRequest{*call.Request}
-	if call.Request.Action == brain.TimerSteps {
-		steps = call.Request.Steps
-	}
-	routed := &routedToolCall{}
-	lines := make([]string, 0, len(steps))
-	for i := range steps {
-		line, note := p.settleRequest(&steps[i], now, persona)
-		if note == "" {
-			note = line
-		}
-		id := responseID
-		if len(steps) > 1 {
-			id = strings.TrimPrefix(fmt.Sprintf("%s-%d", responseID, i+1), "-")
-		}
-		routed.calls = append(routed.calls, timerTurnCall(&steps[i], id))
-		routed.results = append(routed.results, note)
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, " "), routed
+// turnTimerKeeper carries out one turn's timer calls, in the model's tool
+// rounds, and keeps the turn within the cap on how often its timers fire.
+type turnTimerKeeper struct {
+	p       *Pipeline
+	persona string
+
+	mu      sync.Mutex
+	firings int
 }
 
-// timerRefusalLine says why a timer call was not carried out.
-func timerRefusalLine(r brain.TimerRefusal) string {
-	switch r {
-	case brain.TimerMalformed:
-		return timerUnreadable
-	case brain.TimerNotAlone:
-		return timerNotAloneLine
-	case brain.TimerIncomplete:
-		return timerCutOffLine
-	case brain.TimerNotOffered:
-		return timerNotOfferedLine
+// Settle carries out req and returns what the model reads: the line a
+// person would have heard, then the host's note, with numbers and due times,
+// when it has one.
+func (k *turnTimerKeeper) Settle(ctx context.Context, req *brain.TimerRequest) (result, line string) {
+	if ctx.Err() != nil {
+		return "error: the turn was stopped, so no timer was changed", ""
 	}
-	return timersUnavailableLine
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	line, note := k.p.settleRequest(req, k.p.Timers.Now(), k.persona, &k.firings)
+	if note == "" || note == line {
+		return line, line
+	}
+	return line + " " + note, line
 }
 
 // settleRequest carries out one timer request and returns the line the user
 // hears, and the tool result kept for the model when it says more.
-func (p *Pipeline) settleRequest(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
+// firings counts how often the timers this turn set will fire, against the
+// cap.
+func (p *Pipeline) settleRequest(req *brain.TimerRequest, now time.Time, persona string, firings *int) (line, note string) {
 	switch req.Action {
 	case brain.TimerSet:
-		return p.setTimer(req, now, persona)
+		return p.setTimer(req, now, persona, firings)
 	case brain.TimerList:
 		return listLine(p.Timers.List(), p.Timers.Stopwatches(), now), ""
 	case brain.StopwatchStart:
@@ -309,7 +269,7 @@ const maxTimerFirings = 100
 
 // setTimer sets the timers a set asks for. Of several, it sets those it can
 // read and says which it could not; past the cap it sets none.
-func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
+func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona string, spent *int) (line, note string) {
 	items := req.Batch
 	if len(items) == 0 {
 		items = []brain.TimerRequest{*req}
@@ -339,12 +299,16 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona stri
 		}
 		planned = append(planned, t)
 	}
-	if firings > maxTimerFirings {
+	budget := maxTimerFirings - *spent
+	if firings > budget {
+		if *spent > 0 {
+			return fmt.Sprintf("That would go off %d times, and only %d more are allowed this turn out of %d, so no timer was set.", firings, max(budget, 0), maxTimerFirings), ""
+		}
 		return fmt.Sprintf("That would go off %d times, and I can set at most %d at once, so no timer was set.", firings, maxTimerFirings), ""
 	}
 	// Repeats given no end share what the cap leaves.
 	for _, i := range open {
-		planned[i].Left = 1 + (maxTimerFirings-firings)/len(open)
+		planned[i].Left = 1 + (budget-firings)/len(open)
 	}
 	var added []timers.Timer
 	if len(planned) > 0 {
@@ -352,6 +316,9 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona stri
 		if added, err = p.Timers.AddAll(planned); err != nil {
 			p.emit(events.Error{Stage: "timers", Message: err.Error()})
 			return "I couldn't save that timer.", ""
+		}
+		for _, t := range added {
+			*spent += max(t.Left, 1)
 		}
 		p.emitTimers()
 	}
@@ -766,39 +733,3 @@ func timerName(t timers.Timer, now time.Time) string {
 var singularUnits = strings.NewReplacer("hours", "hour", "minutes", "minute", "seconds", "second")
 
 func adjectiveLength(d time.Duration) string { return singularUnits.Replace(timers.SpokenLength(d)) }
-
-// timerTurnCall is a timer request as the model's tool call, for history.
-// Several calls merged into one request are kept as the one call they mean.
-func timerTurnCall(req *brain.TimerRequest, responseID string) brain.TurnToolCall {
-	args := timerCallArgs(req)
-	args["action"] = string(req.Action)
-	if len(req.Batch) > 0 {
-		items := make([]map[string]any, len(req.Batch))
-		for i := range req.Batch {
-			items[i] = timerCallArgs(&req.Batch[i])
-		}
-		args["timers"] = items
-	}
-	if len(req.IDs) > 0 {
-		args["ids"] = req.IDs
-	}
-	encoded, _ := json.Marshal(args)
-	id := "timer"
-	if responseID != "" {
-		id += "-" + responseID
-	}
-	return brain.TurnToolCall{ID: id, Name: "timer", Arguments: string(encoded)}
-}
-
-func timerCallArgs(req *brain.TimerRequest) map[string]any {
-	args := map[string]any{}
-	for key, value := range map[string]string{"in": req.In, "at": req.At, "label": req.Label, "prompt": req.Prompt, "id": req.ID, "every": req.Every, "until": req.Until, "for": req.For} {
-		if value != "" {
-			args[key] = value
-		}
-	}
-	if req.Count > 0 {
-		args["count"] = req.Count
-	}
-	return args
-}

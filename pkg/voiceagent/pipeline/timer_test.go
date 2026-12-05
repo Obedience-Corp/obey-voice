@@ -126,22 +126,22 @@ func (h *timerHarness) awaitSpoken(line string) []string {
 func TestPersonaSetsATimerAndTheHostSaysSo(t *testing.T) {
 	for _, voice := range []bool{true, false} {
 		h := newTimerHarness(t)
-		r := h.turn(voice, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+		r := h.turn(voice, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
 		if r.err != nil {
 			t.Fatal(r.err)
 		}
-		if want := []string{"Timer set for 10 minutes: tea."}; !slices.Equal(r.spoken, want) {
-			t.Fatalf("voice %t: spoken = %q, want %q", voice, r.spoken, want)
+		if !timerSaid(r, "Timer set for 10 minutes: tea.") {
+			t.Fatalf("voice %t: spoken = %q, results %q", voice, r.spoken, timerResults(r))
 		}
-		if r.chats != 1 || !slices.Contains(r.tools[0], "timer") {
+		if r.chats != 2 || !slices.Contains(r.tools[0], "timer") {
 			t.Fatalf("voice %t: requests = %d, tools = %q", voice, r.chats, r.tools)
 		}
 		list := h.p.Timers.List()
 		if len(list) != 1 || list[0].Label != "tea" || !list[0].DueAt.Equal(h.clock.Now().Add(10*time.Minute)) {
 			t.Fatalf("voice %t: timers = %+v", voice, list)
 		}
-		// The call is saved as a tool call and its result, so the model never
-		// reads a timer it set as words it said.
+		// The call is saved as a tool call and its result, then the model's
+		// own reply, which is all the user hears.
 		n := len(r.added)
 		if n < 3 {
 			t.Fatalf("voice %t: saved %+v", voice, r.added)
@@ -151,10 +151,10 @@ func TestPersonaSetsATimerAndTheHostSaysSo(t *testing.T) {
 			call.ToolCalls[0].Arguments != `{"action":"set","in":"10m","label":"tea"}` {
 			t.Fatalf("voice %t: saved call = %+v", voice, call)
 		}
-		if result.Role != "tool" || result.ToolName != "timer" || result.ToolCallID != call.ToolCalls[0].ID || result.Content != "Timer 1 is set, due 4:10 PM." {
+		if result.Role != "tool" || result.ToolName != "timer" || result.ToolCallID != call.ToolCalls[0].ID || result.Content != "Timer set for 10 minutes: tea. Timer 1 is set, due 4:10 PM." {
 			t.Fatalf("voice %t: saved result = %+v", voice, result)
 		}
-		if last.Role != "assistant" || last.Content != "Timer set for 10 minutes: tea." || last.HostNote != "" {
+		if last.Role != "assistant" || last.Content != "Done." || last.HostLine {
 			t.Fatalf("voice %t: saved reply = %+v", voice, last)
 		}
 	}
@@ -182,16 +182,10 @@ func TestTimerListCancelAndRefusals(t *testing.T) {
 		{"Cancel the bread timer.", timerToolCall("action", "cancel", "id", "bread"), "I have no timer matching bread."},
 		{"Remind me whenever.", timerToolCall("action", "set", "at", "whenever"), "I couldn't read whenever as a time, so no reminder was set."},
 		{"Remind me at noon today.", timerToolCall("action", "set", "at", "today 9am"), "Today 9am has already passed, so no reminder was set."},
-		{"Set a timer.", timerToolCall("action", "set", "label", "tea"), timerUnreadable},
-		{"Set a timer and write it down.", toolCall("write_file", "path", "x", "content", "y"), ""},
+		{"Set a timer.", timerToolCall("action", "set", "label", "tea"), `error: set needs "in", "at" or "every"`},
 	} {
-		calls := []api.ToolCall{tc.call}
-		if tc.want == "" {
-			calls = append(calls, timerToolCall("action", "list"))
-			tc.want = timerNotAloneLine
-		}
-		r := h.turn(false, tc.say, replies(batch(calls...)))
-		if r.err != nil || !slices.Equal(r.spoken, []string{tc.want}) {
+		r := h.turn(false, tc.say, replies(batch(tc.call), said("Done.")))
+		if r.err != nil || !timerSaid(r, tc.want) {
 			t.Fatalf("%s: spoken = %q, err %v; want %q", tc.say, r.spoken, r.err, tc.want)
 		}
 	}
@@ -295,7 +289,7 @@ func TestMutedTimerOnlyShowsTheNotice(t *testing.T) {
 // result, with no bracketed note in any reply for it to copy.
 func TestNextRequestReadsTheTimerAsAToolCall(t *testing.T) {
 	h := newTimerHarness(t)
-	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
 	r := h.turn(false, "Thanks.", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Any time."}, Done: true, DoneReason: "stop"}}))
 	if r.err != nil {
 		t.Fatal(r.err)
@@ -383,8 +377,8 @@ func TestTimersChangedFollowsEveryChange(t *testing.T) {
 	if n := count(); n != 1 {
 		t.Fatalf("TimersChanged sent %d times with nothing changed", n)
 	}
-	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
-	h.turn(false, "Remind me in a minute.", replies(batch(timerToolCall("action", "set", "in", "1m"))))
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
+	h.turn(false, "Remind me in a minute.", replies(batch(timerToolCall("action", "set", "in", "1m")), said("Done.")))
 	if got := last(); len(got) != 2 || got[0].Length != time.Minute || got[1].Label != "tea" {
 		t.Fatalf("after two sets = %+v", got)
 	}
@@ -414,7 +408,7 @@ func TestPersonaReadsItsOwnTimerAsAToolCall(t *testing.T) {
 		return ResponseAdmission{Request: input, Envelope: events.ResponseEnvelope{
 			ResponseID: fmt.Sprintf("response-%d", n), PersonaID: "robin", DisplayName: "Robin"}}, nil
 	}
-	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+	h.turn(false, "Set a tea timer for ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
 	if r := h.turn(false, "Thanks.", replies([]api.ChatResponse{{Message: api.Message{Role: "assistant", Content: "Any time."}, Done: true, DoneReason: "stop"}})); r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -432,11 +426,11 @@ func TestPersonaReadsItsOwnTimerAsAToolCall(t *testing.T) {
 	}
 	if call < 0 || call+2 >= len(sent.Messages) || sent.Messages[call+1].Role != "tool" ||
 		!strings.Contains(sent.Messages[call+1].Content, "Timer 1 is set") ||
-		sent.Messages[call+2].Role != "assistant" || sent.Messages[call+2].Content != "Timer set for 10 minutes: tea." {
+		sent.Messages[call+2].Role != "assistant" || sent.Messages[call+2].Content != "Done." {
 		for _, m := range sent.Messages[1:] {
 			t.Logf("%s calls=%d %q", m.Role, len(m.ToolCalls), m.Content)
 		}
-		t.Fatal("the persona's own timer is not a tool call, its result and the spoken line")
+		t.Fatal("the persona's own timer is not a tool call, its result and its reply")
 	}
 }
 
@@ -451,11 +445,11 @@ func TestPersonaEditsATimerAndTheHostSaysWhatChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := h.turn(false, "Make the tea timer twenty minutes.", replies(batch(timerToolCall("action", "edit", "id", "tea", "in", "20m"))))
-	if r.err != nil || !slices.Equal(r.spoken, []string{"Reset the timer for tea to 20 minutes."}) {
+	r := h.turn(false, "Make the tea timer twenty minutes.", replies(batch(timerToolCall("action", "edit", "id", "tea", "in", "20m")), said("Done.")))
+	if r.err != nil || !timerSaid(r, "Reset the timer for tea to 20 minutes.") {
 		t.Fatalf("spoken = %q, err %v", r.spoken, r.err)
 	}
-	if n := len(r.added); n < 2 || r.added[n-2].Role != "tool" || r.added[n-2].Content != "Timer 1 is now due 4:20 PM." {
+	if n := len(r.added); n < 2 || r.added[n-2].Role != "tool" || r.added[n-2].Content != "Reset the timer for tea to 20 minutes. Timer 1 is now due 4:20 PM." {
 		t.Fatalf("saved %+v", r.added)
 	}
 	h.clock.jump(10 * time.Minute)
@@ -478,10 +472,10 @@ func TestPersonaEditsATimerAndTheHostSaysWhatChanged(t *testing.T) {
 		{"Move the bread timer.", timerToolCall("action", "edit", "id", "bread", "in", "5m"), "I have no timer matching bread."},
 		{"Change timer two.", timerToolCall("action", "edit", "id", "2"), editNothingLine},
 		{"Move it to nine this morning.", timerToolCall("action", "edit", "id", "2", "at", "today 9am"), "Today 9am has already passed, so no timer was changed."},
-		{"Move it.", timerToolCall("action", "edit", "id", "2", "in", "5m", "at", "5pm"), timerUnreadable},
+		{"Move it.", timerToolCall("action", "edit", "id", "2", "in", "5m", "at", "5pm"), `error: edit takes "in" or "at", not both`},
 	} {
-		r := h.turn(false, tc.say, replies(batch(tc.call)))
-		if r.err != nil || !slices.Equal(r.spoken, []string{tc.want}) {
+		r := h.turn(false, tc.say, replies(batch(tc.call), said("Done.")))
+		if r.err != nil || !timerSaid(r, tc.want) {
 			t.Fatalf("%s: spoken = %q, err %v; want %q", tc.say, r.spoken, r.err, tc.want)
 		}
 	}
@@ -490,4 +484,28 @@ func TestPersonaEditsATimerAndTheHostSaysWhatChanged(t *testing.T) {
 		!list[0].DueAt.Equal(time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)) {
 		t.Fatalf("timers = %+v", list)
 	}
+}
+
+// said is a model round that answers in words.
+func said(text string) []api.ChatResponse {
+	return []api.ChatResponse{{Message: api.Message{Role: "assistant", Content: text}, Done: true, DoneReason: "stop"}}
+}
+
+// timerResults is what the turn's timer calls returned to the model.
+func timerResults(r controlTurnResult) []string {
+	var out []string
+	for _, turn := range r.added {
+		if turn.Role == "tool" && turn.ToolName == "timer" {
+			out = append(out, turn.Content)
+		}
+	}
+	return out
+}
+
+// timerSaid reports whether the turn's first timer call returned want, as
+// the line a person would have heard, and the user heard only the model's
+// own reply.
+func timerSaid(r controlTurnResult, want string) bool {
+	results := timerResults(r)
+	return len(results) > 0 && strings.HasPrefix(results[0], want) && slices.Equal(r.spoken, []string{"Done."})
 }

@@ -71,8 +71,13 @@ type toolSession struct {
 	// jobControl offers job_control. The stream loop handles the call; it
 	// never runs here.
 	jobControl bool
-	// timer offers timer, handled by the stream loop like jobControl.
-	timer bool
+	// timer offers timer; timers runs its calls, nil where none can run.
+	timer      bool
+	timers     TimerKeeper
+	timerCalls int
+	// timerLines is what the turn's timer calls did, said in place of an
+	// empty reply after them.
+	timerLines []string
 	// todos runs todo; nil where the tool is not offered.
 	todos TodoList
 	// custom is the tools a product or a user added; nil where none are
@@ -259,6 +264,13 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 			s.pictures = append(s.pictures, picture)
 		}
 		observed = end.outcome(call, text)
+		return text
+	case timerToolName:
+		text, err := s.runTimer(ctx, call.Function.Arguments.ToMap())
+		if err != nil {
+			observed = failedToolOutcome(started.Summary, err.Error())
+			return "error: " + err.Error()
+		}
 		return text
 	case todoToolName:
 		if s.todos == nil {

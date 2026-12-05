@@ -22,6 +22,8 @@ const toolSameCallAnswerInstruction = "The same tool call was made again and aga
 
 const toolContextAnswerInstruction = "The context for this turn is nearly full. No more tools are available. Answer the user's request now using the results already collected. State what was completed, what remains, and any concrete blocker. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
 
+const toolTimerAnswerInstruction = "That is as many timer calls as one turn may make. No more tools are available. Tell the user briefly which timers were set or changed and which were not, from the results above."
+
 const toolReportAnswerInstruction = "The user asked for a report on this job. No more tools are available. Stop here and say what is done, what is not, and where anything you made is. Do not claim unfinished work succeeded, promise to answer later, or describe tool-loop reasoning."
 
 const (
@@ -43,6 +45,7 @@ const (
 	stopSameCall = "the same tool call was made again and again"
 	stopReport   = "a report was requested"
 	stopContext  = "the context for this turn is nearly full"
+	stopTimers   = "the turn made as many timer calls as it may"
 )
 
 // workerTimeReserve is how much of a deadline a worker keeps for its final
@@ -244,6 +247,14 @@ func (r *toolRounds) observe(calls []api.ToolCall, results []string) {
 	}
 	if r.instruction == "" && !r.worker && r.again >= maxSameCallRounds {
 		r.instruction, r.stop = toolSameCallAnswerInstruction, stopSameCall
+	}
+}
+
+// timersSpent makes the next request the answer round once a turn has made
+// all the timer calls it may.
+func (r *toolRounds) timersSpent() {
+	if r.instruction == "" {
+		r.instruction, r.stop = toolTimerAnswerInstruction, stopTimers
 	}
 }
 

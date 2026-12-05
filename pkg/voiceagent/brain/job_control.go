@@ -186,14 +186,14 @@ func noteOffered(ctx context.Context, tools api.Tools) {
 }
 
 // withoutHostTools is tools for a repair or retry attempt, which never
-// offers job_control or timer.
+// offers job_control.
 func withoutHostTools(tools api.Tools) api.Tools {
-	if !offersTool(tools, jobControlToolName) && !offersTool(tools, timerToolName) {
+	if !offersTool(tools, jobControlToolName) {
 		return tools
 	}
 	out := make(api.Tools, 0, len(tools))
 	for _, tool := range tools {
-		if tool.Function.Name != jobControlToolName && tool.Function.Name != timerToolName {
+		if tool.Function.Name != jobControlToolName {
 			out = append(out, tool)
 		}
 	}

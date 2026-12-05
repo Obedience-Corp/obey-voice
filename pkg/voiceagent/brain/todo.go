@@ -105,12 +105,13 @@ func todoItemArg(raw any) (string, bool) {
 	return "", false
 }
 
-// withoutTodoCalls is the calls of a round other than todo, which changes
-// only the persona's own list and so never decides a hand-off.
+// withoutTodoCalls is the calls of a round other than todo and timer, which
+// change only the persona's own list and the user's timers, and so never
+// decide a hand-off.
 func withoutTodoCalls(calls []api.ToolCall) []api.ToolCall {
 	out := make([]api.ToolCall, 0, len(calls))
 	for _, call := range calls {
-		if strings.TrimSpace(call.Function.Name) != todoToolName {
+		if name := strings.TrimSpace(call.Function.Name); name != todoToolName && name != timerToolName {
 			out = append(out, call)
 		}
 	}

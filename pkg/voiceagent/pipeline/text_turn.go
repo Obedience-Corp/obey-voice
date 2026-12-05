@@ -186,6 +186,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	// cannot become a fresh user work request through promise repair.
 	_, scheduled := duePromptFrom(ctx)
 	repair := &promiseRepairState{enabled: len(chatmedia.Input(ctx)) == 0 && !isContinuation && admission.Discussion == nil && p.failedRouteRepairEnabled()}
+	timers := !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers() && !scheduled
 	streamOpts := brain.StreamOptions{
 		RetryInput:        isRetry,
 		Attachments:       chatmedia.Input(ctx),
@@ -203,7 +204,8 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
 		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
-		Timers:            !isRetry && !background && !isContinuation && admission.Discussion == nil && p.keepsTimers() && !scheduled,
+		Timers:            timers,
+		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),

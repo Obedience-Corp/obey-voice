@@ -175,8 +175,6 @@ func (a *Agency) HandleRoute(ctx context.Context, turn *turnConductor, metrics *
 		a.speakJobStatus(ctx, turn, metrics)
 	case RouteJobControl:
 		a.handleJobControl(ctx, turn, metrics)
-	case RouteTimer:
-		a.pipeline.handleTimer(ctx, turn, metrics)
 	}
 	if a.pipeline.OnRoute != nil {
 		a.pipeline.OnRoute(d)

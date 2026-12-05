@@ -63,14 +63,14 @@ func handOffSchema(t *testing.T, req api.ChatRequest) api.ToolFunction {
 func TestTieredPersonaSetsItsOwnTimer(t *testing.T) {
 	for _, voice := range []bool{true, false} {
 		h := newTimerHarness(t, withTiers(config.WorkerTierSimple, config.WorkerTierComplex))
-		r := h.turn(voice, "Remind me about the tea in ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+		r := h.turn(voice, "Remind me about the tea in ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
 		if r.err != nil {
 			t.Fatal(r.err)
 		}
-		if r.chats != 1 || !slices.Contains(r.tools[0], "timer") || !slices.Contains(r.tools[0], "start_background_work") || slices.Contains(r.tools[0], "route") {
+		if r.chats != 2 || !slices.Contains(r.tools[0], "timer") || !slices.Contains(r.tools[0], "start_background_work") || slices.Contains(r.tools[0], "route") {
 			t.Fatalf("voice %t: requests = %d, tools = %q", voice, r.chats, r.tools)
 		}
-		if want := []string{"Timer set for 10 minutes: tea."}; !slices.Equal(r.spoken, want) || r.jobs != 0 {
+		if !timerSaid(r, "Timer set for 10 minutes: tea.") || r.jobs != 0 {
 			t.Fatalf("voice %t: spoken = %q, jobs = %d", voice, r.spoken, r.jobs)
 		}
 		if list := h.p.Timers.List(); len(list) != 1 || list[0].Label != "tea" {
@@ -261,11 +261,11 @@ func TestStrictTieredPersonaKeepsItsConversationTools(t *testing.T) {
 	}
 	for _, voice := range []bool{true, false} {
 		h := newTimerHarness(t, withTiers(config.WorkerTierSimple, config.WorkerTierComplex), strict)
-		r := h.turn(voice, "Remind me about the tea in ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+		r := h.turn(voice, "Remind me about the tea in ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea")), said("Done.")))
 		if r.err != nil {
 			t.Fatal(r.err)
 		}
-		if r.chats != 1 || !slices.Contains(r.tools[0], "timer") || !slices.Contains(r.tools[0], "start_background_work") {
+		if r.chats != 2 || !slices.Contains(r.tools[0], "timer") || !slices.Contains(r.tools[0], "start_background_work") {
 			t.Fatalf("voice %t: requests = %d, tools = %q", voice, r.chats, r.tools)
 		}
 		for _, excluded := range []string{"route", "run_command", "web_search", "fetch_url", "agent_delegate", "agent_cancel", "agent_delegations", "generate_image"} {

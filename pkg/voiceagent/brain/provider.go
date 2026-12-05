@@ -64,6 +64,9 @@ type StreamOptions struct {
 	// a person. An Ollama brain whose configuration turns voice_timers on
 	// then offers the timer tool on a direct turn.
 	Timers bool
+	// TimerKeeper carries out the turn's timer calls, which run as a tool
+	// round; nil where the host keeps no timers for this turn.
+	TimerKeeper TimerKeeper
 	// Todos is the working list the host keeps for the persona answering
 	// this turn, nil where it keeps none. An Ollama brain whose configuration
 	// turns voice_todos on then offers the todo tool on a direct turn and
@@ -213,10 +216,6 @@ type StreamResult struct {
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.
 	JobControl *JobControl
-	// Timer is set, with Route TimerRoute, when the turn ended at a timer
-	// call: the decoded request, or why it was refused. Nothing in that batch
-	// ran.
-	Timer *TimerCall
 }
 
 // WorkerTierAvailability is the only worker policy exposed to the live

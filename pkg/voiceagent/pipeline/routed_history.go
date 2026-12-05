@@ -7,12 +7,6 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 )
 
-// routedToolCall is a host-handled tool call and the result recorded for it.
-type routedToolCall struct {
-	calls   []brain.TurnToolCall
-	results []string
-}
-
 // appendRoutedHistory commits host-authored replies through the same canonical
 // projection used by persona acknowledgements. It never imports event history
 // or changes the conversation/work lifetime.
@@ -57,12 +51,6 @@ func (p *Pipeline) appendRoutedHistory(metrics *turnMetrics, request, reply stri
 				t.PersonaID, t.PersonaDisplayName, t.PromptHash, t.ResponseID = identity.PersonaID, identity.PersonaDisplayName, identity.PromptHash, identity.ResponseID
 			}
 			return t
-		}
-		if routed := metrics.routedTool; routed != nil && len(routed.calls) > 0 {
-			additions = append(additions, stamp(brain.Turn{Role: "assistant", ToolCalls: routed.calls, At: now}))
-			for i, call := range routed.calls {
-				additions = append(additions, stamp(brain.Turn{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: routed.results[i], At: now}))
-			}
 		}
 		line := brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, HostLine: true, At: now}
 		if taken := metrics.routeTaken; taken != nil && taken.State == "accepted" {

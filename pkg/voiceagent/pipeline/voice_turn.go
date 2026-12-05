@@ -242,6 +242,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 	// Peer replies and group discussions have tools disabled; their prose
 	// cannot become a fresh user work request through promise repair.
 	repair := &promiseRepairState{enabled: !nativeConversation && !isContinuation && admission.Discussion == nil && p.failedRouteRepairEnabled()}
+	timers := !nativeConversation && !isContinuation && admission.Discussion == nil && p.keepsTimers()
 	streamOpts := brain.StreamOptions{
 		Utterance:         metrics.input,
 		AudioRetained:     metrics.audioRetained,
@@ -260,7 +261,8 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
 		JobControl:        !nativeConversation && !isContinuation && admission.Discussion == nil && p.Agency != nil,
-		Timers:            !nativeConversation && !isContinuation && admission.Discussion == nil && p.keepsTimers(),
+		Timers:            timers,
+		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),

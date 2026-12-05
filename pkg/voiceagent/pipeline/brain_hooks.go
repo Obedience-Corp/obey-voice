@@ -256,7 +256,7 @@ func (p *Pipeline) completeRoutedTurn(ctx context.Context, turn *turnConductor, 
 	if kind != RouteJobControl || metrics.controlTurn == nil || metrics.controlTurn.scope.ConversationEpoch == p.ConversationScope().ConversationEpoch {
 		err = p.appendRoutedHistory(metrics, transcript, response)
 	}
-	metrics.routedNote, metrics.routedTool = "", nil
+	metrics.routedNote = ""
 	if err != nil {
 		metrics.degraded = true
 		p.emit(events.Error{Stage: "history", Message: err.Error()})
