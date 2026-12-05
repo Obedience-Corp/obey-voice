@@ -250,3 +250,31 @@ func TestTieredWorkDecisionDoesNotHandOffBeforeThePersona(t *testing.T) {
 		_ = b.Close()
 	}
 }
+
+// Under the strict tiered policy the persona keeps its conversation tools and
+// the hand-off, but not shell, network or delegation tools.
+func TestStrictTieredPersonaKeepsItsConversationTools(t *testing.T) {
+	strict := func(c *config.Config) {
+		daily := int64(1_000_000)
+		c.VoiceWorkers.Policy.ChargePolicy, c.VoiceWorkers.Policy.DailyChargeMicroUSD = "strict", &daily
+		c.DelegationEnabled = true
+	}
+	for _, voice := range []bool{true, false} {
+		h := newTimerHarness(t, withTiers(config.WorkerTierSimple, config.WorkerTierComplex), strict)
+		r := h.turn(voice, "Remind me about the tea in ten minutes.", replies(batch(timerToolCall("action", "set", "in", "10m", "label", "tea"))))
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if r.chats != 1 || !slices.Contains(r.tools[0], "timer") || !slices.Contains(r.tools[0], "start_background_work") {
+			t.Fatalf("voice %t: requests = %d, tools = %q", voice, r.chats, r.tools)
+		}
+		for _, excluded := range []string{"route", "run_command", "web_search", "fetch_url", "agent_delegate", "agent_cancel", "agent_delegations", "generate_image"} {
+			if slices.Contains(r.tools[0], excluded) {
+				t.Fatalf("voice %t: strict turn offered %s: %q", voice, excluded, r.tools[0])
+			}
+		}
+		if list := h.p.Timers.List(); len(list) != 1 || list[0].Label != "tea" || r.jobs != 0 {
+			t.Fatalf("voice %t: timers = %+v, jobs = %d", voice, list, r.jobs)
+		}
+	}
+}

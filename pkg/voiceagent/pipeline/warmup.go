@@ -17,6 +17,7 @@ func (p *Pipeline) StartWarmup(ctx context.Context) {
 			WorkerTiers:       p.workerTierAvailability(),
 			ToolsEnabled:      p.liveToolsEnabled(),
 			RouterToolsPolicy: p.liveRouterToolsPolicy(),
+			StrictTools:       p.liveStrictTools(),
 			RouteJSON:         p.liveRouteJSON(),
 			BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 			InlineWork:        p.worksInline(),

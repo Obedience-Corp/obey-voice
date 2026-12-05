@@ -55,6 +55,7 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 		routerPolicy:   opts.effectiveRouterPolicy(),
 		singleCall:     opts.effectiveRouterPolicy() == RouterToolsRouteOnly && singleCallConfigured(o.cfg),
 		workerTiers:    opts.WorkerTiers,
+		strictLive:     opts.StrictTools && opts.workerBudget() == nil,
 		delegation:     o.delegationForTurn(opts),
 		inline:         opts.InlineWork,
 		commandTimeout: time.Duration(config.ClampToolCommandTimeout(o.cfg.ToolCommandTimeout)) * time.Second,

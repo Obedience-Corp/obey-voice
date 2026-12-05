@@ -272,6 +272,11 @@ func ToolSurfaceContext(cfg *config.Config, custom ...string) string {
 	if (cfg != nil && cfg.IsWorker) || configuredLiveToolsPolicy(cfg) == RouterToolsDirect {
 		// The speaking persona's own turns offer view_image; a worker's never do.
 		names := append(toolSurfaceNames(cfg != nil && cfg.IsWorker), custom...)
+		// Under the strict tiered policy the persona keeps only the tools it
+		// may still run on its own turn.
+		if cfg != nil && !cfg.IsWorker && config.OwnWorkStrict(cfg) && !config.WorksInline(cfg) {
+			names = slices.DeleteFunc(toolSurfaceNames(false), func(name string) bool { return !strictLiveTool(name) })
+		}
 		return "\n" + systemPrompt(cfg, "tool-surface-legacy", map[string]string{"tool_names": nameList(names)})
 	}
 	if singleCallConfigured(cfg) {

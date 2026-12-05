@@ -52,6 +52,8 @@ type toolSession struct {
 	routerPolicy RouterToolsPolicy
 	// singleCall answers chat in the route_only routing request itself.
 	singleCall bool
+	// strictLive holds a persona's live turn to strictLiveTool.
+	strictLive bool
 	// commandTimeout bounds each run_command call in this session.
 	commandTimeout time.Duration
 	// boundary fences file and shell tools to the worker's campaign root.
@@ -146,16 +148,21 @@ func (s *toolSession) tools() api.Tools {
 	if s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, s.custom.definitions()...)
 	}
-	if s.budget != nil {
+	if s.budget != nil || s.strictLive {
 		filtered := tools[:0]
 		for _, tool := range tools {
-			if s.budget.AllowTool(tool.Function.Name) == nil {
+			if s.allows(tool.Function.Name) {
 				filtered = append(filtered, tool)
 			}
 		}
 		tools = filtered
 	}
 	return tools
+}
+
+// allows reports whether this session's limits let a tool run.
+func (s *toolSession) allows(name string) bool {
+	return s.budget.AllowTool(name) == nil && (!s.strictLive || strictLiveTool(name))
 }
 
 // execute runs a tool call. read_skill returns instructions without changing
@@ -173,6 +180,9 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 	if err := s.budget.AllowTool(name); err != nil {
 		s.limitErr = err
 		return "error: " + err.Error()
+	}
+	if s.strictLive && !strictLiveTool(name) {
+		return fmt.Sprintf("error: %s is unavailable under the strict worker policy; hand the work to a worker with start_background_work", name)
 	}
 	custom := s.custom.lookup(name)
 	summary := toolArgSummary(call)

@@ -198,6 +198,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		AgentContinuation: isContinuation,
 		ToolsEnabled:      p.liveToolsEnabled() && !background && !isContinuation && admission.Discussion == nil,
 		RouterToolsPolicy: p.liveRouterToolsPolicy(),
+		StrictTools:       p.liveStrictTools(),
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),

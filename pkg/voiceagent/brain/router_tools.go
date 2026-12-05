@@ -81,15 +81,15 @@ func NormalizeRouterToolsPolicy(raw string) RouterToolsPolicy {
 
 // configuredLiveToolsPolicy is the Ollama live policy a configuration gives.
 // Tiered workers route only when live tools are off, the one way left to a
-// worker, or under the strict policy, which holds tool work to a tier's
-// allowlist; otherwise the persona keeps its tools and hands work off itself. A
+// worker; otherwise the persona keeps its tools and hands work off itself,
+// under the strict policy without the tools strict excludes. A
 // persona that works inline has no worker to route to, so it always uses its
 // tools directly.
 func configuredLiveToolsPolicy(cfg *config.Config) RouterToolsPolicy {
 	if cfg == nil || config.WorksInline(cfg) {
 		return RouterToolsDirect
 	}
-	if cfg.VoiceWorkers != nil && cfg.VoiceWorkers.Mode == config.WorkerModeTiered && (!cfg.VoiceToolsEnabled || config.OwnWorkStrict(cfg)) {
+	if cfg.VoiceWorkers != nil && cfg.VoiceWorkers.Mode == config.WorkerModeTiered && !cfg.VoiceToolsEnabled {
 		return RouterToolsRouteOnly
 	}
 	return NormalizeRouterToolsPolicy(cfg.VoiceRouterTools)

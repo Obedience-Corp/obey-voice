@@ -40,6 +40,7 @@ func (o *OllamaBrain) configuredTurnOptions() StreamOptions {
 		RouterToolsPolicy: configuredLiveToolsPolicy(o.cfg),
 		RouteJSON:         JSONRouteEnabled(o.cfg.VoiceRouterTools),
 		InlineWork:        config.WorksInline(o.cfg),
+		StrictTools:       config.OwnWorkStrict(o.cfg) && !config.WorksInline(o.cfg),
 	}
 }
 

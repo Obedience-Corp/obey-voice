@@ -243,7 +243,7 @@ func TestStrictTieredPolicyRefusesInlineWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if w.p.worksInline() || w.b.opts[0].RouterToolsPolicy != brain.RouterToolsRouteOnly || !w.p.routeContext().TieredWorkers {
+	if w.p.worksInline() || w.b.opts[0].RouterToolsPolicy != brain.RouterToolsDirect || !w.b.opts[0].StrictTools || !w.p.routeContext().TieredWorkers {
 		t.Fatalf("strict tiered inline persona: inline %v, policy %q", w.p.worksInline(), w.b.opts[0].RouterToolsPolicy)
 	}
 	refused := 0
@@ -355,10 +355,10 @@ func TestASavedPolicyReachesTheInlineGateOnTheNextTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	strict, inline := w.b.opts[0], w.b.opts[1]
-	if strict.InlineWork || strict.RouterToolsPolicy != brain.RouterToolsRouteOnly {
+	if strict.InlineWork || strict.RouterToolsPolicy != brain.RouterToolsDirect || !strict.StrictTools {
 		t.Fatalf("strict turn: inline %v, policy %q", strict.InlineWork, strict.RouterToolsPolicy)
 	}
-	if !inline.InlineWork || inline.RouterToolsPolicy != brain.RouterToolsDirect || inline.WorkerTiers != nil {
+	if !inline.InlineWork || inline.RouterToolsPolicy != brain.RouterToolsDirect || inline.WorkerTiers != nil || inline.StrictTools {
 		t.Fatalf("advisory turn: inline %v, policy %q, tiers %+v", inline.InlineWork, inline.RouterToolsPolicy, inline.WorkerTiers)
 	}
 }
