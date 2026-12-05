@@ -214,8 +214,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				}
 			}
 			if continuation != "" {
+				// The turn's tools stay offered: a reply cut off while the
+				// model was working toward a call continues with that call.
 				messages = append(messages, api.Message{Role: "user", Content: continuation})
-				tools = nil
 			}
 			if repetitionRetry {
 				messages = withoutRepeatedReply(messages, repeatedReply, repeatedShort)
@@ -468,9 +469,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				done <- StreamResult{Err: fmt.Errorf("tools are disabled for this turn"), Recovered: true}
 				return
 			}
-			if (continuation != "" || repetitionRetry || routedChat || finalAnswer) && len(toolCalls) > 0 {
+			if (repetitionRetry || routedChat || finalAnswer || (continuation != "" && len(tools) == 0)) && len(toolCalls) > 0 {
 				done <- StreamResult{Err: fmt.Errorf("response recovery returned tool calls"), Recovered: true}
 				return
+			}
+			if len(toolCalls) > 0 {
+				continuation = ""
 			}
 
 			// If model made tool calls, execute them and loop.
@@ -634,12 +638,17 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				if recoveryAttempts > 1 {
 					o.expandContext()
 				}
-				if err := o.compactForContinuation(ctx); err != nil {
-					if ctx.Err() != nil {
-						done <- StreamResult{Err: ctx.Err()}
-						return
+				// Only a full window needs room made. A reply that reached its
+				// output limit continues from the same conversation, so the
+				// server reads only the continuation instruction again.
+				if o.windowFull(integrity) {
+					if err := o.compactForContinuation(ctx); err != nil {
+						if ctx.Err() != nil {
+							done <- StreamResult{Err: ctx.Err()}
+							return
+						}
+						o.emitContinuity(events.Info{Message: "continuity compact failed: " + err.Error()})
 					}
-					o.emitContinuity(events.Info{Message: "continuity compact failed: " + err.Error()})
 				}
 				continuation = "Continue the incomplete answer to the latest user request without repeating what was already spoken. The partial answer ended with: " + continuity.Clip(response, 800)
 				// Rebudget including the temporary continuation instruction.
