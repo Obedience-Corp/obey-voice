@@ -766,7 +766,10 @@ a file or environment variable (for example, `route-only`) logs a warning once
 and uses `route_only`.
 
 When a built-in worker is available, the live Ollama model can choose
-`start_background_work` on its first tool round. Choosing `web_search` or
+`start_background_work` on its first tool round. The model writes the worker's
+task as the call's `task`; the worker gets that task beside the user's words and
+recent conversation. With `route_only`, the route tool's `goal` is the task the
+same way. Workers are never offered `start_background_work`. Choosing `web_search` or
 `fetch_url` on that round also hands the entire request to the worker before
 any tool in the batch runs. The conversation can then accept another message
 or persona while the job runs. A quick local inspection can finish inline. If
