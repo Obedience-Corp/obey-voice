@@ -17,7 +17,7 @@ const timerToolName = "timer"
 // StreamResult.Timer carries the call or its refusal.
 const TimerRoute = "timer"
 
-const timerDescription = `Set, list, edit or cancel the user's timers and reminders, and start or stop a stopwatch. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. "prompt" is for something the user wants done when it comes due rather than only a reminder, such as "draw a cat" or "summarize the news": give the request in the user's words, and it is sent to you as a new request at that time. To repeat, give set "every", a length such as "15m"; it first goes off one "every" from now, or at "in" or "at" if given, and ends at "until", a time, after "for", a length such as "5 hours", or after "count" times; give at most one of those. A repeating timer is one timer: its prompt is sent to you each time, so for "every 15 minutes for 5 hours" set one with every and for, never a prompt that sets the next timer. To set several different timers at once, give set "timers", a list of objects with the same fields. action "list" reads out the pending ones and any running stopwatch with its time so far; use it when the user asks how long a stopwatch has been going. action "cancel" takes "id", the timer's number or its label, or "ids", a list of them; cancelling a repeating timer stops all of it. action "edit" changes a pending timer or reminder in place, keeping its number: use it to move, rename, extend or shorten one, or change its prompt, rather than cancelling it and setting another. It takes "id" as cancel does, and only what changes: "in" or "at" as for set, "label", or "prompt". "in" counts from now, so to add 5 minutes to a timer with 10 left, give "15m". Editing a repeating timer's time moves its next time, and the rest follow from it. action "start_stopwatch" starts a stopwatch that counts up, for when the user wants to time something they are doing rather than be told when time is up; "label" says what it times. action "stop_stopwatch" stops one and says how long it ran; "id" is its number or label, and may be left out when only one is running. Call this tool alone and say nothing else; the host tells the user what happened.`
+const timerDescription = `Set, list, edit or cancel the user's timers and reminders, and start or stop a stopwatch. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. "prompt" is for something the user wants done when it comes due rather than only a reminder, such as "draw a cat" or "summarize the news": give the request in the user's words, and it is sent to you as a new request at that time. To repeat, give set "every", a length such as "15m"; it first goes off one "every" from now, or at "in" or "at" if given, and ends at "until", a time, after "for", a length such as "5 hours", or after "count" times; give at most one of those. A repeating timer is one timer: its prompt is sent to you each time, so for "every 15 minutes for 5 hours" set one with every and for, never a prompt that sets the next timer. To set several different timers at once, give set "timers", a list of objects with the same fields. action "list" reads out the pending ones and any running stopwatch with its time so far; use it when the user asks how long a stopwatch has been going. action "cancel" takes "id", the timer's number or its label, or "ids", a list of them; cancelling a repeating timer stops all of it. action "edit" changes a pending timer or reminder in place, keeping its number: use it to move, rename, extend or shorten one, or change its prompt, rather than cancelling it and setting another. It takes "id" as cancel does, and only what changes: "in" or "at" as for set, "label", or "prompt". "in" counts from now, so to add 5 minutes to a timer with 10 left, give "15m". Editing a repeating timer's time moves its next time, and the rest follow from it; edit cannot change how it repeats, so cancel and set it again for that. action "start_stopwatch" starts a stopwatch that counts up, for when the user wants to time something they are doing rather than be told when time is up; "label" says what it times. action "stop_stopwatch" stops one and says how long it ran; "id" is its number or label, and may be left out when only one is running. Several timer calls in one reply are fine and are carried out in order, but call no other tool beside them, and say nothing else; the host tells the user what happened.`
 
 func timerTool() api.Tool {
 	str := api.ToolProperty{Type: api.PropertyType{"string"}}
@@ -63,6 +63,10 @@ const (
 	// how long it ran.
 	StopwatchStart TimerAction = "start_stopwatch"
 	StopwatchStop  TimerAction = "stop_stopwatch"
+	// TimerSteps is several timer calls in one response that are not all
+	// sets or all cancels: Steps holds each, to be settled in order. The
+	// model never names it.
+	TimerSteps TimerAction = "steps"
 )
 
 // TimerRequest is one decoded timer call, its fields as the model wrote them.
@@ -87,6 +91,7 @@ type TimerRequest struct {
 	// own. IDs is the timers a cancel naming several cancels.
 	Batch []TimerRequest
 	IDs   []string
+	Steps []TimerRequest
 }
 
 // TimerRefusal is why a timer batch was not decoded into a request.
@@ -100,10 +105,11 @@ const (
 	// output limit.
 	TimerIncomplete TimerRefusal = "incomplete"
 	// TimerMalformed: a field is missing, of the wrong type or unknown, a set
-	// does not have exactly one of in and at, or an edit has both.
+	// does not have exactly one of in and at, or an edit has both or asks to
+	// change how a timer repeats.
 	TimerMalformed TimerRefusal = "malformed"
-	// TimerNotAlone: the batch holds another tool call, or timer calls that
-	// are not all sets or all cancels. A batch that also calls job_control is settled as the job
+	// TimerNotAlone: the batch holds another tool call beside the timer
+	// calls. A timer call ends the turn, so the other call could not run. A batch that also calls job_control is settled as the job
 	// control instead.
 	TimerNotAlone TimerRefusal = "not_alone"
 )
@@ -183,16 +189,19 @@ func decodeTimer(calls []api.ToolCall, offered, complete bool, spoken string) Ti
 	if len(reqs) == 1 {
 		return TimerCall{Request: reqs[0], Spoken: spoken}
 	}
-	merged, ok := mergeTimerRequests(reqs)
-	if !ok {
-		return refuse(TimerNotAlone)
+	if merged, ok := mergeTimerRequests(reqs); ok {
+		return TimerCall{Request: merged, Spoken: spoken}
 	}
-	return TimerCall{Request: merged, Spoken: spoken}
+	steps := &TimerRequest{Action: TimerSteps}
+	for _, req := range reqs {
+		steps.Steps = append(steps.Steps, *req)
+	}
+	return TimerCall{Request: steps, Spoken: spoken}
 }
 
 // mergeTimerRequests joins several timer calls in one batch into one request:
 // all sets become one set of several, all cancels one cancel of several. Any
-// other mix is not merged.
+// other mix is not merged; it is settled a call at a time.
 func mergeTimerRequests(reqs []*TimerRequest) (*TimerRequest, bool) {
 	merged := &TimerRequest{Action: reqs[0].Action}
 	for _, req := range reqs {
@@ -315,7 +324,7 @@ func decodeTimerArgs(args map[string]any) (*TimerRequest, bool) {
 		}
 	case TimerEdit:
 		req.ID, req.In, req.At, req.Label, req.Prompt = fields["id"], fields["in"], fields["at"], fields["label"], fields["prompt"]
-		if req.In != "" && req.At != "" {
+		if req.In != "" && req.At != "" || fields["every"] != "" || fields["until"] != "" || fields["for"] != "" || req.Count > 0 {
 			return nil, false
 		}
 	case TimerList:

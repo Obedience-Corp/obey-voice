@@ -15,12 +15,14 @@ import (
 )
 
 const (
-	timerNotLiveNotice = "A timer request arrived after its turn stopped, so no timer was changed."
-	timerUnreadable    = "I couldn't read that timer request."
-	timerNotAloneLine  = "That timer request came mixed with other actions, so no timer was changed."
-	timerCutOffLine    = "That timer request was cut off, so no timer was changed."
-	noTimersLine       = "You have no timers."
-	noStopwatchLine    = "No stopwatch is running."
+	timerNotLiveNotice    = "A timer request arrived after its turn stopped, so no timer was changed."
+	timerUnreadable       = "I couldn't read that timer request, so no timer was changed."
+	timerNotAloneLine     = "I can only change timers on their own, not together with other tools, so no timer was changed."
+	timerCutOffLine       = "That timer request was cut off, so no timer was changed."
+	timerNotOfferedLine   = "Timers weren't available for that reply, so no timer was changed."
+	timersUnavailableLine = "Timers aren't available right now, so no timer was changed."
+	noTimersLine          = "You have no timers."
+	noStopwatchLine       = "No stopwatch is running."
 )
 
 // keepsTimers reports whether a turn may offer the timer tool: there is a
@@ -180,39 +182,66 @@ func (p *Pipeline) handleTimer(ctx context.Context, turn *turnConductor, metrics
 		p.emit(events.Info{Message: timerNotLiveNotice})
 		return
 	}
-	line, result := p.settleTimer(call, metrics.response.PersonaID)
-	if call != nil && call.Request != nil {
-		if result == "" {
-			result = line
-		}
-		metrics.routedTool = &routedToolCall{call: timerTurnCall(call.Request, metrics.response.ResponseID), result: result}
-	}
+	line, routed := p.settleTimer(call, metrics.response.PersonaID, metrics.response.ResponseID)
+	metrics.routedTool = routed
 	if err := p.speakStandalone(ctx, turn, metrics, line); err != nil {
 		p.emit(events.Info{Message: fmt.Sprintf("timer speech failed: %v", err)})
 	}
 }
 
 // settleTimer carries out a timer call and returns the line the user hears,
-// and the tool result kept for the model when it says more than that line.
-// persona is who made the call, and runs a prompt the timer carries.
-func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, note string) {
-	if call == nil || call.Request == nil || p.Timers == nil {
-		if call == nil {
-			return controlFailedLine, ""
-		}
+// and the calls and results kept for the model. Several calls in one
+// response are settled in order, and their lines said together. persona is
+// who made the call, and runs a prompt the timer carries.
+func (p *Pipeline) settleTimer(call *brain.TimerCall, persona, responseID string) (string, *routedToolCall) {
+	if call == nil || p.Timers == nil {
+		return timersUnavailableLine, nil
+	}
+	if call.Request == nil {
 		log.Printf("obey-voice: timer.refused reason=%s", call.Refusal)
-		switch call.Refusal {
-		case brain.TimerMalformed:
-			return timerUnreadable, ""
-		case brain.TimerNotAlone:
-			return timerNotAloneLine, ""
-		case brain.TimerIncomplete:
-			return timerCutOffLine, ""
-		}
-		return controlFailedLine, ""
+		return timerRefusalLine(call.Refusal), nil
 	}
 	now := p.Timers.Now()
-	req := call.Request
+	steps := []brain.TimerRequest{*call.Request}
+	if call.Request.Action == brain.TimerSteps {
+		steps = call.Request.Steps
+	}
+	routed := &routedToolCall{}
+	lines := make([]string, 0, len(steps))
+	for i := range steps {
+		line, note := p.settleRequest(&steps[i], now, persona)
+		if note == "" {
+			note = line
+		}
+		id := responseID
+		if len(steps) > 1 {
+			id = strings.TrimPrefix(fmt.Sprintf("%s-%d", responseID, i+1), "-")
+		}
+		routed.calls = append(routed.calls, timerTurnCall(&steps[i], id))
+		routed.results = append(routed.results, note)
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, " "), routed
+}
+
+// timerRefusalLine says why a timer call was not carried out.
+func timerRefusalLine(r brain.TimerRefusal) string {
+	switch r {
+	case brain.TimerMalformed:
+		return timerUnreadable
+	case brain.TimerNotAlone:
+		return timerNotAloneLine
+	case brain.TimerIncomplete:
+		return timerCutOffLine
+	case brain.TimerNotOffered:
+		return timerNotOfferedLine
+	}
+	return timersUnavailableLine
+}
+
+// settleRequest carries out one timer request and returns the line the user
+// hears, and the tool result kept for the model when it says more.
+func (p *Pipeline) settleRequest(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
 	switch req.Action {
 	case brain.TimerSet:
 		return p.setTimer(req, now, persona)
@@ -275,24 +304,35 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, not
 
 // maxTimerFirings caps how many times the timers one set makes may go off,
 // counting each time a repeating one does, so a mistaken request cannot fill
-// the day. A repeat given no end goes off this many times.
+// the day. A repeat given no end goes off as many times as the cap leaves.
 const maxTimerFirings = 100
 
-// setTimer sets the timers a set asks for: all of them, or none when one
-// cannot be read.
+// setTimer sets the timers a set asks for. Of several, it sets those it can
+// read and says which it could not; past the cap it sets none.
 func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
 	items := req.Batch
 	if len(items) == 0 {
 		items = []brain.TimerRequest{*req}
 	}
 	planned := make([]timers.Timer, 0, len(items))
+	var open []int
+	var problems []string
 	firings := 0
 	for i := range items {
-		t, open, problem := p.planTimer(&items[i], now, persona)
-		if problem != "" {
-			return problem, ""
+		t, unended, why, noun := p.planTimer(&items[i], now, persona)
+		if why != "" {
+			if len(items) == 1 {
+				return why + ", so no " + noun + " was set.", ""
+			}
+			name := items[i].Label
+			if name == "" {
+				name = "one"
+			}
+			problems = append(problems, fmt.Sprintf("%s, so %s was not set.", why, name))
+			continue
 		}
-		if open {
+		if unended {
+			open = append(open, len(planned))
 			firings++
 		} else {
 			firings += max(t.Left, 1)
@@ -302,29 +342,48 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona stri
 	if firings > maxTimerFirings {
 		return fmt.Sprintf("That would go off %d times, and I can set at most %d at once, so no timer was set.", firings, maxTimerFirings), ""
 	}
-	added, err := p.Timers.AddAll(planned)
-	if err != nil {
-		p.emit(events.Error{Stage: "timers", Message: err.Error()})
-		return "I couldn't save that timer.", ""
+	// Repeats given no end share what the cap leaves.
+	for _, i := range open {
+		planned[i].Left = 1 + (maxTimerFirings-firings)/len(open)
 	}
-	p.emitTimers()
-	if len(added) == 1 {
-		return setLine(added[0], now), setNote(added, now)
+	var added []timers.Timer
+	if len(planned) > 0 {
+		var err error
+		if added, err = p.Timers.AddAll(planned); err != nil {
+			p.emit(events.Error{Stage: "timers", Message: err.Error()})
+			return "I couldn't save that timer.", ""
+		}
+		p.emitTimers()
 	}
-	return setManyLine(added, now), setNote(added, now)
+	switch {
+	case len(added) == 0:
+		line = "No timer was set."
+	case len(added) == 1:
+		line = setLine(added[0], now)
+	default:
+		line = setManyLine(added, now)
+	}
+	if len(problems) > 0 {
+		line += " " + strings.Join(problems, " ")
+		note = line
+	}
+	if len(added) > 0 {
+		note = strings.TrimSpace(setNote(added, now) + " " + strings.Join(problems, " "))
+	}
+	return line, note
 }
 
 // planTimer reads one set into the timer it makes. open is a repeat given no
-// end. problem is what the user hears when it cannot be set.
-func (p *Pipeline) planTimer(req *brain.TimerRequest, now time.Time, persona string) (t timers.Timer, open bool, problem string) {
+// end. why is what stops it being set, and noun what it would have been.
+func (p *Pipeline) planTimer(req *brain.TimerRequest, now time.Time, persona string) (t timers.Timer, open bool, why, noun string) {
 	t = timers.Timer{Label: req.Label, Prompt: req.Prompt, Persona: persona}
 	if req.Every != "" {
 		every, err := timers.ParseIn(req.Every)
 		if err != nil {
-			return t, false, fmt.Sprintf("I couldn't read %s as a length of time, so no timer was set.", req.Every)
+			return t, false, fmt.Sprintf("I couldn't read %s as a length of time", req.Every), "timer"
 		}
 		if every < time.Minute {
-			return t, false, "A timer can repeat at most once a minute, so no timer was set."
+			return t, false, "A timer can repeat at most once a minute", "timer"
 		}
 		t.Every = every
 	}
@@ -332,53 +391,52 @@ func (p *Pipeline) planTimer(req *brain.TimerRequest, now time.Time, persona str
 	case req.In != "":
 		d, err := timers.ParseIn(req.In)
 		if err != nil {
-			return t, false, fmt.Sprintf("I couldn't read %s as a length of time, so no timer was set.", req.In)
+			return t, false, fmt.Sprintf("I couldn't read %s as a length of time", req.In), "timer"
 		}
 		t.DueAt, t.Length = now.Add(d), d
 	case req.At != "":
 		at, err := timers.ParseAt(req.At, now, p.Timers.Location())
 		if errors.Is(err, timers.ErrPast) {
-			return t, false, fmt.Sprintf("%s has already passed, so no reminder was set.", capitalize(req.At))
+			return t, false, capitalize(req.At) + " has already passed", "reminder"
 		}
 		if err != nil {
-			return t, false, fmt.Sprintf("I couldn't read %s as a time, so no reminder was set.", req.At)
+			return t, false, fmt.Sprintf("I couldn't read %s as a time", req.At), "reminder"
 		}
 		t.DueAt = at
 	default:
 		t.DueAt, t.Length = now.Add(t.Every), t.Every
 	}
 	if !t.Repeats() {
-		return t, false, ""
+		return t, false, "", ""
 	}
 	var end time.Time
 	switch {
 	case req.Count > 0:
 		t.Left = req.Count
-		return t, false, ""
+		return t, false, "", ""
 	case req.Until != "":
 		at, err := timers.ParseAt(req.Until, now, p.Timers.Location())
 		if errors.Is(err, timers.ErrPast) {
-			return t, false, fmt.Sprintf("%s has already passed, so no timer was set.", capitalize(req.Until))
+			return t, false, capitalize(req.Until) + " has already passed", "timer"
 		}
 		if err != nil {
-			return t, false, fmt.Sprintf("I couldn't read %s as a time, so no timer was set.", req.Until)
+			return t, false, fmt.Sprintf("I couldn't read %s as a time", req.Until), "timer"
 		}
 		end = at
 	case req.For != "":
 		d, err := timers.ParseIn(req.For)
 		if err != nil {
-			return t, false, fmt.Sprintf("I couldn't read %s as a length of time, so no timer was set.", req.For)
+			return t, false, fmt.Sprintf("I couldn't read %s as a length of time", req.For), "timer"
 		}
 		end = now.Add(d)
 	default:
-		t.Left = maxTimerFirings
-		return t, true, ""
+		return t, true, "", ""
 	}
 	if end.Before(t.DueAt) {
-		return t, false, "That repeat ends before it would first go off, so no timer was set."
+		return t, false, "That repeat ends before it would first go off", "timer"
 	}
 	t.Left = int(end.Sub(t.DueAt)/t.Every) + 1
-	return t, false, ""
+	return t, false, "", ""
 }
 
 // setLine is what the host says when one timer is set.

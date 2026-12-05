@@ -7,6 +7,7 @@ import (
 
 	"github.com/ollama/ollama/api"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
 )
 
@@ -46,21 +47,24 @@ func TestPersonaSetsSeveralTimersInOneCall(t *testing.T) {
 		t.Fatalf("%d timers, want 5", n)
 	}
 
-	// One bad item sets none of them.
+	// A bad item is named; the rest are set.
 	r = h.turn(false, "Two more.", replies(batch(
 		timerToolCall("action", "set", "in", "5m", "label", "eggs"),
 		timerToolCall("action", "set", "at", "whenever", "label", "nap"),
 	)))
-	if r.err != nil || !slices.Equal(r.spoken, []string{"I couldn't read whenever as a time, so no reminder was set."}) || len(h.p.Timers.List()) != 5 {
-		t.Fatalf("spoken = %q, err %v, %d timers", r.spoken, r.err, len(h.p.Timers.List()))
+	if want := "Timer set for 5 minutes: eggs. I couldn't read whenever as a time, so nap was not set."; r.err != nil || !slices.Equal(r.spoken, []string{want}) {
+		t.Fatalf("spoken = %q, err %v; want %q", r.spoken, r.err, want)
+	}
+	if n := len(h.p.Timers.List()); n != 6 {
+		t.Fatalf("%d timers, want 6", n)
 	}
 
 	r = h.turn(false, "Cancel the oven, plants and the bread.", replies(batch(timerArgsCall(map[string]any{"action": "cancel", "ids": []any{"oven", "4", "bread"}}))))
 	if want := "Cancelled the reminder for oven and the reminder for plants. I have no timer matching bread."; r.err != nil || !slices.Equal(r.spoken, []string{want}) {
 		t.Fatalf("spoken = %q, err %v; want %q", r.spoken, r.err, want)
 	}
-	if n := len(h.p.Timers.List()); n != 3 {
-		t.Fatalf("%d timers left, want 3", n)
+	if n := len(h.p.Timers.List()); n != 4 {
+		t.Fatalf("%d timers left, want 4", n)
 	}
 }
 
@@ -103,6 +107,34 @@ func TestRepeatForAPeriodCountsItsTimesAndListsOnce(t *testing.T) {
 	r = h.turn(false, "What timers do I have?", replies(batch(timerToolCall("action", "list"))))
 	if want := "One timer: number 1, 15 minute timer, 15 minutes left, then every 15 minutes until 9:00 PM."; r.err != nil || !slices.Equal(r.spoken, []string{want}) {
 		t.Fatalf("spoken = %q, err %v; want %q", r.spoken, r.err, want)
+	}
+}
+
+func TestRepeatsWithNoEndShareWhatTheCapLeaves(t *testing.T) {
+	h := newTimerHarness(t)
+	r := h.turn(false, "Every hour, remind me to stand.", replies(batch(timerToolCall("action", "set", "every", "1h", "label", "stand"))))
+	if want := "Set 100 timers, every 1 hour until Wednesday 2 December at 8:00 PM: stand."; r.err != nil || !slices.Equal(r.spoken, []string{want}) {
+		t.Fatalf("spoken = %q, err %v; want %q", r.spoken, r.err, want)
+	}
+	if list := h.p.Timers.List(); len(list) != 1 || list[0].Left != 100 {
+		t.Fatalf("a repeat with no end = %+v, want 100 times", list)
+	}
+	list := timerArgsCall(map[string]any{"action": "set", "timers": []any{
+		map[string]any{"every": "1h", "label": "a"},
+		map[string]any{"every": "2h", "label": "b"},
+		map[string]any{"in": "5m", "every": "5m", "count": float64(20), "label": "c"},
+	}})
+	if r := h.turn(false, "Three more.", replies(batch(list))); r.err != nil || len(r.spoken) != 1 {
+		t.Fatalf("spoken = %q, err %v", r.spoken, r.err)
+	}
+	total := 0
+	for _, x := range h.p.Timers.List() {
+		if x.Label != "stand" {
+			total += x.Left
+		}
+	}
+	if total > 100 {
+		t.Fatalf("one set goes off %d times, over the cap", total)
 	}
 }
 
@@ -193,5 +225,52 @@ func TestRepeatPromptWaitsOnceAndCancelDropsIt(t *testing.T) {
 	}
 	if h.p.DuePromptWaiting() {
 		t.Fatal("a cancelled repeat left its prompt waiting")
+	}
+}
+
+func TestMixedTimerCallsSettleInOrder(t *testing.T) {
+	h := newTimerHarness(t)
+	if _, err := h.p.Timers.Set(h.clock.Now().Add(time.Hour), "bread", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	r := h.turn(false, "Set a tea timer, move the bread and cancel the oven.", replies(batch(
+		timerToolCall("action", "set", "in", "10m", "label", "tea"),
+		timerToolCall("action", "edit", "id", "bread", "in", "30m"),
+		timerToolCall("action", "cancel", "id", "oven"),
+	)))
+	want := "Timer set for 10 minutes: tea. Reset the timer for bread to 30 minutes. I have no timer matching oven."
+	if r.err != nil || !slices.Equal(r.spoken, []string{want}) {
+		t.Fatalf("spoken = %q, err %v; want %q", r.spoken, r.err, want)
+	}
+	n := len(r.added)
+	if n < 5 {
+		t.Fatalf("saved %+v", r.added)
+	}
+	call := r.added[n-5]
+	if len(call.ToolCalls) != 3 || call.ToolCalls[1].Arguments != `{"action":"edit","id":"bread","in":"30m"}` {
+		t.Fatalf("saved calls = %+v", call.ToolCalls)
+	}
+	for i, result := range r.added[n-4 : n-1] {
+		if result.Role != "tool" || result.ToolCallID != call.ToolCalls[i].ID {
+			t.Fatalf("result %d = %+v", i, result)
+		}
+	}
+	if r.added[n-2].Content != "I have no timer matching oven." {
+		t.Fatalf("last result = %q", r.added[n-2].Content)
+	}
+}
+
+func TestEveryTimerRefusalSaysWhatWentWrong(t *testing.T) {
+	seen := map[string]bool{}
+	for _, r := range []brain.TimerRefusal{brain.TimerMalformed, brain.TimerNotAlone, brain.TimerIncomplete, brain.TimerNotOffered, ""} {
+		line := timerRefusalLine(r)
+		if line == controlFailedLine || seen[line] && r != "" {
+			t.Errorf("refusal %q says %q", r, line)
+		}
+		seen[line] = true
+	}
+	h := newTimerHarness(t)
+	if line, _ := h.p.settleTimer(nil, "", ""); line == controlFailedLine {
+		t.Errorf("no call says %q", line)
 	}
 }

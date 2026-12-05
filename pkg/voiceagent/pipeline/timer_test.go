@@ -182,7 +182,7 @@ func TestTimerListCancelAndRefusals(t *testing.T) {
 		{"Cancel the bread timer.", timerToolCall("action", "cancel", "id", "bread"), "I have no timer matching bread."},
 		{"Remind me whenever.", timerToolCall("action", "set", "at", "whenever"), "I couldn't read whenever as a time, so no reminder was set."},
 		{"Remind me at noon today.", timerToolCall("action", "set", "at", "today 9am"), "Today 9am has already passed, so no reminder was set."},
-		{"Set a timer.", timerToolCall("action", "set", "label", "tea"), "I couldn't read that timer request."},
+		{"Set a timer.", timerToolCall("action", "set", "label", "tea"), timerUnreadable},
 		{"Set a timer and write it down.", toolCall("write_file", "path", "x", "content", "y"), ""},
 	} {
 		calls := []api.ToolCall{tc.call}

@@ -157,23 +157,22 @@ func TestTimerRefusesWhatItCannotDecode(t *testing.T) {
 		complete bool
 		want     TimerRefusal
 	}{
-		"not offered":       {[]api.ToolCall{set}, false, true, TimerNotOffered},
-		"incomplete":        {[]api.ToolCall{set}, true, false, TimerIncomplete},
-		"beside a tool":     {[]api.ToolCall{set, named("write_file", map[string]any{"path": "x", "content": "y"})}, true, true, TimerNotAlone},
-		"beside a control":  {[]api.ToolCall{control("cancel", "job-1"), set}, true, true, TimerNotAlone},
-		"set beside list":   {[]api.ToolCall{set, timerCall(map[string]any{"action": "list"})}, true, true, TimerNotAlone},
-		"no action":         {[]api.ToolCall{timerCall(map[string]any{"in": "10m"})}, true, true, TimerMalformed},
-		"unknown action":    {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
-		"set with no time":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
-		"set with both":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"repeat, two ends":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "for": "1h", "count": 3})}, true, true, TimerMalformed},
-		"end, no repeat":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "15m", "count": 3})}, true, true, TimerMalformed},
-		"count not whole":   {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "count": 2.5})}, true, true, TimerMalformed},
-		"bad list item":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"label": "x"}}})}, true, true, TimerMalformed},
-		"set beside cancel": {[]api.ToolCall{set, timerCall(map[string]any{"action": "cancel", "id": "1"})}, true, true, TimerNotAlone},
-		"edit with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"unknown field":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
-		"wrong type":        {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
+		"not offered":      {[]api.ToolCall{set}, false, true, TimerNotOffered},
+		"incomplete":       {[]api.ToolCall{set}, true, false, TimerIncomplete},
+		"beside a tool":    {[]api.ToolCall{set, named("write_file", map[string]any{"path": "x", "content": "y"})}, true, true, TimerNotAlone},
+		"beside a control": {[]api.ToolCall{control("cancel", "job-1"), set}, true, true, TimerNotAlone},
+		"no action":        {[]api.ToolCall{timerCall(map[string]any{"in": "10m"})}, true, true, TimerMalformed},
+		"unknown action":   {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
+		"set with no time": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
+		"set with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
+		"repeat, two ends": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "for": "1h", "count": 3})}, true, true, TimerMalformed},
+		"end, no repeat":   {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "15m", "count": 3})}, true, true, TimerMalformed},
+		"count not whole":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "count": 2.5})}, true, true, TimerMalformed},
+		"bad list item":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"label": "x"}}})}, true, true, TimerMalformed},
+		"edit a repeat":    {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "every": "10m"})}, true, true, TimerMalformed},
+		"edit with both":   {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
+		"unknown field":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
+		"wrong type":       {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
 	} {
 		got := decodeTimer(tc.calls, tc.offered, tc.complete, "On it.")
 		if got.Request != nil || got.Refusal != tc.want || got.Spoken != "On it." {
@@ -187,6 +186,10 @@ func TestTimerRefusesWhatItCannotDecode(t *testing.T) {
 	got := decodeTimer([]api.ToolCall{set, other}, true, true, "")
 	if want := []TimerRequest{{Action: TimerSet, In: "10m"}, {Action: TimerSet, At: "3pm", Label: "call"}}; got.Request == nil || !reflect.DeepEqual(got.Request.Batch, want) {
 		t.Errorf("two set calls in one batch decoded %+v, want one set of both", got)
+	}
+	mixed := decodeTimer([]api.ToolCall{set, timerCall(map[string]any{"action": "edit", "id": "1", "label": "tea"}), timerCall(map[string]any{"action": "list"})}, true, true, "")
+	if want := []TimerRequest{{Action: TimerSet, In: "10m"}, {Action: TimerEdit, ID: "1", Label: "tea"}, {Action: TimerList}}; mixed.Request == nil || mixed.Request.Action != TimerSteps || !reflect.DeepEqual(mixed.Request.Steps, want) {
+		t.Errorf("a set, an edit and a list in one batch decoded %+v, want each in order", mixed)
 	}
 	cancels := []api.ToolCall{timerCall(map[string]any{"action": "cancel", "id": "1"}), timerCall(map[string]any{"action": "cancel", "id": "2"})}
 	if got := decodeTimer(cancels, true, true, ""); got.Request == nil || !slices.Equal(got.Request.IDs, []string{"1", "2"}) {

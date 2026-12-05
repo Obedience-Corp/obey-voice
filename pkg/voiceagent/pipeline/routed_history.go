@@ -9,8 +9,8 @@ import (
 
 // routedToolCall is a host-handled tool call and the result recorded for it.
 type routedToolCall struct {
-	call   brain.TurnToolCall
-	result string
+	calls   []brain.TurnToolCall
+	results []string
 }
 
 // appendRoutedHistory commits host-authored replies through the same canonical
@@ -58,10 +58,11 @@ func (p *Pipeline) appendRoutedHistory(metrics *turnMetrics, request, reply stri
 			}
 			return t
 		}
-		if call := metrics.routedTool; call != nil {
-			additions = append(additions,
-				stamp(brain.Turn{Role: "assistant", ToolCalls: []brain.TurnToolCall{call.call}, At: now}),
-				stamp(brain.Turn{Role: "tool", ToolName: call.call.Name, ToolCallID: call.call.ID, Content: call.result, At: now}))
+		if routed := metrics.routedTool; routed != nil && len(routed.calls) > 0 {
+			additions = append(additions, stamp(brain.Turn{Role: "assistant", ToolCalls: routed.calls, At: now}))
+			for i, call := range routed.calls {
+				additions = append(additions, stamp(brain.Turn{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: routed.results[i], At: now}))
+			}
 		}
 		line := brain.Turn{Role: "assistant", Content: reply, HostNote: metrics.routedNote, HostLine: true, At: now}
 		if taken := metrics.routeTaken; taken != nil && taken.State == "accepted" {
