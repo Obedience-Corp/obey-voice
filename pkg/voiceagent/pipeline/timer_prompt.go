@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	admissionpolicy "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/admission"
@@ -32,8 +33,23 @@ func (p *Pipeline) promptFired(f timers.Fired) {
 		shownAs += " · due " + timers.SpokenClock(f.DueAt, now)
 	}
 	p.promptMu.Lock()
+	defer p.promptMu.Unlock()
+	// A repeating timer whose last prompt has not run yet keeps that one
+	// waiting rather than stacking another behind it.
+	for _, waiting := range p.duePrompts {
+		if waiting.ID == f.ID {
+			return
+		}
+	}
 	p.duePrompts = append(p.duePrompts, duePrompt{Fired: f, chime: sound == events.TimerChime, shownAs: shownAs})
-	p.promptMu.Unlock()
+}
+
+// dropDuePrompt forgets the prompt a cancelled timer left waiting, so a
+// repeating timer runs no more once cancelled.
+func (p *Pipeline) dropDuePrompt(id string) {
+	p.promptMu.Lock()
+	defer p.promptMu.Unlock()
+	p.duePrompts = slices.DeleteFunc(p.duePrompts, func(d duePrompt) bool { return d.ID == id })
 }
 
 // DuePromptWaiting reports a timer's prompt waiting to run at the next idle point.

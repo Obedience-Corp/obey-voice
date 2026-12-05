@@ -3,6 +3,7 @@ package timers
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -203,6 +204,64 @@ func TestEditedTimerFiresAtItsNewTimeAndKeepsItsNumber(t *testing.T) {
 	clock.advance(90 * time.Minute)
 	if n := len(fired.all()); n != 3 {
 		t.Fatalf("fired %d times by two hours, want 3: bread, tea and the third, none at an old time", n)
+	}
+}
+
+func TestRepeatingTimerFiresEachTimeThenStops(t *testing.T) {
+	clock := &fakeClock{now: start}
+	path := filepath.Join(t.TempDir(), "timers.json")
+	s := open(t, path, clock)
+	var fired firings
+	s.Start(fired.fire, func(err error) { t.Error(err) })
+	added, err := s.AddAll([]Timer{
+		{DueAt: start.Add(15 * time.Minute), Length: 15 * time.Minute, Label: "stretch", Every: 15 * time.Minute, Left: 3},
+		{DueAt: start.Add(time.Hour), Label: "call"},
+	})
+	if err != nil || len(added) != 2 || added[0].ID != "1" || added[1].ID != "2" {
+		t.Fatalf("AddAll = %+v, %v", added, err)
+	}
+	if last := added[0].LastAt(); !last.Equal(start.Add(45 * time.Minute)) {
+		t.Fatalf("LastAt = %v, want 45 minutes in", last)
+	}
+	clock.advance(15 * time.Minute)
+	if list := open(t, path, clock).List(); len(list) != 2 || list[0].ID != "1" || list[0].Left != 2 || !list[0].DueAt.Equal(start.Add(30*time.Minute)) {
+		t.Fatalf("after the first time, saved = %+v", list)
+	}
+	clock.advance(time.Hour)
+	var stretches []time.Time
+	for _, f := range fired.all() {
+		if f.ID == "1" {
+			stretches = append(stretches, f.DueAt)
+		}
+	}
+	want := []time.Time{start.Add(15 * time.Minute), start.Add(30 * time.Minute), start.Add(45 * time.Minute)}
+	if !slices.EqualFunc(stretches, want, time.Time.Equal) {
+		t.Fatalf("the repeat fired at %v, want %v", stretches, want)
+	}
+	if left := s.List(); len(left) != 0 {
+		t.Fatalf("pending after the last time = %+v", left)
+	}
+}
+
+func TestRepeatMissedWhileClosedFiresOnceAndKeepsItsEnd(t *testing.T) {
+	clock := &fakeClock{now: start}
+	path := filepath.Join(t.TempDir(), "timers.json")
+	if _, err := open(t, path, clock).Add(Timer{DueAt: start.Add(10 * time.Minute), Label: "water", Every: 10 * time.Minute, Left: 5}); err != nil {
+		t.Fatal(err)
+	}
+	clock.advance(35 * time.Minute)
+	s := open(t, path, clock)
+	var fired firings
+	s.Start(fired.fire, nil)
+	if got := fired.all(); len(got) != 1 || !got[0].DueAt.Equal(start.Add(10*time.Minute)) || got[0].Late != 25*time.Minute {
+		t.Fatalf("on start fired %+v, want the missed time once, late", got)
+	}
+	if list := s.List(); len(list) != 1 || list[0].Left != 2 || !list[0].DueAt.Equal(start.Add(40*time.Minute)) || !list[0].LastAt().Equal(start.Add(50*time.Minute)) {
+		t.Fatalf("after the missed times, pending = %+v", list)
+	}
+	clock.advance(time.Hour)
+	if n := len(fired.all()); n != 3 {
+		t.Fatalf("fired %d times, want 3: once for the missed times, then at 40 and 50 minutes", n)
 	}
 }
 

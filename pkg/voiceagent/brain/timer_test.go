@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,12 +129,21 @@ func TestTimerDecodesEachAction(t *testing.T) {
 		"edit in":           {map[string]any{"action": "edit", "id": " tea ", "in": "20m"}, TimerRequest{Action: TimerEdit, ID: "tea", In: "20m"}},
 		"edit all":          {map[string]any{"action": "edit", "id": "2", "at": "5pm", "label": "laundry", "prompt": "fold it"}, TimerRequest{Action: TimerEdit, ID: "2", At: "5pm", Label: "laundry", Prompt: "fold it"}},
 		"edit, nothing":     {map[string]any{"action": "edit", "id": "2"}, TimerRequest{Action: TimerEdit, ID: "2"}},
-		"stopwatch start":   {map[string]any{"action": "start_stopwatch", "label": " run ", "in": "5m"}, TimerRequest{Action: StopwatchStart, Label: "run"}},
-		"stopwatch stop":    {map[string]any{"action": "stop_stopwatch", "id": "4"}, TimerRequest{Action: StopwatchStop, ID: "4"}},
-		"stopwatch, no id":  {map[string]any{"action": "stop_stopwatch"}, TimerRequest{Action: StopwatchStop}},
+		"repeat for":        {map[string]any{"action": "set", "every": "15m", "for": "5 hours", "prompt": "draw a boat"}, TimerRequest{Action: TimerSet, Every: "15m", For: "5 hours", Prompt: "draw a boat"}},
+		"repeat count":      {map[string]any{"action": "set", "every": "1h", "at": "9am", "count": float64(3)}, TimerRequest{Action: TimerSet, At: "9am", Every: "1h", Count: 3}},
+		"repeat count text": {map[string]any{"action": "set", "every": "1h", "count": "4"}, TimerRequest{Action: TimerSet, Every: "1h", Count: 4}},
+		"repeat until":      {map[string]any{"action": "set", "every": "30m", "until": "6pm"}, TimerRequest{Action: TimerSet, Every: "30m", Until: "6pm"}},
+		"set several": {map[string]any{"action": "set", "prompt": "stretch", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"at": "3pm", "label": "call"}}},
+			TimerRequest{Action: TimerSet, Batch: []TimerRequest{{Action: TimerSet, In: "10m", Prompt: "stretch"}, {Action: TimerSet, At: "3pm", Label: "call", Prompt: "stretch"}}}},
+		"set a list of one":    {map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}}}, TimerRequest{Action: TimerSet, In: "10m"}},
+		"cancel several":       {map[string]any{"action": "cancel", "ids": []any{"1", " tea ", "1"}}, TimerRequest{Action: TimerCancel, IDs: []string{"1", "tea"}}},
+		"cancel a list of one": {map[string]any{"action": "cancel", "ids": []any{"3"}}, TimerRequest{Action: TimerCancel, ID: "3"}},
+		"stopwatch start":      {map[string]any{"action": "start_stopwatch", "label": " run ", "in": "5m"}, TimerRequest{Action: StopwatchStart, Label: "run"}},
+		"stopwatch stop":       {map[string]any{"action": "stop_stopwatch", "id": "4"}, TimerRequest{Action: StopwatchStop, ID: "4"}},
+		"stopwatch, no id":     {map[string]any{"action": "stop_stopwatch"}, TimerRequest{Action: StopwatchStop}},
 	} {
 		got := decodeTimer([]api.ToolCall{timerCall(tc.args)}, true, true, "")
-		if got.Request == nil || *got.Request != tc.want {
+		if got.Request == nil || !reflect.DeepEqual(*got.Request, tc.want) {
 			t.Errorf("%s: decoded %+v, want %+v", name, got, tc.want)
 		}
 	}
@@ -146,26 +157,40 @@ func TestTimerRefusesWhatItCannotDecode(t *testing.T) {
 		complete bool
 		want     TimerRefusal
 	}{
-		"not offered":      {[]api.ToolCall{set}, false, true, TimerNotOffered},
-		"incomplete":       {[]api.ToolCall{set}, true, false, TimerIncomplete},
-		"beside a tool":    {[]api.ToolCall{set, named("write_file", map[string]any{"path": "x", "content": "y"})}, true, true, TimerNotAlone},
-		"beside a control": {[]api.ToolCall{control("cancel", "job-1"), set}, true, true, TimerNotAlone},
-		"two timers":       {[]api.ToolCall{set, timerCall(map[string]any{"action": "list"})}, true, true, TimerNotAlone},
-		"no action":        {[]api.ToolCall{timerCall(map[string]any{"in": "10m"})}, true, true, TimerMalformed},
-		"unknown action":   {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
-		"set with no time": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
-		"set with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"edit with both":   {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
-		"unknown field":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
-		"wrong type":       {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
+		"not offered":       {[]api.ToolCall{set}, false, true, TimerNotOffered},
+		"incomplete":        {[]api.ToolCall{set}, true, false, TimerIncomplete},
+		"beside a tool":     {[]api.ToolCall{set, named("write_file", map[string]any{"path": "x", "content": "y"})}, true, true, TimerNotAlone},
+		"beside a control":  {[]api.ToolCall{control("cancel", "job-1"), set}, true, true, TimerNotAlone},
+		"set beside list":   {[]api.ToolCall{set, timerCall(map[string]any{"action": "list"})}, true, true, TimerNotAlone},
+		"no action":         {[]api.ToolCall{timerCall(map[string]any{"in": "10m"})}, true, true, TimerMalformed},
+		"unknown action":    {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
+		"set with no time":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
+		"set with both":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
+		"repeat, two ends":  {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "for": "1h", "count": 3})}, true, true, TimerMalformed},
+		"end, no repeat":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "15m", "count": 3})}, true, true, TimerMalformed},
+		"count not whole":   {[]api.ToolCall{timerCall(map[string]any{"action": "set", "every": "15m", "count": 2.5})}, true, true, TimerMalformed},
+		"bad list item":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "timers": []any{map[string]any{"in": "10m"}, map[string]any{"label": "x"}}})}, true, true, TimerMalformed},
+		"set beside cancel": {[]api.ToolCall{set, timerCall(map[string]any{"action": "cancel", "id": "1"})}, true, true, TimerNotAlone},
+		"edit with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
+		"unknown field":     {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
+		"wrong type":        {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
 	} {
 		got := decodeTimer(tc.calls, tc.offered, tc.complete, "On it.")
 		if got.Request != nil || got.Refusal != tc.want || got.Spoken != "On it." {
 			t.Errorf("%s: decoded %+v, want refusal %q", name, got, tc.want)
 		}
 	}
-	if got := decodeTimer([]api.ToolCall{set, set}, true, true, ""); got.Request == nil {
-		t.Errorf("an identical repeated call was refused: %+v", got)
+	if got := decodeTimer([]api.ToolCall{set, set}, true, true, ""); got.Request == nil || len(got.Request.Batch) != 0 {
+		t.Errorf("an identical repeated call was not read as one: %+v", got)
+	}
+	other := timerCall(map[string]any{"action": "set", "at": "3pm", "label": "call"})
+	got := decodeTimer([]api.ToolCall{set, other}, true, true, "")
+	if want := []TimerRequest{{Action: TimerSet, In: "10m"}, {Action: TimerSet, At: "3pm", Label: "call"}}; got.Request == nil || !reflect.DeepEqual(got.Request.Batch, want) {
+		t.Errorf("two set calls in one batch decoded %+v, want one set of both", got)
+	}
+	cancels := []api.ToolCall{timerCall(map[string]any{"action": "cancel", "id": "1"}), timerCall(map[string]any{"action": "cancel", "id": "2"})}
+	if got := decodeTimer(cancels, true, true, ""); got.Request == nil || !slices.Equal(got.Request.IDs, []string{"1", "2"}) {
+		t.Errorf("two cancel calls in one batch decoded %+v", got)
 	}
 }
 

@@ -29,6 +29,10 @@ const maxWait = 30 * time.Second
 // Timer is one pending timer or reminder. Length is what an "in" timer was
 // set for; it is zero for a reminder at a clock time. Prompt, when set, is a
 // request to run when it comes due, for the persona Persona names.
+//
+// A repeating timer has Every, and Left is how many times it has still to go
+// off, counting the one at DueAt. Each time it fires it moves on by Every
+// and stays the same timer, until none are left.
 type Timer struct {
 	ID      string        `json:"id"`
 	Label   string        `json:"label,omitempty"`
@@ -36,6 +40,19 @@ type Timer struct {
 	Length  time.Duration `json:"length,omitempty"`
 	Prompt  string        `json:"prompt,omitempty"`
 	Persona string        `json:"persona,omitempty"`
+	Every   time.Duration `json:"every,omitempty"`
+	Left    int           `json:"left,omitempty"`
+}
+
+// Repeats reports whether t goes off more than once.
+func (t Timer) Repeats() bool { return t.Every > 0 }
+
+// LastAt is when t goes off for the last time.
+func (t Timer) LastAt() time.Time {
+	if !t.Repeats() || t.Left <= 1 {
+		return t.DueAt
+	}
+	return t.DueAt.Add(time.Duration(t.Left-1) * t.Every)
 }
 
 // Stopwatch is a running stopwatch: it counts up from StartedAt, a wall
@@ -51,7 +68,8 @@ func (w Stopwatch) Elapsed(now time.Time) time.Duration {
 	return max(now.Round(0).Sub(w.StartedAt.Round(0)), 0)
 }
 
-// Fired is a timer that came due, Late after DueAt.
+// Fired is a timer that came due, Late after DueAt. For a repeating timer,
+// Timer is as it stood at this time, and Left counts this one.
 type Fired struct {
 	Timer
 	Late time.Duration
@@ -176,19 +194,40 @@ func (s *Scheduler) Set(due time.Time, label string, length time.Duration) (Time
 
 // Add saves t as a new timer, numbered by the scheduler.
 func (s *Scheduler) Add(t Timer) (Timer, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.nextID++
-	t.ID = strconv.Itoa(s.nextID)
-	t.Label, t.Prompt = strings.TrimSpace(t.Label), strings.TrimSpace(t.Prompt)
-	t.DueAt = t.DueAt.Round(0).In(s.loc)
-	s.timers = append(s.timers, t)
-	if err := s.saveLocked(); err != nil {
-		s.timers = s.timers[:len(s.timers)-1]
+	added, err := s.AddAll([]Timer{t})
+	if err != nil {
 		return Timer{}, err
 	}
+	return added[0], nil
+}
+
+// AddAll saves ts as new timers, numbered in order, in one write: all of
+// them or, when the save fails, none.
+func (s *Scheduler) AddAll(ts []Timer) ([]Timer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before, next := s.timers, s.nextID
+	s.timers = slices.Clone(s.timers)
+	added := make([]Timer, len(ts))
+	for i, t := range ts {
+		s.nextID++
+		t.ID = strconv.Itoa(s.nextID)
+		t.Label, t.Prompt = strings.TrimSpace(t.Label), strings.TrimSpace(t.Prompt)
+		t.DueAt = t.DueAt.Round(0).In(s.loc)
+		if t.Every <= 0 {
+			t.Every, t.Left = 0, 0
+		} else {
+			t.Left = max(t.Left, 1)
+		}
+		added[i] = t
+		s.timers = append(s.timers, t)
+	}
+	if err := s.saveLocked(); err != nil {
+		s.timers, s.nextID = before, next
+		return nil, err
+	}
 	s.armLocked()
-	return t, nil
+	return added, nil
 }
 
 // List is the pending timers, soonest first.
@@ -351,8 +390,11 @@ func (s *Scheduler) fireDue() {
 	for _, t := range s.timers {
 		if t.DueAt.After(now) {
 			keep = append(keep, t)
-		} else {
-			due = append(due, t)
+			continue
+		}
+		due = append(due, t)
+		if next, ok := t.following(now); ok {
+			keep = append(keep, next)
 		}
 	}
 	var err error
@@ -372,6 +414,26 @@ func (s *Scheduler) fireDue() {
 			onFire(Fired{Timer: t, Late: max(now.Sub(t.DueAt), 0)})
 		}
 	}
+}
+
+// following is a repeating timer moved on past now, after it fired at its
+// DueAt. Times missed while the app was closed or the computer slept are
+// used up, not fired, so it still ends when it said it would. ok is false
+// when none are left.
+func (t Timer) following(now time.Time) (Timer, bool) {
+	if !t.Repeats() || t.Left <= 1 {
+		return Timer{}, false
+	}
+	steps := int(now.Sub(t.DueAt)/t.Every) + 1
+	if steps >= t.Left {
+		return Timer{}, false
+	}
+	t.DueAt = t.DueAt.Add(time.Duration(steps) * t.Every)
+	t.Left -= steps
+	if t.Length > 0 {
+		t.Length = t.Every
+	}
+	return t, true
 }
 
 func (s *Scheduler) armLocked() {

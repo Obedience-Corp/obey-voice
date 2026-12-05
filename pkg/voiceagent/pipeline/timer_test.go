@@ -188,7 +188,7 @@ func TestTimerListCancelAndRefusals(t *testing.T) {
 		calls := []api.ToolCall{tc.call}
 		if tc.want == "" {
 			calls = append(calls, timerToolCall("action", "list"))
-			tc.want = controlFailedLine
+			tc.want = timerNotAloneLine
 		}
 		r := h.turn(false, tc.say, replies(batch(calls...)))
 		if r.err != nil || !slices.Equal(r.spoken, []string{tc.want}) {

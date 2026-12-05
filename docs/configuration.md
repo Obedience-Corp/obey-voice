@@ -1179,7 +1179,10 @@ acting, and what it says, is in [A persona controlling its own jobs](delegation.
 `voice_timers: true`, the default, offers a speaking Ollama persona on the
 direct router a `timer` tool. With it the persona can set a timer ("in 10
 minutes"), a reminder ("at 3pm", "tomorrow 9am"), read out the pending ones,
-or cancel one by its number or label. Obey Voice, not the model, reads the
+change one, or cancel one by its number or label. Asking to move, rename,
+extend or shorten a timer, or change its prompt, edits it in place: it keeps
+its number, and Obey Voice says what changed ("Moved the reminder for tea to
+3:15 PM."). A new length counts from now. Obey Voice, not the model, reads the
 time, so the model never works out a date. The turn ends at the call and Obey
 Voice says what happened in one fixed line, such as "Timer set for 10
 minutes." or "Reminder set for 3:00 PM tomorrow: call the vet." The
@@ -1210,6 +1213,20 @@ cannot keep setting itself again. One that fell due while the app was closed
 runs once when the app starts, labelled with the time it was due. A prompt
 that has come due but not yet run, because the app was quit before the
 pause, or Esc stopped it, does not run again.
+
+Several timers can be set or cancelled in one request ("tea in 10 minutes
+and laundry at 5"), and Obey Voice confirms them in one line ("Set 2 timers:
+tea and laundry."). If any of them cannot be read, none are set. A timer can
+also repeat: "every 15 minutes for the next 5 hours", "every hour until 6pm"
+or "every 2 hours starting at 9am, three times". A repeating timer is one timer with one
+number: it is listed once with its schedule, cancelling it stops the rest, and
+editing its time moves its next time, with the rest following on from that.
+Its label and prompt go with it each time. It can repeat at most once a
+minute. One request may set timers that go off at most 100 times in all, and
+a repeat given no end stops after 100. Times missed while the app was closed
+are announced once, and the repeat still ends when it said it would. When a
+repeating prompt's last turn has not run yet, the next time does not queue
+another one behind it.
 
 The same tool runs a stopwatch, for timing something you are doing rather
 than being told when time is up: "time my run" starts one, and "stop the
