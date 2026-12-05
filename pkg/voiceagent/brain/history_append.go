@@ -81,9 +81,30 @@ func (c *CursorBrain) AppendAssistantResponseWithIdentity(text string, identity 
 	return nil
 }
 
+func (p *PiBrain) AppendAssistantResponse(text string) error {
+	return p.AppendAssistantResponseWithIdentity(text, TurnIdentity{})
+}
+
+func (p *PiBrain) AppendAssistantResponseWithIdentity(text string, identity TurnIdentity) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return fmt.Errorf("brain: empty assistant response")
+	}
+	turn := attributedHostTurn(text, identity)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.history = append(p.history, turn)
+	p.hostContext = appendHostText(p.hostContext, hostTurnText(turn))
+	if p.cfg != nil && p.cfg.MaxHistory > 0 {
+		p.trimHistory()
+	}
+	return nil
+}
+
 var _ HistoryAppender = (*Brain)(nil)
 var _ HistoryAppender = (*GrokBrain)(nil)
 var _ HistoryAppender = (*CursorBrain)(nil)
+var _ HistoryAppender = (*PiBrain)(nil)
 
 // Keep immutable authorship in persisted history and in the supplemental
 // context sent to a resumed CLI session. Unattributed legacy output stays plain.
@@ -101,3 +122,4 @@ func hostTurnText(turn Turn) string {
 var _ IdentityHistoryAppender = (*Brain)(nil)
 var _ IdentityHistoryAppender = (*GrokBrain)(nil)
 var _ IdentityHistoryAppender = (*CursorBrain)(nil)
+var _ IdentityHistoryAppender = (*PiBrain)(nil)
