@@ -138,13 +138,18 @@ var promptsShowCmd = &cobra.Command{
 			if turnErr != nil {
 				return turnErr
 			}
+			var customTools []string
+			for _, tool := range brain.CustomToolsFor().Tools() {
+				customTools = append(customTools, tool.Name)
+			}
 			text = brain.AssembleSystemPrompt(brain.SystemPromptInput{
-				Provider: provider,
-				Persona:  text,
-				WorkDir:  workDir,
-				Skills:   catalog,
-				Turn:     turn,
-				Cfg:      cfg,
+				Provider:    provider,
+				Persona:     text,
+				WorkDir:     workDir,
+				Skills:      catalog,
+				Turn:        turn,
+				Cfg:         cfg,
+				CustomTools: customTools,
 			})
 			if strings.EqualFold(provider, "ollama") && cfg.EnvironmentContextEnabled {
 				text += "\n\n[the Ollama brain also lists the server's installed chat models in the Environment block, read once when it starts]"

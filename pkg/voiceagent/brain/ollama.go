@@ -83,6 +83,9 @@ type OllamaBrain struct {
 	// actually changed, which keeps the server's prefix cache intact on the
 	// overwhelmingly common no-change path.
 	personaReloader *promptReloader
+	// customTools is the tools a product or a user added, read once at
+	// construction; nil in a brain assembled field by field.
+	customTools *CustomTools
 	// installed is the server's model list as listed at construction.
 	installed         []InstalledModel
 	keepAlive         *api.Duration
@@ -229,6 +232,13 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 	if err != nil {
 		return nil, err
 	}
+	// Read once, here, so the tool list is the same from the warm-up on.
+	custom := CustomToolsFor()
+	if !cfg.IsWorker {
+		for _, problem := range custom.Problems() {
+			fmt.Fprintf(os.Stderr, "obey-voice: custom tool not loaded: %s: %s\n", problem.Source, problem.Reason)
+		}
+	}
 	keepAlive := keepAliveOrDefault(cfg.OllamaKeepAlive)
 	installed := installedModels(models.Models)
 
@@ -249,7 +259,7 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 		workDir:          workDir,
 		cfg:              cfg,
 		systemPrompt:     systemPrompt,
-		fullSystemPrompt: assembleSystemPrompt(systemPrompt, workDir, catalog, turn, cfg, installed),
+		fullSystemPrompt: assembleSystemPrompt(systemPrompt, workDir, catalog, turn, cfg, installed, custom.names()...),
 		turnInstruction:  turn,
 		personaReloader: newPromptReloader(prompts.KindPersona, cfg.Persona, systemPrompt, func(hash string) {
 			fmt.Fprintf(os.Stderr, "obey-voice: persona prompt changed (hash %s)\n", hash)
@@ -257,6 +267,7 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 		installed:         installed,
 		keepAlive:         keepAlive,
 		skills:            catalog,
+		customTools:       custom,
 		skillRouter:       router,
 		skillRouterWarned: routerErr != nil,
 	}, nil

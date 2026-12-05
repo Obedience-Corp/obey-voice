@@ -734,6 +734,127 @@ description: Greet the user warmly.
 Say hello to the user.
 ```
 
+## Custom tools (Ollama)
+
+A custom tool is something of your own the model can call beside the built-in
+tools: switch a light, read a sensor, ask a service on your network. There are
+two ways to add one. Both are offered by the local Ollama provider only; the
+other providers run their own tools.
+
+**A custom tool is your own program. It runs when the model calls it, without
+asking you first, with everything your user account may do. The fence that
+keeps a worker's file and shell tools inside its working folder does not apply
+to it.** Add only programs you would let the assistant run by itself.
+
+### The tools folder
+
+One YAML file per tool in the install's `tools` folder, beside `skills`:
+`~/.obey/agents/voice/obey-voice/tools/` for Obey Voice, and
+`~/.obey/agents/voice/<slug>/tools/` for a product.
+
+```yaml
+# ~/.obey/agents/voice/obey-voice/tools/lights.yaml
+name: lights
+description: Turn the living-room lights on or off.
+arguments:
+  state:
+    type: string
+    enum: [on, off]
+    description: Whether the lights should be on or off.
+    required: true
+run: [/home/me/bin/lights, "{state}"]
+timeout: 10
+```
+
+| Key | Meaning |
+|-----|---------|
+| `name` | What the model calls. Lower-case letters, digits and underscores. Not the name of a built-in tool or of another custom tool. |
+| `description` | What the tool does and when to use it. The model chooses by this text. |
+| `arguments` | Optional. Each has a `type` (`string`, the default, or `number`, `integer`, `boolean`), a `description`, and optionally `required: true`, `enum` (the only values a string may take) and `positional: true`. |
+| `run` | The program, then each of its arguments, as a list. |
+| `timeout` | Optional, in seconds. Without it a call gets `tool_command_timeout`. No call gets more than 120 seconds. |
+
+`run` is a list and never a shell line. The program is started directly, with
+no shell. `{state}` is replaced by the value the model sent, inside its own
+item, so a value such as `on; rm -rf /` reaches the program as one argument and
+is never a second command. An item that names an argument the model left out
+is dropped. The program is a full path or a name found on `PATH`; a leading
+`~/` is your home directory.
+
+A value that starts with `-` could still be read by your program as an option.
+Mark the argument `positional: true` and `--` is put before the first item
+that uses it, which most programs take as the end of their options.
+
+Every argument is also passed as JSON on standard input, and as an environment
+variable named `TOOL_ARG_<NAME>` (`TOOL_ARG_STATE`), for a script that prefers
+those. The program runs in the assistant's working directory.
+
+What the program prints, on standard output and standard error together, is
+what the model reads, cut at 16 KiB. A non-zero exit is an error, given to the
+model with the output. What the model sends is checked against the declared
+types and `enum` first, and a call that does not fit never starts the program.
+
+Only this folder is read, and only its own `*.yaml` and `*.yml` files. Nothing
+in a working directory or a cloned repository can add a tool. Files are read
+when the assistant starts, so a change takes effect at the next start. A file
+that cannot be used is left out, the reason is printed at start, and the
+assistant starts without it.
+
+### Checking and trying tools
+
+```sh
+obey-voice tools                      # every tool, where it came from, and files that did not load
+obey-voice tools run lights state=on  # run a custom tool as a turn would
+obey-voice doctor                     # the custom-tools row names files that did not load
+```
+
+`tools run` applies the same argument checks, time limit and output limit as a
+turn, and prints what the model would read.
+
+### Tools a product ships
+
+A product built on `pkg/voiceapp` gives its tools as Go functions in
+`Product.Tools`; see [`examples/product`](../examples/product/main.go).
+
+```go
+Tools: []voiceapp.Tool{{
+    Name:        "weather",
+    Description: "Current weather and today's forecast for a place.",
+    Args:        voiceapp.Args{{Name: "place", Type: "string", Required: true}},
+    Run:         weather, // func(ctx context.Context, args map[string]any) (string, error)
+}},
+```
+
+`Run` receives the checked arguments (a string, `float64` or `bool` each) and
+returns the text the model reads; an error is shown to the model as
+`error: …`. `ctx` ends when the call runs out of time, which is
+`tool_command_timeout` unless the tool sets `Timeout`, and never more than 120
+seconds. A product's tools are offered before the folder's, and a folder tool
+cannot take a product tool's name.
+
+### Where custom tools are offered
+
+Wherever the full built-in tool list is: a live turn with
+`voice_router_tools: direct`, and a background worker. They follow the
+built-in tools in a fixed order, the product's by name and then the folder's
+by name, and the system prompt lists them with the built-in ones.
+
+They are not offered on a `route_only` live turn, which has only `route`; to a
+worker on a strict budget, which keeps its file tools; in a group discussion;
+or where `voice_tools_enabled` (and `remote_tools_enabled` for `serve`) turns
+tools off.
+
+On a live `direct` turn a custom tool call is answered in the turn. It does
+not hand the turn to a background worker, and a later hand-off in the same
+turn is still possible. A worker that takes over is given the original request
+and may call the tool again.
+
+The built-in tool paragraph (`tool-surface-legacy`) tells the model to use
+`web_search` for the weather and that "a dedicated weather tool is
+unnecessary". A product or user whose custom tool covers something that
+paragraph steers to `web_search` should override the document; see
+[Seeded prompt files](#seeded-prompt-files).
+
 ## Live routing (`voice_router_tools`)
 
 Ordinary speaking turns can use their enabled tools directly. For example, when

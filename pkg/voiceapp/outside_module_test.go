@@ -137,7 +137,7 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 	}
 
 	// Its command line is the handful of commands it names.
-	for _, kept := range []string{"config", "continue", "doctor", "models", "paths", "persona"} {
+	for _, kept := range []string{"config", "continue", "doctor", "models", "paths", "persona", "tools"} {
 		if !strings.Contains(help, "\n    "+kept+" ") {
 			t.Errorf("--help does not list %s:\n%s", kept, help)
 		}
@@ -184,6 +184,25 @@ func TestProductStartedFromOutsideTheRepositoryIsNotObeyVoice(t *testing.T) {
 	// Its own default settings, shown as defaults and not as user choices.
 	if got := run("config", "get", "name_summon_enabled"); !strings.Contains(got, "true") || !strings.Contains(got, "default") {
 		t.Errorf("the product's default was not applied: %s", got)
+	}
+
+	// Its own tool, beside one the user dropped into its tools folder.
+	toolsDir := filepath.Join(home, ".obey", "agents", "voice", "example-voice", "tools")
+	if err := os.MkdirAll(toolsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lamp := filepath.Join(toolsDir, "lamp.yaml")
+	if err := os.WriteFile(lamp, []byte("name: lamp\ndescription: Switch the lamp.\nrun: [/bin/lamp]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tools := strings.Join(strings.Fields(run("tools")), " ")
+	for _, want := range []string{"read_file built-in", "roll_dice product", "lamp " + lamp, "Tools folder: " + toolsDir} {
+		if !strings.Contains(tools, want) {
+			t.Errorf("tools does not list %q:\n%s", want, tools)
+		}
+	}
+	if rolled := strings.Split(strings.TrimSpace(run("tools", "run", "roll_dice", "dice=3")), ", "); len(rolled) != 3 {
+		t.Errorf("roll_dice dice=3 gave %q", rolled)
 	}
 
 	// And a conversation: what the model is told is the product's persona.

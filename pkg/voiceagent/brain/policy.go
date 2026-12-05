@@ -137,6 +137,9 @@ type SystemPromptInput struct {
 	// at construction. Re-listing per turn would let a pull or a reordered
 	// response change the prompt prefix mid-conversation.
 	Installed []InstalledModel
+	// CustomTools names the tools a product or a user added, for the tool
+	// paragraph of a provider that is offered them.
+	CustomTools []string
 	// Now dates the block; zero asks the clock.
 	Now time.Time
 }
@@ -202,7 +205,7 @@ func AssembleSystemPrompt(in SystemPromptInput) string {
 			b.WriteString("\n")
 			b.WriteString(BoundaryContext(workerBoundary(in.Cfg)))
 		case ElemTools:
-			if surface := ToolSurfaceContext(in.Cfg); surface != "" {
+			if surface := ToolSurfaceContext(in.Cfg, in.CustomTools...); surface != "" {
 				b.WriteString(surface)
 			}
 		case ElemSkills:

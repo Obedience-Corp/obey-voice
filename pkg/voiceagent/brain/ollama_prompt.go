@@ -58,7 +58,7 @@ func (o *OllamaBrain) refreshSystemPrompt(onWarn func(message string)) {
 	}
 	// Equal content preserves the provider's prefix cache. Application YAML is
 	// resolved separately for relevant requests by buildMessagesForTurn.
-	o.setFullSystemPrompt(assembleSystemPrompt(o.systemPrompt, o.workDir, o.skills, o.turnInstruction, o.cfg, o.installed))
+	o.setFullSystemPrompt(assembleSystemPrompt(o.systemPrompt, o.workDir, o.skills, o.turnInstruction, o.cfg, o.installed, o.customTools.names()...))
 }
 
 // setFullSystemPrompt publishes a rebuilt prompt to a Warmup that may be
@@ -71,15 +71,16 @@ func (o *OllamaBrain) setFullSystemPrompt(prompt string) {
 
 // assembleSystemPrompt combines the resolved persona, application YAML,
 // environment and skill catalog. Unchanged inputs yield byte-identical output.
-func assembleSystemPrompt(personaPrompt, workDir string, catalog []skills.Skill, turn string, cfg *config.Config, installed []InstalledModel) string {
+func assembleSystemPrompt(personaPrompt, workDir string, catalog []skills.Skill, turn string, cfg *config.Config, installed []InstalledModel, customTools ...string) string {
 	return AssembleSystemPrompt(SystemPromptInput{
-		Provider:  providerOllama,
-		Persona:   personaPrompt,
-		WorkDir:   workDir,
-		Skills:    catalog,
-		Turn:      turn,
-		Cfg:       cfg,
-		Installed: installed,
+		Provider:    providerOllama,
+		Persona:     personaPrompt,
+		WorkDir:     workDir,
+		Skills:      catalog,
+		Turn:        turn,
+		Cfg:         cfg,
+		Installed:   installed,
+		CustomTools: customTools,
 	})
 }
 

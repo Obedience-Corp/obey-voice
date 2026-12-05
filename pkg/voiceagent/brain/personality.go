@@ -260,7 +260,10 @@ func brainLine(provider string, cfg *config.Config) string {
 // have native tools; listing Obey Voice names there made them invent calls
 // they cannot make. On the live route_only path it must not advertise
 // web_search — that tool lives on the worker, reached by route(spawn).
-func ToolSurfaceContext(cfg *config.Config) string {
+// custom names the tools a product or a user added; they are listed after
+// the built-in ones on a turn that uses its tools directly, the only kind
+// that is offered them.
+func ToolSurfaceContext(cfg *config.Config, custom ...string) string {
 	if cfg != nil && !cfg.VoiceToolsEnabled {
 		return ""
 	}
@@ -268,7 +271,7 @@ func ToolSurfaceContext(cfg *config.Config) string {
 	// its prompt must not tell it that route is its only tool.
 	if (cfg != nil && cfg.IsWorker) || configuredLiveToolsPolicy(cfg) == RouterToolsDirect {
 		// The speaking persona's own turns offer view_image; a worker's never do.
-		names := toolSurfaceNames(cfg != nil && cfg.IsWorker)
+		names := append(toolSurfaceNames(cfg != nil && cfg.IsWorker), custom...)
 		return "\n" + systemPrompt(cfg, "tool-surface-legacy", map[string]string{"tool_names": nameList(names)})
 	}
 	if singleCallConfigured(cfg) {

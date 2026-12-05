@@ -16,7 +16,7 @@ Everything else lives here.
 | [Meetings](meetings.md) | Meeting recorder, speaker labels, campaign routing |
 | [Audio8 voices](audio8-voices.md) | Registering reference voices for the audio8 provider, and the consent rules |
 | [OpenAI-compatible speech](openai-speech.md) | The `openai-speech` engine: Phonon through Ollama, or any `/v1/audio/speech` server |
-| [Configuration](configuration.md) | `config.yaml` keys, Agent Skills |
+| [Configuration](configuration.md) | `config.yaml` keys, Agent Skills, custom tools |
 | [Desktop development](desktop-development.md) | Native app, monorepo builds, CI and isolated UI fixtures |
 | [Pipeline debugging](pipeline-debugging.md) | Live conversation inspection and saved captures |
 | [Development](development.md) | Build, tests, model assets, benchmarks |

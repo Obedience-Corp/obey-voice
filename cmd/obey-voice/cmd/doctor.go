@@ -75,6 +75,7 @@ func runDoctor(cmd *cobra.Command, cfg *config.Config, modelsDir string, lookPat
 	diags := config.Diagnose(cfg, modelsDir, lookPath)
 	diags = append(diags, personaQwenDiags(cfg, modelsDir)...)
 	diags = append(diags, personaWorkDiags(cfg)...)
+	diags = append(diags, installToolDiags(cfg)...)
 	diags = append(diags, bargeInSpeakersDiags(cfg)...)
 	diags = append(diags, speakersEnrollmentDiags(cfg)...)
 
