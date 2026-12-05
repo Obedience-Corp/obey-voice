@@ -138,7 +138,8 @@ or the **Work** row of the persona form), or does not start at all:
   a hosted backend is, because that policy holds tool work to a tier's limits
   and allowlist and a live turn's tools are not held to them: the persona's work
   goes to the worker tiers, an info line says so once per session, and
-  `obey-voice doctor` warns.
+  `obey-voice doctor` warns. Its turns keep its conversation tools (see
+  [Handing work to a tier](#handing-work-to-a-tier)).
 
 Left empty, a persona hands its work to the worker when it is on Ollama or
 when its profile names a worker of its own (`brain.worker` with a provider,
@@ -849,14 +850,20 @@ The optional work decision ([decision routing](decision-routing.md)) never
 hands a request to a worker before the persona reads it. On these turns it is
 not asked at all.
 
-Tiered mode keeps the route tool where it is the only way to a worker, where
-the policy needs it, or where you ask for it:
+Under the `strict` charge policy the persona still uses the direct router
+and keeps its conversation tools, the ones the host handles inside the app
+that spend nothing and reach nothing outside it (timers, todos, `view_image`,
+`job_control` where enabled), plus the file and skill tools a strict worker
+may use and `start_background_work`. Shell, network, delegation, picture
+making and custom tools are not offered on its turn, and a call to one is
+refused: that work goes to a worker tier, held to the strict allowlist there.
+
+Tiered mode keeps the route tool where it is the only way to a worker or
+where you ask for it:
 
 - `voice_router_tools` or the persona's `brain.router` set explicitly to
   `route_only`, `json_route` or `single_call`;
 - `voice_tools_enabled: false`, where the persona has no tools of its own;
-- the `strict` charge policy, which holds tool work to a tier's limits and
-  allowlist that a live turn's tools are not held to;
 - a persona on Claude, Codex, Cursor, Grok, Muse Spark or Obey, which has no
   `start_background_work` tool and is routed by a private classification
   request.

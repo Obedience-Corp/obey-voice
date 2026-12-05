@@ -20,6 +20,10 @@ type builtinTool struct {
 	summary func(args map[string]any) string
 	// strict keeps the tool for a worker on a strict budget.
 	strict bool
+	// conversation marks a tool the host handles inside the app that spends
+	// nothing and reaches nothing outside it; a persona keeps it under the
+	// strict policy.
+	conversation bool
 	// run carries the call out. It is nil for a tool the session or the
 	// stream loop handles itself.
 	run func(ctx context.Context, in toolInput) (string, *events.ToolOutcome)
@@ -86,17 +90,17 @@ func init() {
 				OutputPreview: toolResultPreview(result),
 			}
 		}},
-		viewImageToolName:     {kind: KindRead, summary: text("path")},
+		viewImageToolName:     {kind: KindRead, summary: text("path"), conversation: true},
 		generateImageToolName: {kind: KindWrite, summary: text("prompt")},
 		todoToolName: {kind: KindOther, summary: func(args map[string]any) string {
 			action, _ := args["action"].(string)
 			text, _ := args["text"].(string)
 			item, _ := todoItemArg(args["item"])
 			return strings.TrimSpace(action + " " + text + item)
-		}},
-		jobControlToolName:  {kind: KindOther},
-		timerToolName:       {kind: KindOther},
-		backgroundWorkTool:  {kind: KindOther},
+		}, conversation: true},
+		jobControlToolName:  {kind: KindOther, conversation: true},
+		timerToolName:       {kind: KindOther, conversation: true},
+		backgroundWorkTool:  {kind: KindOther, conversation: true},
 		"agent_delegate":    {kind: KindTask},
 		"agent_cancel":      {kind: KindTask},
 		"agent_delegations": {kind: KindTask},
@@ -130,6 +134,15 @@ func builtinToolsFor(s *toolSession) api.Tools {
 		}
 	}
 	return tools
+}
+
+// strictLiveTool reports whether a persona's live turn may use a tool under
+// the strict policy: one of its conversation tools, or one a strict worker
+// may run. Shell, network, delegation, picture making and custom tools are
+// not among them.
+func strictLiveTool(name string) bool {
+	tool, ok := builtinTools[name]
+	return ok && (tool.conversation || tool.strict)
 }
 
 // runTool carries out a call no session rule answered first. A name the

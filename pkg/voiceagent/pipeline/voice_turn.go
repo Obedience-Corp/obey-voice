@@ -255,6 +255,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		Speaker:           speakerID,
 		ToolsEnabled:      !nativeConversation && admission.Discussion == nil && !isContinuation && p.liveToolsEnabled(),
 		RouterToolsPolicy: p.liveRouterToolsPolicy(),
+		StrictTools:       p.liveStrictTools(),
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),

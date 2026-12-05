@@ -132,16 +132,14 @@ func toolFinishedEvent(jobID string, res brain.ToolResult, scopes ...work.WorkSc
 
 // liveRouterToolsPolicy is the tool surface of an ordinary live turn. With
 // tiered workers the persona decides: it keeps its own tools and hands longer
-// work to a tier it picks with start_background_work. Routing stays when it
-// is the only way to a worker (live tools are off, or the brain is a harness
-// routed by a private classifier with no hand-off tool), and under the strict
-// policy, which holds tool work to a tier's limits and allowlist that a live
-// turn's tools are not held to.
+// work to a tier it picks with start_background_work; under the strict policy
+// it keeps only its conversation tools (see liveStrictTools). Routing stays
+// when it is the only way to a worker: live tools are off, or the brain is a
+// harness routed by a private classifier with no hand-off tool.
 func (p *Pipeline) liveRouterToolsPolicy() brain.RouterToolsPolicy {
 	inline := p.worksInline()
 	if !inline && p.Agency != nil && tieredWorkers(p.Agency.currentConfig()) {
-		cfg := p.Agency.currentConfig()
-		if _, harness := p.Brain.(brain.LiveRouteClassifier); harness || !p.VoiceToolsEnabled || config.OwnWorkStrict(cfg) {
+		if _, harness := p.Brain.(brain.LiveRouteClassifier); harness || !p.VoiceToolsEnabled {
 			return brain.RouterToolsRouteOnly
 		}
 	}
@@ -163,6 +161,14 @@ func (p *Pipeline) applyRouterSetting(cfg *config.Config) {
 	}
 	p.RouterToolsPolicy = brain.NormalizeRouterToolsPolicy(cfg.VoiceRouterTools)
 	p.RouteJSON = brain.JSONRouteEnabled(cfg.VoiceRouterTools)
+}
+
+// liveStrictTools reports whether the strict tiered policy holds this live
+// turn's own tools to what it may run: the conversation tools and the strict
+// worker allowlist, without shell, network, delegation or custom tools.
+func (p *Pipeline) liveStrictTools() bool {
+	return p.Agency != nil && !p.worksInline() && config.OwnWorkStrict(p.Agency.currentConfig()) &&
+		p.liveRouterToolsPolicy() == brain.RouterToolsDirect
 }
 
 func (p *Pipeline) liveRouteJSON() bool {

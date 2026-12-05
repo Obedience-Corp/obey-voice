@@ -49,6 +49,10 @@ type StreamOptions struct {
 	// BackgroundWorker lets an ordinary live Ollama turn hand its original
 	// request to the host before performing side effects.
 	BackgroundWorker bool
+	// StrictTools holds a live persona turn to the strict policy's tools:
+	// its conversation tools and the strict worker allowlist, without shell,
+	// network, delegation, picture making or custom tools.
+	StrictTools bool
 	// InlineWork says the bound persona works in the conversation: an Ollama
 	// brain offers it no agent_delegate and refuses one.
 	InlineWork bool
