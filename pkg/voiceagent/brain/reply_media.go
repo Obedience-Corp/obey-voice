@@ -104,6 +104,11 @@ func (c *CursorBrain) SetReplyMedia(text string, refs []chatmedia.Ref) error {
 	defer c.mu.Unlock()
 	return setReplyMedia(c.history, text, refs)
 }
+func (p *PiBrain) SetReplyMedia(text string, refs []chatmedia.Ref) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return setReplyMedia(p.history, text, refs)
+}
 
 // ReplyWorkDir is the frozen provider's directory, not the UI's current choice.
 func ReplyWorkDir(provider Provider) string {
@@ -122,6 +127,8 @@ func ReplyWorkDir(provider Provider) string {
 	case *GrokBrain:
 		cfg = b.cfg
 	case *CursorBrain:
+		cfg = b.cfg
+	case *PiBrain:
 		cfg = b.cfg
 	default:
 		return ""
