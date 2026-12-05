@@ -849,11 +849,8 @@ not hand the turn to a background worker, and a later hand-off in the same
 turn is still possible. A worker that takes over is given the original request
 and may call the tool again.
 
-The built-in tool paragraph (`tool-surface-legacy`) tells the model to use
-`web_search` for the weather and that "a dedicated weather tool is
-unnecessary". A product or user whose custom tool covers something that
-paragraph steers to `web_search` should override the document; see
-[Seeded prompt files](#seeded-prompt-files).
+The built-in tool paragraph (`tool-surface-legacy`) tells the model to use a
+listed tool that is made for the request before it reaches for `web_search`.
 
 ## Live routing (`voice_router_tools`)
 
