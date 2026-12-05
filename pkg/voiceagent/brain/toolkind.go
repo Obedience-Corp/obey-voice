@@ -20,26 +20,8 @@ const (
 
 // KindFor maps a tool name to its kind. Unknown names are KindOther.
 func KindFor(name string) ToolKind {
-	switch name {
-	case "read_file", viewImageToolName:
-		return KindRead
-	case "list_files":
-		return KindListDir
-	case "write_file", generateImageToolName:
-		return KindWrite
-	case "run_command":
-		return KindExecute
-	case "web_search":
-		return KindWebSearch
-	case "fetch_url":
-		return KindWebFetch
-	case "read_skill", "activate_skill":
-		return KindSkill
-	case "agent_delegate", "agent_cancel", "agent_delegations":
-		return KindTask
-	case "route":
-		return KindRoute
-	default:
-		return KindOther
+	if tool, ok := builtinTools[name]; ok {
+		return tool.kind
 	}
+	return KindOther
 }

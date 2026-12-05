@@ -242,8 +242,7 @@ func (b *WorkerBudget) AllowTool(name string) error {
 	if b == nil || !b.limits.StrictTools {
 		return nil
 	}
-	switch name {
-	case "list_files", "read_file", "write_file", "read_skill":
+	if builtinTools[name].strict {
 		return nil
 	}
 	return fmt.Errorf("%w: %s is unavailable under strict worker policy", ErrWorkerBudgetExceeded, name)
