@@ -92,8 +92,9 @@ change before the end sends it back to an earlier save point, often the start.
   lines are not saved and go at a resume. A turn without a tool result is
   short to read again; its input goes back to what was said.
 - A tool call goes back with the reasoning the model wrote before it, in later
-  turns too. Under context pressure that reasoning is dropped before any tool
-  result is cut.
+  turns too, including when another persona's reply rebuilds the context.
+  Under context pressure that reasoning is dropped before any tool result is
+  cut. The reasoning is not saved and goes at a resume.
 - Once a turn has offered background work, its later requests keep the same
   tools and system prompt. After a tool that may have changed something, a
   `start_background_work` call is refused with a tool result instead of the
@@ -138,10 +139,17 @@ the receiving model's context budget or configured message-count limit requires
 it.
 
 In a group chat, the system prompt identifies the current persona and available
-agents. Other speakers use compact labels such as `Santa agent:`, `Lance user:`,
-and `Unknown user:`. The human speaker-name table supplies user names; persona
-aliases are not human identities. Own prior replies keep their native assistant
-role.
+agents. Which agents have replied goes beside the newest input with the
+responder line, so a persona joining does not change the system prompt before
+the whole conversation. Other speakers use compact labels such as
+`Santa agent:`, `Lance user:`, and `Unknown user:`. The human speaker-name
+table supplies user names; persona aliases are not human identities. Own prior
+replies keep their native assistant role.
+
+On Ollama, consecutive turns by others go to the model as one block message.
+An input the persona answered stays a message of its own, so later turns by
+others start a new block instead of growing one already sent, and each
+persona's next request repeats its previous one up to its last input.
 
 Response IDs stay in application metadata. They are not inserted into model
 conversation text. Resuming and compacting use the same ownership rules; a

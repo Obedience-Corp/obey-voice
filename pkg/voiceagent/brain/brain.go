@@ -174,6 +174,9 @@ type Turn struct {
 	// input, kept as last sent once the turn ran a tool, so later requests
 	// repeat them and the server can reuse what it read. Not saved.
 	SentLines string `json:"-"`
+	// Thinking is the reasoning a local model wrote before this turn's tool
+	// calls, sent back with them for the same reason. Not saved.
+	Thinking string `json:"-"`
 }
 
 // PostedImage is a picture on a reply, with who wrote the reply.

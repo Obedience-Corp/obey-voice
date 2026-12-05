@@ -74,11 +74,11 @@ func TestGroupTurnsSeparateHistoryFromNewResponse(t *testing.T) {
 		}
 	}
 	first := requests[0].Messages
-	if last := first[len(first)-1]; last.Role != "user" || last.Content != "Jarvis agent:\nVeronica, which way should the bench face?"+groupReplyInstruction(nil, "Veronica") {
+	if last := first[len(first)-1]; last.Role != "user" || last.Content != "Jarvis agent:\nVeronica, which way should the bench face?"+o.groupLine() {
 		t.Fatalf("handoff lost latest agent: %+v", last)
 	}
 	second := requests[1].Messages
-	if last := second[len(second)-1]; last.Role != "user" || last.Content != "User:\nKeep the path clear."+groupReplyInstruction(nil, "Veronica")+currentRequestReminder(o.cfg, StreamOptions{}) {
+	if last := second[len(second)-1]; last.Role != "user" || last.Content != "User:\nKeep the path clear."+o.groupLine()+currentRequestReminder(o.cfg, StreamOptions{}) {
 		t.Fatalf("follow-up lost latest user: %+v", last)
 	}
 	if len(o.History()) != len(history)+3 {

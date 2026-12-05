@@ -421,7 +421,9 @@ func (o *OllamaBrain) appendMessage(m api.Message, identity *TurnIdentity, dispo
 		o.inputs++
 		t.Speaker, t.Content = decodeOllamaUser(m.Content)
 	}
-	thinking := m.Thinking
+	if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+		t.Thinking = m.Thinking
+	}
 	for _, tc := range m.ToolCalls {
 		args, _ := json.Marshal(tc.Function.Arguments)
 		t.ToolCalls = append(t.ToolCalls, TurnToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: string(args)})
@@ -444,11 +446,7 @@ func (o *OllamaBrain) appendMessage(m api.Message, identity *TurnIdentity, dispo
 	w := t
 	w.PostedImages = slices.Clone(t.PostedImages)
 	o.working = append(o.working, w)
-	m = o.projectTurn(t, o.canonical, len(o.canonical)-1, false)
-	if m.Role == "assistant" && len(m.ToolCalls) > 0 {
-		m.Thinking = thinking
-	}
-	o.history = append(o.history, m)
+	o.history = append(o.history, o.projectTurn(t, o.canonical, len(o.canonical)-1, false))
 }
 
 // stoppedToolResult is the result recorded for a call a stopped turn did not run.

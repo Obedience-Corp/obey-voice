@@ -77,6 +77,9 @@ func (o *OllamaBrain) projectTurnWithAudio(t Turn, all []Turn, index int, shared
 		return api.Message{Role: ollamaSharedToolRole, Content: attributedToolContent(name, t.ToolName, content)}
 	}
 	m := api.Message{Role: role, Content: content, ToolName: t.ToolName, ToolCallID: t.ToolCallID}
+	if role == "assistant" && len(t.ToolCalls) > 0 {
+		m.Thinking = t.Thinking
+	}
 	for _, tc := range t.ToolCalls {
 		args := api.NewToolCallFunctionArguments()
 		if strings.TrimSpace(tc.Arguments) != "" {

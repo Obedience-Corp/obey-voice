@@ -2,6 +2,7 @@ package brain
 
 import (
 	"fmt"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"testing"
 
 	"github.com/ollama/ollama/api"
@@ -50,5 +51,20 @@ func TestToolCallReasoningIsKeptAtTheNextTurn(t *testing.T) {
 	}
 	if turns := o.CanonicalHistory(); len(turns) != 3 {
 		t.Fatalf("canonical = %+v", turns)
+	}
+}
+
+// A group chat rebuilds a persona's context from the shared turns when
+// another persona has spoken; the reasoning of its own tool calls stays.
+func TestToolCallReasoningSurvivesARebuiltContext(t *testing.T) {
+	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "ember", AgentName: "Ember", MaxHistory: 40}}
+	o.appendMessage(api.Message{Role: "user", Content: "Read it."}, nil)
+	o.appendMessage(api.Message{Role: "assistant", Thinking: "I should read it.", ToolCalls: readFileCall("f.txt")}, nil)
+	turns := append(o.CanonicalHistory(), Turn{Role: "assistant", PersonaID: "scout", PersonaDisplayName: "Scout", Content: "Hello."})
+	if err := o.ImportHistory(turns); err != nil {
+		t.Fatal(err)
+	}
+	if got := o.history[1]; len(got.ToolCalls) != 1 || got.Thinking != "I should read it." {
+		t.Fatalf("rebuilt tool call = %+v", got)
 	}
 }
