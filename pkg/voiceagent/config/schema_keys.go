@@ -387,9 +387,9 @@ func brainKeys() []KeySpec {
 			Help: "How many requests the Ollama server runs at once for one model; match its OLLAMA_NUM_PARALLEL (1 unless set). When background work holds every slot, a reply takes one and the work resumes after it.",
 		},
 		{
-			Key: "ollama_response_tokens", Type: TypeInt, Default: 4096, Unit: "tokens", Min: num(1), Max: num(131072),
+			Key: "ollama_response_tokens", Type: TypeInt, Default: 16384, Unit: "tokens", Min: num(1), Max: num(131072),
 			Group: GroupBrain, Title: "Maximum response size",
-			Help: "Limits what a foreground Ollama model request generates, including reasoning. Each tool round gets the full amount again. Stops runaway generation without automatically continuing. Workers use their own budgets.",
+			Help: "Limits what a foreground Ollama model request generates, including reasoning, so it needs room for a thinking model's reasoning plus its reply. Each tool round gets the full amount again. Stops runaway generation without automatically continuing. Workers use their own budgets.",
 		},
 		{
 			Key: "ollama_num_batch", Type: TypeInt, Default: 128, Unit: "tokens", Min: num(0), Max: num(4096),

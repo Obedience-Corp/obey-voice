@@ -198,7 +198,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("ollama_host", "http://localhost:11434")
 	v.SetDefault("ollama_num_ctx", 32768)
 	v.SetDefault("ollama_num_parallel", 1)
-	v.SetDefault("ollama_response_tokens", 4096)
+	v.SetDefault("ollama_response_tokens", 16384)
 	v.SetDefault("ollama_num_batch", 128)
 	v.SetDefault("ollama_keep_alive", "10m")
 	// auto: qwen3-family models get Think:true so CoT lands in Message.Thinking

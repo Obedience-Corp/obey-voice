@@ -335,7 +335,7 @@
       "source": "default"
     },
     "ollama_response_tokens": {
-      "value": 4096,
+      "value": 16384,
       "source": "default"
     },
     "ollama_think": {

@@ -290,13 +290,13 @@ func TestLiveTurnOfFortySmallRoundsAnswers(t *testing.T) {
 		if err != nil || !strings.Contains(answer, "forty chapters") || len(reqs) != rounds+1 {
 			t.Fatalf("answer=%q err=%v requests=%d", answer, err, len(reqs))
 		}
-		share := float64(l.o.cfg.OllamaResponseTokens / 2)
+		allowance := float64(l.o.cfg.OllamaResponseTokens)
 		for i, req := range reqs {
 			if len(req.Tools) == 0 {
 				t.Fatalf("request %d had tools withheld", i+1)
 			}
-			if req.Options["num_predict"] != share {
-				t.Fatalf("request %d cap = %v, want %v", i+1, req.Options["num_predict"], share)
+			if req.Options["num_predict"] != allowance {
+				t.Fatalf("request %d cap = %v, want %v", i+1, req.Options["num_predict"], allowance)
 			}
 		}
 	})
