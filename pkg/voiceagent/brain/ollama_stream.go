@@ -22,6 +22,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 	o.turnStarted.Store(true)
 	ctx = opts.workerBudget().Context(ctx)
 	responseLimit := newResponseBudget(o.cfg, opts)
+	if responseLimit != nil && o.continuityIntegrityEnabled() && o.cfg.ContinuityRecoveryMax > 0 {
+		responseLimit.continues = min(o.cfg.ContinuityRecoveryMax, 2)
+	}
 	ctx = withResponseBudget(ctx, responseLimit)
 	if err := o.prepareAudioHistory(ctx, opts); err != nil {
 		return nil, err
@@ -649,6 +652,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 						}
 						o.emitContinuity(events.Info{Message: "continuity compact failed: " + err.Error()})
 					}
+				}
+				if output.Usage.DoneReason == "length" {
+					responseLimit.continueCutOff()
 				}
 				continuation = "Continue the incomplete answer to the latest user request without repeating what was already spoken. The partial answer ended with: " + continuity.Clip(response, 800)
 				// Rebudget including the temporary continuation instruction.

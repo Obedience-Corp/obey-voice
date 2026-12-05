@@ -374,7 +374,8 @@ func TestTheSameCallLimitIsForLiveTurnsMakingNothingElse(t *testing.T) {
 }
 
 // A request that generates past ollama_response_tokens, after a tool round,
-// ends the turn with the output-limit result and is not continued.
+// ends the turn with the output-limit result. A streamed turn first continues
+// it twice, each time with a fresh allowance; a blocking turn does not.
 func TestLiveTurnRunawayRequestEndsWithOutputLimit(t *testing.T) {
 	eachMode(t, func(t *testing.T, streaming bool) {
 		l := newLiveTurns(t, liveDefaults(t), "")
@@ -387,7 +388,8 @@ func TestLiveTurnRunawayRequestEndsWithOutputLimit(t *testing.T) {
 			return r
 		}
 		_, reqs, err := l.run(t.Context(), streaming, "Summarize the draft.", reply)
-		if !errors.Is(err, ErrResponseLimit) || len(reqs) != 2 {
+		want := map[bool]int{false: 2, true: 4}[streaming]
+		if !errors.Is(err, ErrResponseLimit) || len(reqs) != want {
 			t.Fatalf("err=%v requests=%d", err, len(reqs))
 		}
 	})

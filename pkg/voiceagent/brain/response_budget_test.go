@@ -75,7 +75,9 @@ func TestRunawayResponseStopsAndReleasesTransport(t *testing.T) {
 	}
 }
 
-func TestResponseBudgetSpansRoutingAndDoesNotContinue(t *testing.T) {
+// The routing call and the answer share one allowance. An answer cut off at
+// it is continued with a fresh one.
+func TestResponseBudgetSpansRoutingAndContinuesWithAFreshOne(t *testing.T) {
 	calls := 0
 	o := repetitionBrain(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -89,6 +91,13 @@ func TestResponseBudgetSpansRoutingAndDoesNotContinue(t *testing.T) {
 				t.Errorf("initial cap = %v", req.Options["num_predict"])
 			}
 			_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "stop", Metrics: api.Metrics{EvalCount: 20}, Message: api.Message{Role: "assistant", ToolCalls: []api.ToolCall{{Function: api.ToolCallFunction{Name: "route", Arguments: mustArgs(map[string]any{"kind": "chat"})}}}}})
+			return
+		}
+		if calls == 3 {
+			if req.Options["num_predict"] != float64(64) {
+				t.Errorf("continuation cap = %v, want a fresh 64", req.Options["num_predict"])
+			}
+			_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "stop", Metrics: api.Metrics{EvalCount: 10}, Message: api.Message{Role: "assistant", Content: "Start with the north path."}})
 			return
 		}
 		if calls != 2 || req.Options["num_predict"] != float64(44) {
@@ -105,8 +114,8 @@ func TestResponseBudgetSpansRoutingAndDoesNotContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 	drainStream(t, stream)
-	if result := <-stream.Done; !errors.Is(result.Err, ErrResponseLimit) || !result.Recovered || calls != 2 {
-		t.Fatalf("limit did not terminate turn: calls=%d result=%+v", calls, result)
+	if result := <-stream.Done; result.Err != nil || calls != 3 {
+		t.Fatalf("the cut-off answer was not continued: calls=%d result=%+v", calls, result)
 	}
 }
 

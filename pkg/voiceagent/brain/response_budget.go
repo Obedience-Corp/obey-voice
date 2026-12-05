@@ -27,6 +27,23 @@ const defaultResponseTokens = 16384
 type responseBudget struct {
 	limit, remaining, byteLimit, requestBytes, requestLimit int
 	repairRefilled                                          bool
+	// continues is how many times a request that used the whole allowance
+	// is continued with a fresh one instead of ending the turn: a thinking
+	// model that runs long is cut off at that point, not stuck in a loop.
+	// The streamed turn sets it to its continuation attempts, so a runaway
+	// still stops after that many allowances.
+	continues int
+}
+
+// continueCutOff gives a continuation of a reply that used the whole
+// allowance a fresh one. It reports false once none are left.
+func (b *responseBudget) continueCutOff() bool {
+	if b == nil || b.continues <= 0 {
+		return false
+	}
+	b.continues--
+	b.remaining = b.limit
+	return true
 }
 
 func newResponseBudget(cfg *config.Config, opts StreamOptions) *responseBudget {
@@ -104,6 +121,10 @@ func (b *responseBudget) observe(resp api.ChatResponse) error {
 		limited := resp.DoneReason == "length" && b.requestLimit == b.remaining &&
 			(resp.Metrics.EvalCount <= 0 || spent >= b.requestLimit)
 		b.remaining -= spent
+		if limited && b.continues > 0 {
+			b.remaining = max(b.remaining, 0)
+			return nil
+		}
 		if limited || b.remaining < 0 {
 			return ErrResponseLimit
 		}
