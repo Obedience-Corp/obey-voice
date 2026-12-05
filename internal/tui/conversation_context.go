@@ -39,6 +39,12 @@ func (m *conversationModel) handleContextBudget(e events.ContinuityBudget) {
 }
 
 func contextTokens(n int) string {
+	if n >= 1<<20 && n%(1<<20) == 0 {
+		return fmt.Sprintf("%dM", n>>20)
+	}
+	if n >= 1_000_000 {
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	}
 	if n >= 1024 && n%1024 == 0 {
 		return fmt.Sprintf("%dk", n/1024)
 	}

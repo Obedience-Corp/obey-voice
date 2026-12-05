@@ -13,7 +13,7 @@ func (m settingsModel) memoryRows() []settingRow {
 	sizes := config.ConversationMemorySizes
 	labels := make([]string, len(sizes))
 	for i, size := range sizes {
-		labels[i] = memoryLabel(size)
+		labels[i] = contextTokens(size)
 	}
 	current := -1
 	value := fmt.Sprintf("Custom (%d / %d)", m.cfg.OllamaNumCtx, m.cfg.ContinuityNumCtxCeil)
@@ -42,11 +42,4 @@ func (m settingsModel) memoryRows() []settingRow {
 			m.message = "Conversation memory saved; applies to the next conversation"
 			return nil
 		}}}
-}
-
-func memoryLabel(tokens int) string {
-	if tokens >= 1<<20 && tokens%(1<<20) == 0 {
-		return fmt.Sprintf("%dM", tokens>>20)
-	}
-	return fmt.Sprintf("%dk", tokens>>10)
 }
