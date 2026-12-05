@@ -30,16 +30,13 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 		return
 	}
 	task := strings.TrimSpace(d.Transcript)
-	if d.Task != "" {
-		task = d.Task
-	}
 	history := a.liveHistory()
 
 	// An assent with nothing behind it is not a task. Spawning on it hands a
 	// worker with shell tools a prompt like "Yes." and lets it decide what
 	// that meant — which is exactly how one went looking through the CLI's
 	// session store and acted on somebody else's thread.
-	if spawnLacksTask(history, task) {
+	if d.Task == "" && spawnLacksTask(history, task) {
 		a.emitRouteDecision(metrics, d, "rejected", "", spawnClarifier)
 		a.speakSpawnClarifier(ctx, turn, metrics)
 		a.pipeline.emit(events.Info{Message: "spawn declined: no task in the utterance and no conversation behind it"})
@@ -48,6 +45,12 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 
 	if task == "" {
 		task = "background task"
+	}
+	// The job is listed by the task the persona wrote; picture detection
+	// still reads the user's words.
+	listed := task
+	if d.Task != "" {
+		listed = d.Task
 	}
 	w, err := a.admitSpawn(ctx, d.Tier, a.workerSource())
 	if err != nil {
@@ -80,7 +83,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 		a.jobScopes[jobID] = scope
 		a.workMu.Unlock()
 		var err error
-		key, err = c.Register(scope, work.Admission{JobID: jobID, Task: task, Origin: "agency", Provider: providerName(jobCfg), Model: modelName(jobCfg), Config: admission})
+		key, err = c.Register(scope, work.Admission{JobID: jobID, Task: listed, Origin: "agency", Provider: providerName(jobCfg), Model: modelName(jobCfg), Config: admission})
 		if err != nil {
 			a.workMu.Lock()
 			delete(a.jobScopes, jobID)
