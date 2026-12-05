@@ -150,6 +150,8 @@ var (
 	placeholderKnownStyle   lipgloss.Style
 	placeholderUnknownStyle lipgloss.Style
 	chipMutedStyle          lipgloss.Style
+	codeBlockStyle          lipgloss.Style
+	codeFenceStyle          lipgloss.Style
 	userBubbleStyle         lipgloss.Style
 	agentBubbleStyle        lipgloss.Style
 )
@@ -254,6 +256,18 @@ func buildStyles() {
 		Foreground(colorDim).
 		Background(colorRaised).
 		Padding(0, 1)
+
+	// codeBlockStyle paints the body of a fenced block. The voice gate keeps
+	// this text out of speech, so the bubble is where the user reads and
+	// copies it (send-code-blocks-and-paths-20261204-223706).
+	codeBlockStyle = lipgloss.NewStyle().
+		Foreground(colorAccent).
+		Background(colorRaised)
+
+	// codeFenceStyle dims the ``` markers: they delimit the block for copy
+	// fidelity but are not content the reader needs highlighted.
+	codeFenceStyle = lipgloss.NewStyle().
+		Foreground(colorDim)
 
 	userBubbleStyle = lipgloss.NewStyle().
 		Border(lipgloss.Border{Left: "┃", Top: " ", Bottom: " ", Right: " "}).

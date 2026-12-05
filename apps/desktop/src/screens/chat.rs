@@ -1,4 +1,5 @@
 use super::card;
+use super::chat_content::{show_content, split_content};
 use crate::app::VoiceApp;
 use crate::model::Purpose;
 use crate::theme::{accent, card as card_color, muted, selected};
@@ -196,7 +197,7 @@ impl VoiceApp {
                                     );
                                     ui.separator();
                                 }
-                                ui.add(egui::Label::new(&turn.content).wrap().selectable(true));
+                                show_content(ui, &split_content(&turn.content));
                                 self.media.show(ui, &turn.attachments, false);
                                 if let Some(recording) = &turn.recording {
                                     ui.horizontal_wrapped(|ui| {
@@ -272,7 +273,7 @@ impl VoiceApp {
                     if !self.state.response.is_empty() {
                         card(ui, |ui| {
                             ui.label(RichText::new(&self.state.name).color(accent(ui)));
-                            ui.label(&self.state.response);
+                            show_content(ui, &split_content(&self.state.response));
                         });
                     }
                 }

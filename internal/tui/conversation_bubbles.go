@@ -53,9 +53,52 @@ func renderAgentBubble(name, think, spoken string, showThink bool) string {
 	}
 	if spoken != "" {
 		b.WriteByte('\n')
-		b.WriteString(renderAgentMentions(spoken))
+		b.WriteString(renderAgentBody(spoken))
 	}
 	return agentBubbleStyle.Render(b.String())
+}
+
+// renderAgentBody paints the spoken half of an agent bubble. Prose keeps the
+// mention highlighting it always had; a fenced block becomes its own region —
+// markers dimmed, body painted — so the code and paths the voice gate holds
+// out of speech still reach the user as content to read and copy
+// (send-code-blocks-and-paths-20261204-223706). The fence rules mirror
+// voiceGate: an odd count of ``` on a line opens or closes a region, an even
+// count is an inline span. The fence text itself is kept, so what the user
+// selects still matches what the model wrote.
+func renderAgentBody(spoken string) string {
+	if !strings.Contains(spoken, "```") {
+		return renderAgentMentions(spoken)
+	}
+	lines := strings.Split(spoken, "\n")
+	out := make([]string, 0, len(lines))
+	prose := make([]string, 0, len(lines))
+	flushProse := func() {
+		if len(prose) > 0 {
+			out = append(out, renderAgentMentions(strings.Join(prose, "\n")))
+			prose = prose[:0]
+		}
+	}
+	inFence := false
+	for _, line := range lines {
+		if markers := strings.Count(line, "```"); markers > 0 {
+			flushProse()
+			if markers%2 == 1 {
+				inFence = !inFence
+				out = append(out, codeFenceStyle.Render(line))
+				continue
+			}
+			out = append(out, codeBlockStyle.Render(line))
+			continue
+		}
+		if inFence {
+			out = append(out, codeBlockStyle.Render(line))
+			continue
+		}
+		prose = append(prose, line)
+	}
+	flushProse()
+	return strings.Join(out, "\n")
 }
 
 func renderAgentMentions(text string) string {
