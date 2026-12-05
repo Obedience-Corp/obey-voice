@@ -498,6 +498,12 @@ providers keep their own session history without speaker identity, so Obey
 Voice keeps the shared transcript itself and records each reply, including an
 interrupted one, under the persona that gave it.
 
+A persona's tool work stays in its own context, on every backend. Another
+persona receives what it said and the pictures it showed, never its tool
+calls or tool output, and a reply that was only tool calls is left out. The
+saved transcript keeps everything. A persona that needs to know about timers
+another persona set can list them with the timer tool.
+
 If no Ollama, Codex, Muse Spark, or Obey persona is enabled, such a
 conversation stays with its persona: every input, including the persona's name
 alone or another persona's name, goes to the model, and its prompts carry no

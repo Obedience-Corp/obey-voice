@@ -1,6 +1,7 @@
 package personaruntime
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -257,7 +258,20 @@ func TestLocalConversationWithAToolRoundSendsOllamaWhatItWasSentBefore(t *testin
 	if n := countTurns(turns, read); n != 2 {
 		t.Fatalf("recorded %d read_file results: %+v", n, turns)
 	}
-	assertRequestGolden(t, "tool_local_conversation_requests.golden", c.requests())
+	// Ember's file read stays in Ember's context: Scout is not sent it, and
+	// Ember still has it after the conversation comes back.
+	sent := c.requests()
+	for i, body := range sent {
+		scout := bytes.Contains(body, []byte("You are Scout"))
+		read := bytes.Contains(body, []byte("vault code is cobalt"))
+		if scout && read {
+			t.Fatalf("request %d sent Scout Ember's tool result", i+1)
+		}
+		if !scout && i >= 3 && !read {
+			t.Fatalf("request %d: Ember lost its own tool result", i+1)
+		}
+	}
+	assertRequestGolden(t, "tool_local_conversation_requests.golden", sent)
 }
 
 func TestJobResultForAnOllamaPersonaIsDeliveredAndRecordedOnce(t *testing.T) {
