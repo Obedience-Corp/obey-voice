@@ -103,6 +103,19 @@ type OllamaBrain struct {
 	budgetWarned     bool
 	archive          continuity.Store
 	contextHighWater int
+	// recall is the recall block for the current user turn, set once per turn
+	// so a tool loop's requests keep the same prefix. inputs counts user
+	// messages and history loads, which start a new turn.
+	recall struct {
+		inputs uint64
+		set    bool
+		notes  string
+	}
+	inputs uint64
+	// workerNotes are the archive notes as they stood when this worker last
+	// summarized its context: the record of the results the summary replaced.
+	// They stay the same until the next summary.
+	workerNotes string
 	// speakerNames resolves stable speaker ids when building chat messages.
 	speakerNames      SpeakerNames
 	groupSpeakers     []string           // public names in imported shared history; guarded by stateMu

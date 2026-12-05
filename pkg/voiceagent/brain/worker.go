@@ -40,3 +40,12 @@ func WorkerStreamOptions(toolsEnabled bool) StreamOptions {
 		RouterToolsPolicy:   RouterToolsLegacy,
 	}
 }
+
+// compactionTurn is /compact's summarize turn, which is sent the archive
+// notes as they stand. A worker also omits the turn instruction, but is sent
+// only the notes from its last summary: the results since are in its context
+// whole, and notes changed by every result, placed before its task, would make
+// each request rewrite the last.
+func (o StreamOptions) compactionTurn() bool {
+	return o.OmitTurnInstruction && o.TransientHistory
+}

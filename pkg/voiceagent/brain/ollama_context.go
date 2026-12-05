@@ -224,7 +224,7 @@ func (o *OllamaBrain) promptBytes(skillCtx string) int {
 	}
 	n += o.carriedLineBytes()
 	for _, m := range o.history {
-		n += len(m.Content) + 16
+		n += len(m.Content) + len(m.Thinking) + 16
 		if len(m.ToolCalls) > 0 {
 			encoded, _ := json.Marshal(m.ToolCalls)
 			n += len(encoded)
