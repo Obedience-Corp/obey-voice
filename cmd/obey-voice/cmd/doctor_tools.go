@@ -25,9 +25,17 @@ func customToolDiags(cfg *config.Config, custom *brain.CustomTools) []config.Dia
 	for _, tool := range custom.Tools() {
 		names = append(names, tool.Name)
 	}
-	d.Detail = fmt.Sprintf("none (tools folder %s)", custom.Dir())
+	where := fmt.Sprintf("tools folder %s", custom.Dir())
+	if file := custom.MCPFile(); file != "" {
+		where += fmt.Sprintf(", MCP servers %s", file)
+	}
+	d.Detail = fmt.Sprintf("none (%s)", where)
 	if len(names) > 0 {
-		d.Detail = fmt.Sprintf("%d loaded: %s (tools folder %s)", len(names), strings.Join(names, ", "), custom.Dir())
+		d.Detail = fmt.Sprintf("%d loaded: %s (%s)", len(names), strings.Join(names, ", "), where)
+	}
+	if warning := custom.TooMany(); warning != "" {
+		d.Severity = config.SeverityWarn
+		d.Detail += "; " + warning
 	}
 	if problems := custom.Problems(); len(problems) > 0 {
 		d.Severity = config.SeverityWarn

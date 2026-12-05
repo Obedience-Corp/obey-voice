@@ -800,10 +800,89 @@ when the assistant starts, so a change takes effect at the next start. A file
 that cannot be used is left out, the reason is printed at start, and the
 assistant starts without it.
 
+### MCP servers
+
+Tools can also come from [MCP](https://modelcontextprotocol.io) servers.
+Add one with the command its own instructions give:
+
+```sh
+obey-voice mcp add fs -- npx -y @modelcontextprotocol/server-filesystem ~/notes
+obey-voice mcp add github --env GITHUB_PERSONAL_ACCESS_TOKEN --tool get_issue -- github-mcp-server stdio
+obey-voice mcp list
+obey-voice mcp remove fs
+obey-voice serve restart   # the running assistant picks up a change at its next start
+```
+
+`mcp add` starts the server once, lists the tools it offers, and adds it only
+if it starts (`--no-check` adds it without starting it). `--env NAME=VALUE`
+sets a variable for the server; `--env NAME` alone copies the current value of
+`NAME`, which keeps a secret out of shell history. `--tool` offers only the
+tools named, `--cwd` sets the folder it starts in, and `--replace` replaces a
+server of the same name. `mcp list` names each server's variables, never their
+values.
+
+The servers are kept in `mcp.json` beside `config.yaml`
+(`~/.obey/agents/voice/obey-voice/mcp.json`, or `<slug>/mcp.json` for a
+product). The file uses the `mcpServers` shape other MCP clients use, so a
+server's entry can usually be copied from its own instructions.
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "command": "github-mcp-server",
+      "args": ["stdio"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" },
+      "tools": ["search_issues", "get_issue"]
+    },
+    "fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/notes"]
+    }
+  }
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `command`, `args` | The server program and its arguments. Only local servers, spoken to over standard input and output, are supported so far; an entry with only a `url` is reported and left out. |
+| `env` | Optional. Variables set for the server, on top of the assistant's own. |
+| `cwd` | Optional. The folder the server starts in. |
+| `tools` | Optional. The only tools of the server offered. Without it, all of them. |
+| `disabled` | Optional. `true` leaves the server out. |
+
+A value written `${NAME}` is read from the assistant's environment, and a
+server whose variable is not set is left out and reported. A service started
+at login does not get variables set in a shell profile, so a secret can also
+be written in `env` directly; keep the file readable only by you
+(`chmod 600 mcp.json`). The assistant never prints the file's values.
+
+A server's tools are named `<server>__<tool>` (`github__get_issue`), with any
+character other than a letter, digit, `-` or `_` made `_`. They follow the
+folder's tools, by server name and then tool name, and are offered and
+withheld exactly where other custom tools are. A call gets the same time limit
+and 16 KiB output cap. What the server checks is up to the server; the
+assistant only checks that required arguments are present. Text in a result
+is what the model reads; an image or other content is named, not shown.
+
+Servers are started once, when the assistant starts, and stay running: a
+change of model or persona reuses them. A server that does not start within
+30 seconds is left out and reported, and the assistant starts without it. One
+that stops is started again at its next call, waiting 2 seconds after a
+failed restart and doubling the wait up to 2 minutes. Its tools are read once,
+at start, so a server's new tools appear at the next start.
+
+Past 20 custom tools in all, `doctor` and the start-up log warn that a small
+local model may choose among them badly. All of them are still offered.
+
+These servers are for the local Ollama provider. A provider that runs its own
+tools, such as `claude` or `codex`, keeps the MCP servers configured for it
+and is not given these.
+
 ### Checking and trying tools
 
 ```sh
-obey-voice tools                      # every tool, where it came from, and files that did not load
+obey-voice tools                      # every tool, where it came from, and what did not load (starts MCP servers)
 obey-voice tools run lights state=on  # run a custom tool as a turn would
 obey-voice doctor                     # the custom-tools row names files that did not load
 ```

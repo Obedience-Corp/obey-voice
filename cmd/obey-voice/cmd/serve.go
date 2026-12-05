@@ -318,6 +318,7 @@ func runServe(ctx context.Context, cfg *config.Config, state *serveRestartState)
 		return err
 	}
 	defer switcher.selector.Close()
+	defer brain.CloseMCPServers()
 	wireCompact(p, cfg, switcher.boundConfig, ref.sess, bus)
 	if state.sessionID != "" {
 		if err := switcher.resume(ctx, state.sessionID); err != nil {

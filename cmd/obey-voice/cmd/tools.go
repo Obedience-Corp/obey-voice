@@ -49,6 +49,16 @@ asking first, and with everything your user account may do. Only the tools
 folder is read, never the working directory. Changes take effect the next
 time the assistant starts.
 
+Tools also come from MCP servers; add one with "mcp add". They are kept
+in mcp.json beside config.yaml, in
+the "mcpServers" shape other MCP clients use. Each server is a local
+program, started with "command", "args", "env" and optionally "cwd"; its
+tools are named <server>__<tool>. A server's "tools" list, when given, is
+the only tools of it offered, and "disabled": true leaves it out. A value
+written ${NAME} is read from the environment. Put secrets in "env" and
+keep the file readable only by you: the assistant never prints it.
+Listing the tools starts the servers.
+
 Custom tools are offered by the local Ollama provider. The other providers
 run their own tools.`,
 		Args:          cobra.NoArgs,
