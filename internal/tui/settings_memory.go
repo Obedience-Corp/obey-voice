@@ -10,8 +10,11 @@ func (m settingsModel) memoryRows() []settingRow {
 	if m.cfg.BrainProvider != "ollama" {
 		return nil
 	}
-	sizes := []int{8192, 16384, 32768}
-	labels := []string{"8k", "16k", "32k"}
+	sizes := config.ConversationMemorySizes
+	labels := make([]string, len(sizes))
+	for i, size := range sizes {
+		labels[i] = memoryLabel(size)
+	}
 	current := -1
 	value := fmt.Sprintf("Custom (%d / %d)", m.cfg.OllamaNumCtx, m.cfg.ContinuityNumCtxCeil)
 	for i, size := range sizes {
@@ -21,7 +24,7 @@ func (m settingsModel) memoryRows() []settingRow {
 		}
 	}
 	return []settingRow{{key: "ollama_num_ctx", name: "Conversation memory", kind: rowChoice, value: value, options: labels, current: current, applies: appliesNextConversation,
-		help: "How much the conversation remembers. Sets its window and ceiling together; workers keep their own window.",
+		help: "How much the conversation remembers. Sets its window and ceiling together; workers keep their own window. On CUDA, Vulkan or CPU a larger window takes more memory and is lowered to the model's maximum. A model on Ollama's MLX runner always uses its own full window.",
 		set: func(m *settingsModel, i int) tea.Cmd {
 			if i < 0 || i >= len(sizes) {
 				return nil
@@ -39,4 +42,11 @@ func (m settingsModel) memoryRows() []settingRow {
 			m.message = "Conversation memory saved; applies to the next conversation"
 			return nil
 		}}}
+}
+
+func memoryLabel(tokens int) string {
+	if tokens >= 1<<20 && tokens%(1<<20) == 0 {
+		return fmt.Sprintf("%dM", tokens>>20)
+	}
+	return fmt.Sprintf("%dk", tokens>>10)
 }
