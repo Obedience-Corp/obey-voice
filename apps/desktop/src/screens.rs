@@ -1,6 +1,7 @@
 //! Screen routing and shared controls. Each workflow owns its rendering module.
 mod audio_output;
 mod chat;
+mod chat_content;
 mod diagnostics;
 mod dialogs;
 mod home;
