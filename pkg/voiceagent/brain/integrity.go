@@ -151,3 +151,10 @@ func (o *OllamaBrain) emitContinuityTruncated(r IntegrityResult) {
 		evt.DoneReason, evt.PromptTokens, evt.GenTokens, evt.MidSentence)
 	o.emitContinuity(evt)
 }
+
+// windowFull reports whether a truncated reply ran out of context rather than
+// reaching its output limit. An unknown window counts as full.
+func (o *OllamaBrain) windowFull(r IntegrityResult) bool {
+	numCtx := o.effectiveNumCtx()
+	return numCtx <= 0 || r.PromptTokens+r.GenTokens >= numCtx-continuityPromptMargin
+}
