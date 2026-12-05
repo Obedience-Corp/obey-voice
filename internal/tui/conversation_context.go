@@ -94,7 +94,7 @@ func (m conversationModel) contextMeter(width int) string {
 		if soft <= 0 {
 			soft = window * 8 / 10
 		}
-		label += fmt.Sprintf(" · %.0f%%", 100*float64(m.contextBudget.EstTokens)/float64(window))
+		label += " · " + contextPercent(m.contextBudget.EstTokens, window)
 		if hard <= 0 {
 			hard = window * 9 / 10
 		}
@@ -129,8 +129,18 @@ func (m conversationModel) contextMeter(width int) string {
 		case m.compactStage != "":
 			label = "compact " + m.compactStage
 		case m.contextKnown:
-			label = fmt.Sprintf("Context %.0f%%", 100*float64(m.contextBudget.EstTokens)/float64(window))
+			label = "Context " + contextPercent(m.contextBudget.EstTokens, window)
 		}
 	}
 	return style.Render(ansi.Truncate(label, width, "…"))
+}
+
+// contextPercent rounds to whole percent, except that a conversation with any
+// context in a large window reads <1% rather than an empty 0%.
+func contextPercent(used, window int) string {
+	pct := 100 * float64(used) / float64(window)
+	if used > 0 && pct < 0.5 {
+		return "<1%"
+	}
+	return fmt.Sprintf("%.0f%%", pct)
 }

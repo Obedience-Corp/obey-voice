@@ -17,3 +17,14 @@ func TestContextTokensNamesMillions(t *testing.T) {
 		}
 	}
 }
+
+func TestContextPercentShowsAnyUse(t *testing.T) {
+	for _, c := range []struct {
+		used, window int
+		want         string
+	}{{0, 1048576, "0%"}, {3600, 1048576, "<1%"}, {8000, 1048576, "1%"}, {16384, 32768, "50%"}} {
+		if got := contextPercent(c.used, c.window); got != c.want {
+			t.Errorf("contextPercent(%d, %d) = %q, want %q", c.used, c.window, got, c.want)
+		}
+	}
+}
