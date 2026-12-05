@@ -41,12 +41,12 @@ func newPromptHarness(t *testing.T) *promptHarness {
 
 func (h *promptHarness) setCatTimer() {
 	h.t.Helper()
-	r := h.turn(false, "In a minute, draw me a cat.", replies(batch(timerToolCall("action", "set", "in", "1m", "prompt", "draw a cat"))))
+	r := h.turn(false, "In a minute, draw me a cat.", replies(batch(timerToolCall("action", "set", "in", "1m", "prompt", "draw a cat")), said("Done.")))
 	if r.err != nil {
 		h.t.Fatal(r.err)
 	}
-	if want := []string{"Scheduled in 1 minute: draw a cat."}; !slices.Equal(r.spoken, want) {
-		h.t.Fatalf("spoken = %q, want %q", r.spoken, want)
+	if !timerSaid(r, "Scheduled in 1 minute: draw a cat.") {
+		h.t.Fatalf("spoken = %q, results %q", r.spoken, timerResults(r))
 	}
 	n := len(r.added)
 	if n < 2 || !strings.Contains(r.added[n-2].Content, "do not carry it out now") {

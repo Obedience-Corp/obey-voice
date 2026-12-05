@@ -125,14 +125,11 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 
 		rounds := newToolRounds(o.cfg, opts)
 		workerAvailable := opts.canHandOff()
-		// With job control or timers on, the call ends the turn wherever it
-		// appears; the host decides what it does.
+		// With job control on, the call ends the turn wherever it appears;
+		// the host decides what it does.
 		var endAt []string
 		if o.catchesJobControl() {
 			endAt = append(endAt, jobControlToolName)
-		}
-		if o.catchesTimer() {
-			endAt = append(endAt, timerToolName)
 		}
 		inspectedLocally := false
 		// exchanged is set once a tool round is in history; a later hand-off
@@ -409,11 +406,6 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				repetitionAllowed = true
 			}
 			err = output.FinishSpeech(err)
-			if err != nil && ctx.Err() == nil && hostCall == timerToolName {
-				call := TimerCall{Refusal: TimerIncomplete, Spoken: o.spokenBeforeControl(output)}
-				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: TimerRoute, Timer: &call}
-				return
-			}
 			if err != nil && ctx.Err() == nil && controlCalled {
 				control := JobControl{Refusal: JobControlIncomplete, Spoken: o.spokenBeforeControl(output)}
 				done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err), Recovered: true, Route: JobControlRoute, JobControl: &control}
@@ -441,16 +433,10 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				done <- StreamResult{Err: fmt.Errorf("tools are disabled for group discussion"), Recovered: true}
 				return
 			}
-			// A batch with a job_control or timer call runs nothing: not the
-			// call, not its siblings, not a hand-off, and no retry is asked
-			// for. The turn ends at the call, refused unless this very request
-			// offered it; the host acts on a decoded call.
-			if hostCall == timerToolName {
-				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
-				call := decodeTimer(toolCalls, offersTool(offered, timerToolName), complete, o.spokenBeforeControl(output))
-				done <- StreamResult{Route: TimerRoute, Timer: &call}
-				return
-			}
+			// A batch with a job_control call runs nothing: not the call, not
+			// its siblings, not a hand-off, and no retry is asked for. The turn
+			// ends at the call, refused unless this very request offered it;
+			// the host acts on a decoded call.
 			if controlCalled {
 				complete := output.Usage.Complete && output.Usage.DoneReason != "length"
 				control := decodeJobControl(toolCalls, offersTool(offered, jobControlToolName), complete, o.spokenBeforeControl(output))
@@ -560,6 +546,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					return
 				}
 				rounds.observe(toolCalls, results)
+				if sess.timerCalls >= maxTimerCallsPerTurn {
+					rounds.timersSpent()
+				}
 				if ranWork(toolCalls) {
 					responseLimit.refill()
 				}
@@ -577,6 +566,16 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			// spoken recovery line.
 			raw := stripReplyConventions(o.cfg.AgentName, output.RawText())
 			cleaned := cleanForVoice(stripHistoricalAssistantMarkers(raw))
+			if !hasSpeakableContent(cleaned) && len(sess.timerLines) > 0 && !finalAnswer {
+				// The timers were changed; say so rather than that the
+				// model lost its thread.
+				raw = strings.Join(sess.timerLines, " ")
+				cleaned = cleanForVoice(raw)
+				if err := sendChunk(ctx, out, raw); err != nil {
+					done <- StreamResult{Err: err}
+					return
+				}
+			}
 			if finalAnswer && (!output.Usage.Complete || output.Usage.DoneReason == "length" || !hasSpeakableContent(cleaned)) {
 				done <- StreamResult{Err: rounds.stopErr("model returned an empty or incomplete final answer"), Recovered: ctx.Err() == nil}
 				return

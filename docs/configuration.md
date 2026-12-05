@@ -1179,13 +1179,18 @@ acting, and what it says, is in [A persona controlling its own jobs](delegation.
 `voice_timers: true`, the default, offers a speaking Ollama persona on the
 direct router a `timer` tool. With it the persona can set a timer ("in 10
 minutes"), a reminder ("at 3pm", "tomorrow 9am"), read out the pending ones,
-or cancel one by its number or label. Obey Voice, not the model, reads the
-time, so the model never works out a date. The turn ends at the call and Obey
-Voice says what happened in one fixed line, such as "Timer set for 10
-minutes." or "Reminder set for 3:00 PM tomorrow: call the vet." The
-conversation keeps the call and its result as a tool call, so the persona later
-reads that it used the tool, not a confirmation it could repeat. Turns that
-offer the tool carry the local date and time beside your message.
+change one, or cancel one by its number or label. Asking to move, rename,
+extend or shorten a timer, or change its prompt, edits it in place: it keeps
+its number ("Moved the reminder for tea to 3:15 PM."). A new length counts
+from now. Obey Voice, not the model, reads the time, so the model never works
+out a date. A timer call runs like any other tool: Obey Voice carries it out
+and hands the persona what happened ("Timer set for 10 minutes: tea. Timer 1
+is set, due 4:10 PM."), and the persona can make more calls, timers or
+anything else, before it answers. You hear the persona's answer, not a
+separate confirmation; if it says nothing after setting timers, you hear what
+the calls did. One turn may make at most 30 timer calls; after that the
+persona is asked to answer. Turns that offer the tool carry the local date and
+time beside your message.
 
 Pending timers are kept in `timers.json` in the config directory, so they
 survive a restart. When one comes due, a notice shows in the chat at once, and
@@ -1198,8 +1203,8 @@ notice shows.
 
 A timer can also carry a prompt: something to do when it comes due, such as
 "in 10 minutes, draw me a cat" or "at 9am, summarize the news". The persona
-passes your request as the tool's `prompt`, and Obey Voice says "Scheduled in
-10 minutes: draw a cat." When it comes due, the notice shows ("Scheduled
+passes your request as the tool's `prompt`, and Obey Voice tells it
+"Scheduled in 10 minutes: draw a cat." When it comes due, the notice shows ("Scheduled
 prompt: draw a cat.") and, at the next pause, the prompt runs as a turn of its
 own. The chat shows it under ⏰ Scheduled rather than as your words. It is
 answered by the persona that set it, even if you have switched since, and the
@@ -1210,6 +1215,21 @@ cannot keep setting itself again. One that fell due while the app was closed
 runs once when the app starts, labelled with the time it was due. A prompt
 that has come due but not yet run, because the app was quit before the
 pause, or Esc stopped it, does not run again.
+
+Several timers can be set, edited or cancelled in one request ("tea in 10
+minutes and laundry at 5"): the persona can make several calls, or set a list
+of timers in one call ("Set 2 timers: tea and laundry."). In a list, one that
+cannot be read is named and the rest are still set. A timer can
+also repeat: "every 15 minutes for the next 5 hours", "every hour until 6pm"
+or "every 2 hours starting at 9am, three times". A repeating timer is one timer with one
+number: it is listed once with its schedule, cancelling it stops the rest, and
+editing its time moves its next time, with the rest following on from that.
+Its label and prompt go with it each time. It can repeat at most once a
+minute. The timers one turn sets may go off at most 100 times in all; a
+repeat given no end goes off as many times as that leaves. Times missed while the app was closed
+are announced once, and the repeat still ends when it said it would. When a
+repeating prompt's last turn has not run yet, the next time does not queue
+another one behind it.
 
 The same tool runs a stopwatch, for timing something you are doing rather
 than being told when time is up: "time my run" starts one, and "stop the

@@ -74,18 +74,12 @@ type turnMetrics struct {
 	// routedNote is saved with the routed reply as its host note, for the
 	// model only; it is never spoken or shown.
 	routedNote string
-	// routedTool is the host-handled tool call a routed reply settled. It is
-	// saved before the reply as the model's call and its result, so later
-	// turns read the action as a tool call, not as words to repeat.
-	routedTool *routedToolCall
 	// controlTurn is what a live turn froze for a job_control call, and
 	// jobControl is the call or refusal its model request ended at.
 	controlTurn *controlTurn
 	jobControl  *brain.JobControl
-	// timerCall is the timer call or refusal its model request ended at.
-	timerCall *brain.TimerCall
-	// controlSpoken marks a job control's or timer call's preamble already
-	// spoken as it streamed.
+	// controlSpoken marks a job control's preamble already spoken as it
+	// streamed.
 	controlSpoken bool
 	// recognized is the recognizer's text of this voice input when a
 	// corrector changed it.
