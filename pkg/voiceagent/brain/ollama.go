@@ -210,7 +210,8 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 	// Verify model exists. The probe uses its own timeout-bounded client so a
 	// reachable-but-hung host can't block startup; chat requests keep the
 	// untimed default client since generations can run long.
-	probe := api.NewClient(base, probeClient)
+	recordingClient, tags := recordingTags(probeClient)
+	probe := api.NewClient(base, recordingClient)
 	probeCtx, cancel := context.WithTimeout(parent, 5*time.Second)
 	models, err := probe.List(probeCtx)
 	cancel()
@@ -234,6 +235,8 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 			return nil, err
 		}
 		cfg = resolved
+	} else if listed, ok := tags.model(cfg.OllamaModel); ok && !cfg.IsWorker {
+		cfg = conversationWindow(parent, probe, listed, cfg)
 	}
 
 	workDir := config.WorkDirFrom(cfg)

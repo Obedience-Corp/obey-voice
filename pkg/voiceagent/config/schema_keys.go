@@ -377,9 +377,9 @@ func brainKeys() []KeySpec {
 			Help: "Where Ollama is running. Point it at another machine to answer from there.",
 		},
 		{
-			Key: "ollama_num_ctx", Type: TypeInt, Default: 32768, Unit: "tokens", Min: num(0), Max: num(131072),
+			Key: "ollama_num_ctx", Type: TypeInt, Default: 32768, Unit: "tokens", Min: num(0),
 			Group: GroupBrain, Title: "Conversation memory",
-			Help: "How much of this conversation the talk model sees (8k / 16k / 32k). 32k is a real session. 0 uses the server's size and can drop the persona from the top.",
+			Help: "How much of this conversation the talk model sees. 32k is a real session. Above 32k the conversation keeps every turn until the window fills. On CUDA, Vulkan or CPU a larger window takes more memory and is lowered to the model's maximum; a model on Ollama's MLX runner always uses its own full window. 0 uses the server's size and can drop the persona from the top.",
 		},
 		{
 			Key: "ollama_num_parallel", Type: TypeInt, Default: 1, Unit: "requests", Min: num(1), Max: num(64),
@@ -436,7 +436,7 @@ func brainKeys() []KeySpec {
 		{Key: "continuity_soft_limit_ratio", Type: TypeFloat, Default: 0.80, Min: num(0), Max: num(0.9), Group: GroupBrain, Title: "Context compact threshold", Help: "Prompt estimate fraction that triggers compaction. Zero disables the budget trigger."},
 		{Key: "continuity_compact_filler", Type: TypeBool, Default: false, Group: GroupBrain, Title: "Speak before compacting", Help: "Say a brief filler before automatic conversation compaction. Off by default; the TUI meter is the signal."},
 		{Key: "continuity_recovery_max", Type: TypeInt, Default: 2, Min: num(0), Max: num(2), Group: GroupBrain, Title: "Continuation attempts", Help: "Maximum continuation requests after a truncated Ollama response. Zero disables recovery."},
-		{Key: "continuity_num_ctx_ceil", Type: TypeInt, Default: 32768, Min: num(8192), Max: num(32768), Group: GroupBrain, Title: "Conversation memory ceiling", Help: "Highest talk window under pressure. Keep equal to conversation memory unless you start smaller and want it to grow."},
+		{Key: "continuity_num_ctx_ceil", Type: TypeInt, Default: 32768, Min: num(8192), Group: GroupBrain, Title: "Conversation memory ceiling", Help: "Highest talk window under pressure. Keep equal to conversation memory unless you start smaller and want it to grow."},
 		{Key: "voice_worker_num_ctx", Type: TypeInt, Default: 0, Unit: "tokens", Min: num(0), Group: GroupBrain, Title: "Worker memory", Help: "Context window for Ollama background jobs. 0 uses the selected worker model's advertised capacity (128k if unavailable). Set a token count to override it. Workers compact automatically at the continuity soft limit, independently of conversation memory."},
 	}
 }

@@ -31,7 +31,7 @@ func TestConversationMemoryPreservesConfigAndSetsBothLimits(t *testing.T) {
 	if !strings.Contains(string(data), "# small machine") || !strings.Contains(string(data), "tts_provider: kokoro") {
 		t.Fatalf("unrelated config changed:\n%s", data)
 	}
-	if err := SetConversationMemory(262144); err == nil {
+	if err := SetConversationMemory(300000); err == nil {
 		t.Fatal("invalid preset accepted")
 	}
 	after, _ := os.ReadFile(ConfigFile())

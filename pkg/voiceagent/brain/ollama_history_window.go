@@ -70,6 +70,11 @@ func (o *OllamaBrain) historyTrimStart() int {
 		highTurns := min(o.cfg.MaxHistory, archiveHistoryTurnsHigh)
 		lowTurns := min(archiveHistoryTurnsLow, max(1, highTurns/2))
 		byTokens := o.BoundedByTokens()
+		// A window larger than the default holds the conversation until
+		// tokens fill it.
+		if byTokens && o.effectiveNumCtx() > turnMarkWindow {
+			return 0
+		}
 		if (byTokens || len(o.history) <= high) && userTurns(o.history) <= highTurns {
 			return 0
 		}

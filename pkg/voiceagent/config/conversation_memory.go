@@ -1,12 +1,21 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
+
+// ConversationMemorySizes are the conversation windows Settings offers, in
+// tokens. A model on Ollama's MLX runner uses its own window whatever is
+// chosen; elsewhere the window is set aside in memory and lowered to the
+// model's maximum.
+var ConversationMemorySizes = []int{8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576}
 
 // SetConversationMemory changes the floor and ceiling in one locked, atomic
 // replacement. The existing surgical writer preserves comments and other keys.
 func SetConversationMemory(tokens int) error {
-	if tokens != 8192 && tokens != 16384 && tokens != 32768 {
-		return fmt.Errorf("conversation memory must be 8192, 16384 or 32768")
+	if !slices.Contains(ConversationMemorySizes, tokens) {
+		return fmt.Errorf("conversation memory must be one of %v tokens", ConversationMemorySizes)
 	}
 	fileWriteMu.Lock()
 	defer fileWriteMu.Unlock()

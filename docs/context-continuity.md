@@ -328,7 +328,7 @@ degraded. Cancellation stops recovery without another fallback utterance.
 | `continuity_compact_filler` | `false` | Speak before automatic compaction. |
 | `continuity_integrity_enabled` | `true` | Detect truncated completions. |
 | `continuity_recovery_max` | `2` | Bounded continuation attempts; `0` preserves detection-only behavior. |
-| `continuity_num_ctx_ceil` | `32768` | Opt-in adaptive context ceiling, at most `32768`. |
+| `continuity_num_ctx_ceil` | `32768` | Opt-in adaptive context ceiling. |
 
 The conversation window and adaptive ceiling default to `32768`. Existing
 explicit settings are preserved. With an 8k floor and a larger configured
@@ -353,6 +353,19 @@ Ollama conversations default to a 32k window with a matching 32k ceiling and
 `max_history: 40` as its history setting. With the context archive on, the
 turn marks above (12 and 6) and the token budget bound the window; the
 80-message mark applies only with the budget trigger off.
+
+Settings offers conversation memory from 8k to 1M. In a window above 32k the
+turn marks do not apply: the conversation keeps every turn until the token
+budget compacts it. The window is fitted to the conversation's model when the
+conversation starts:
+
+- A model on Ollama's MLX runner holds its whole advertised context whatever
+  window is asked for, so the conversation uses that window.
+- On other runners (CUDA, Vulkan, Metal or CPU through llama.cpp) the server
+  sets aside memory for the window a model loads with. The configured window
+  stands, lowered to the model's maximum when it asks for more.
+- Native audio input keeps its 32k admission bound.
+
 Workers use `voice_worker_num_ctx`:
 the default `0` resolves the worker model's advertised window, with a 128k fallback
 when metadata is absent. Positive values select an independent worker window,
