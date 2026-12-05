@@ -262,6 +262,9 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 		for _, problem := range custom.Problems() {
 			fmt.Fprintf(os.Stderr, "obey-voice: custom tool not loaded: %s: %s\n", problem.Source, problem.Reason)
 		}
+		if warning := custom.TooMany(); warning != "" {
+			fmt.Fprintf(os.Stderr, "obey-voice: %s\n", warning)
+		}
 	}
 	keepAlive := keepAliveOrDefault(cfg.OllamaKeepAlive)
 	installed := installedModels(models.Models)

@@ -154,6 +154,13 @@ func ToolsDir() string {
 	return filepath.Join(configDir, "tools")
 }
 
+// MCPFile returns <configDir>/mcp.json, the MCP servers whose tools the
+// local model is offered. Like the tools folder, it is never read from a
+// working directory.
+func MCPFile() string {
+	return filepath.Join(configDir, "mcp.json")
+}
+
 // homeDir reports the home the install root and "~" paths derive from. A
 // variable so a test can drive the branch where the OS has none to report.
 // A test binary never gets the HOME it started with, so a test that skips

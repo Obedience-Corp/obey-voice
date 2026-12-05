@@ -49,6 +49,9 @@ type customTool struct {
 	// timeout is the tool's own limit; zero uses the session's.
 	timeout time.Duration
 	def     api.Tool
+	// check replaces args.Validate for a tool whose schema Args cannot
+	// hold, such as an MCP server's.
+	check func(args map[string]any) error
 	// run carries out a call whose arguments have been checked.
 	run func(ctx context.Context, workDir string, args map[string]any) customRun
 }
@@ -66,39 +69,51 @@ type customRun struct {
 
 // CustomTools is the tools a product and its user added to the built-in
 // ones, in the order they are offered: the product's sorted by name, then the
-// folder's sorted by name. It is loaded once, at start, because the tool list
-// is part of the prompt Ollama caches.
+// folder's sorted by name, then each MCP server's, by server and tool name.
+// It is loaded once, at start, because the tool list is part of the prompt
+// Ollama caches.
 type CustomTools struct {
 	dir      string
+	mcpFile  string
 	tools    []*customTool
 	problems []ToolProblem
+	taken    map[string]string
 }
 
-// CustomToolsFor loads the running product's tools and its install's tools
-// folder.
+// ManyCustomTools is the number of custom tools past which a small local
+// model is likely to choose among them badly. Past it the assistant warns
+// and still offers them all.
+const ManyCustomTools = 20
+
+// CustomToolsFor loads the running product's tools, its install's tools
+// folder, and the tools of the servers in its mcp.json. The servers are
+// started the first time and stay running for the process.
 func CustomToolsFor() *CustomTools {
-	return LoadCustomTools(config.CurrentProduct().Tools, config.ToolsDir())
+	c := LoadCustomTools(config.CurrentProduct().Tools, config.ToolsDir())
+	c.addMCP(config.MCPFile())
+	return c
+}
+
+// addMCP starts the servers in the file at path, once per process, and adds
+// their tools.
+func (c *CustomTools) addMCP(path string) {
+	c.mcpFile = path
+	pool := mcpPoolFor(path)
+	pool.start()
+	c.problems = append(c.problems, pool.problems...)
+	for _, tool := range pool.tools() {
+		c.add(tool, tool.source)
+	}
 }
 
 // LoadCustomTools reads a product's tools and the YAML files in dir. A tool
 // that cannot be used is left out and reported; loading never fails. A tool
 // may not take the name of a built-in tool or of a tool loaded before it.
 func LoadCustomTools(product []config.Tool, dir string) *CustomTools {
-	c := &CustomTools{dir: dir}
-	taken := map[string]string{}
-	add := func(tool *customTool, source string) bool {
-		if _, builtin := builtinTools[tool.name]; builtin {
-			c.problems = append(c.problems, ToolProblem{Source: source, Reason: fmt.Sprintf("%s is the name of a built-in tool", tool.name)})
-			return false
-		}
-		if earlier, ok := taken[tool.name]; ok {
-			c.problems = append(c.problems, ToolProblem{Source: source, Reason: fmt.Sprintf("%s is already the name of a tool from %s", tool.name, earlier)})
-			return false
-		}
-		taken[tool.name] = source
+	c := &CustomTools{dir: dir, taken: map[string]string{}}
+	add := func(tool *customTool, source string) {
 		tool.def = toolDefinition(tool.name, tool.description, tool.args)
-		c.tools = append(c.tools, tool)
-		return true
+		c.add(tool, source)
 	}
 
 	sorted := slices.Clone(product)
@@ -124,6 +139,38 @@ func LoadCustomTools(product []config.Tool, dir string) *CustomTools {
 	}
 	slices.SortStableFunc(c.tools[first:], func(a, b *customTool) int { return strings.Compare(a.name, b.name) })
 	return c
+}
+
+// add offers tool unless its name is taken by a built-in tool or one added
+// before it.
+func (c *CustomTools) add(tool *customTool, source string) {
+	if _, builtin := builtinTools[tool.name]; builtin {
+		c.problems = append(c.problems, ToolProblem{Source: source, Reason: fmt.Sprintf("%s is the name of a built-in tool", tool.name)})
+		return
+	}
+	if earlier, ok := c.taken[tool.name]; ok {
+		c.problems = append(c.problems, ToolProblem{Source: source, Reason: fmt.Sprintf("%s is already the name of a tool from %s", tool.name, earlier)})
+		return
+	}
+	c.taken[tool.name] = source
+	c.tools = append(c.tools, tool)
+}
+
+// MCPFile is the mcp.json that was read, or "" when none was.
+func (c *CustomTools) MCPFile() string {
+	if c == nil {
+		return ""
+	}
+	return c.mcpFile
+}
+
+// TooMany says, past ManyCustomTools, that a local model may choose among
+// the custom tools badly. It is "" otherwise.
+func (c *CustomTools) TooMany() string {
+	if c == nil || len(c.tools) <= ManyCustomTools {
+		return ""
+	}
+	return fmt.Sprintf("%d custom tools are offered; past %d a small local model may choose among them badly. Leave some out with a server's \"tools\" list in mcp.json, or remove ones you do not use", len(c.tools), ManyCustomTools)
 }
 
 // Dir is the tools folder that was read.
@@ -268,7 +315,11 @@ func (t *customTool) summary(args map[string]any) string {
 func (t *customTool) call(ctx context.Context, workDir string, args map[string]any, timeout time.Duration) (string, *events.ToolOutcome) {
 	args = plainToolArgs(args)
 	summary := t.summary(args)
-	if err := t.args.Validate(args); err != nil {
+	check := t.args.Validate
+	if t.check != nil {
+		check = t.check
+	}
+	if err := check(args); err != nil {
 		return "error: " + err.Error(), failedToolOutcome(summary, err.Error())
 	}
 	timeout = customToolTimeout(t.timeout, timeout)
