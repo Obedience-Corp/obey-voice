@@ -260,7 +260,7 @@ func TestCustomToolsFollowTheBuiltInOnesInAFixedOrder(t *testing.T) {
 		}
 	}
 	// The hand-off tool comes and goes between rounds, so it stays last.
-	withHandoff := toolNames(withBackgroundWork((&toolSession{routerPolicy: RouterToolsDirect, custom: orderedCustomTools(t)}).tools()))
+	withHandoff := toolNames(withBackgroundWork((&toolSession{routerPolicy: RouterToolsDirect, custom: orderedCustomTools(t)}).tools(), nil))
 	if withHandoff[len(withHandoff)-1] != backgroundWorkTool {
 		t.Fatalf("hand-off tool is not last: %q", withHandoff)
 	}

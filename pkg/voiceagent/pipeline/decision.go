@@ -36,8 +36,9 @@ func (p *Pipeline) startWorkDecision(ctx context.Context, input string, point de
 	}
 	routeCtx := p.routeContext()
 	// Existing jobs and narration have followup semantics that the experimental
-	// work policy does not model. Deterministic controls keep priority.
-	if !routeCtx.TieredWorkers || routeCtx.JobActive || routeCtx.NarrationActive {
+	// work policy does not model. Deterministic controls keep priority. A
+	// persona with its own tools decides itself whether work leaves the turn.
+	if !routeCtx.TieredWorkers || routeCtx.DirectTools || routeCtx.JobActive || routeCtx.NarrationActive {
 		return nil
 	}
 	if kind, _, ok := classifyTurn(input, routeCtx); ok && routeKindSkipsBrain(kind) {
@@ -92,7 +93,7 @@ func (p *Pipeline) takeWorkDecision(ctx context.Context, pending *decisionTurn, 
 		return false
 	}
 	routeCtx := p.routeContext()
-	if !routeCtx.TieredWorkers || routeCtx.JobActive || routeCtx.NarrationActive {
+	if !routeCtx.TieredWorkers || routeCtx.DirectTools || routeCtx.JobActive || routeCtx.NarrationActive {
 		return false
 	}
 	result, ready := pending.attempt.Take()
@@ -109,7 +110,9 @@ func (p *Pipeline) takeWorkDecision(ctx context.Context, pending *decisionTurn, 
 	if !result.Proposal.Accepted {
 		return false
 	}
+	// The persona decides what leaves its turn: a proposal is recorded for
+	// diagnostics and never hands the request to a worker before the persona
+	// reads it.
 	observation.Disposition, observation.Tier = "proposed", string(result.Proposal.Tier)
-	metrics.route = RouteDecision{Kind: RouteSpawn, Tier: config.WorkerTierName(result.Proposal.Tier), ReasonCode: result.Proposal.ReasonCode, Source: "decision"}
-	return true
+	return false
 }

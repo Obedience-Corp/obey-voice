@@ -51,6 +51,8 @@ func TestTierRoutesCrossHTTPBrainPipelineAndAdmission(t *testing.T) {
 			cfg := tierTestConfig()
 			cfg.OllamaHost, cfg.OllamaModel, cfg.MaxHistory = server.URL, "fixture-model", 20
 			cfg.PromptsDir, cfg.WorkDir = t.TempDir(), t.TempDir()
+			// The route tool is an explicit setting under tiered workers.
+			cfg.VoiceRouterTools = string(brain.RouterToolsRouteOnly)
 			cfg.VoiceWorkers.Tiers.Simple.Assignment.Model = serverPrivateModel
 			cfg.VoiceWorkers.Tiers.Simple.Assignment.EndpointRef = &server.URL
 			clone := cfg.VoiceWorkers.Clone()
@@ -62,7 +64,7 @@ func TestTierRoutesCrossHTTPBrainPipelineAndAdmission(t *testing.T) {
 			bus := events.NewBus()
 			jobs := job.NewTable(context.Background())
 			defer jobs.Close()
-			p := &Pipeline{Brain: live, Events: bus, VoiceToolsEnabled: true}
+			p := &Pipeline{Brain: live, Events: bus, VoiceToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsRouteOnly}
 			a := NewAgency(p, jobs, nil, cfg, nil)
 			a.Wire()
 			plans := make(chan *config.WorkerPlan, 1)

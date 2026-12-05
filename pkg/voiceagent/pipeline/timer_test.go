@@ -79,10 +79,10 @@ type timerHarness struct {
 	fired []events.TimerFired
 }
 
-func newTimerHarness(t *testing.T) *timerHarness {
+func newTimerHarness(t *testing.T, opts ...harnessOption) *timerHarness {
 	t.Helper()
 	h := &timerHarness{
-		personaControlHarness: newPersonaControlHarness(t, func(c *config.Config) { c.VoiceTimers = true }),
+		personaControlHarness: newPersonaControlHarness(t, append([]harnessOption{func(c *config.Config) { c.VoiceTimers = true }}, opts...)...),
 		clock:                 &manualClock{now: time.Date(2026, 11, 28, 16, 0, 0, 0, time.UTC)},
 	}
 	sched, err := timers.Open(filepath.Join(t.TempDir(), "timers.json"), h.clock, time.UTC)

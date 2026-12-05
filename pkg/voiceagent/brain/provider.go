@@ -223,6 +223,27 @@ type WorkerTierAvailability struct {
 	Complex bool
 }
 
+// Enabled lists the enabled tiers, lowest first. A nil availability has none.
+func (a *WorkerTierAvailability) Enabled() []config.WorkerTierName {
+	if a == nil {
+		return nil
+	}
+	var tiers []config.WorkerTierName
+	if a.Simple {
+		tiers = append(tiers, config.WorkerTierSimple)
+	}
+	if a.Medium {
+		tiers = append(tiers, config.WorkerTierMedium)
+	}
+	if a.Complex {
+		tiers = append(tiers, config.WorkerTierComplex)
+	}
+	return tiers
+}
+
+// Any reports whether any tier is enabled.
+func (a *WorkerTierAvailability) Any() bool { return len(a.Enabled()) > 0 }
+
 type WorkerFact struct {
 	ID    string
 	Tier  config.WorkerTierName

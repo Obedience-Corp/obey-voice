@@ -20,7 +20,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 )
 
-func TestOptionalDecisionCrossesPipelineAndWorkerAdmission(t *testing.T) {
+func TestOptionalDecisionNeverDispatchesBeforeThePersona(t *testing.T) {
 	for _, mode := range []string{"text", "voice", "off", "early", "late", "error", "unavailable", "settings", "disable", "history", "persona", "conversation", "rewritten", "background", "control", "continuation", "host-closed", "cancelled"} {
 		t.Run(mode, func(t *testing.T) {
 			var modelCalls, decisionCalls, workers atomic.Int32
@@ -168,33 +168,22 @@ func TestOptionalDecisionCrossesPipelineAndWorkerAdmission(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			if (mode == "host-closed" || mode == "cancelled") && modelCalls.Load() != 0 {
+			// With no proposal acted on, a closed job table no longer ends the
+			// turn: the persona answers it.
+			if mode == "cancelled" && modelCalls.Load() != 0 {
 				t.Fatalf("rejected turn made %d speaking calls", modelCalls.Load())
 			}
-			accepted := mode == "text" || mode == "voice" || mode == "early"
-			if accepted {
-				deadline := time.Now().Add(time.Second)
-				for workers.Load() == 0 && time.Now().Before(deadline) {
-					time.Sleep(time.Millisecond)
-				}
-				if workers.Load() != 1 || modelCalls.Load() != 0 {
-					t.Fatalf("workers=%d speaking calls=%d", workers.Load(), modelCalls.Load())
-				}
-				history := b.History()
-				if len(history) != 2 || history[0].Content != input || history[0].Role != "user" || history[1].Role != "assistant" || history[1].Content == "" {
-					t.Fatalf("routed history=%+v", history)
-				}
-			} else {
-				if workers.Load() != 0 || len(jobs.Status()) != 0 {
-					t.Fatal("ineligible decision dispatched work")
-				}
-				wantCalls := int32(2) // route(chat), then tools-free answer
-				if mode == "background" || mode == "continuation" {
-					wantCalls = 1
-				}
-				if mode != "persona" && mode != "control" && mode != "cancelled" && mode != "host-closed" && modelCalls.Load() != wantCalls {
-					t.Fatalf("fallback calls=%d", modelCalls.Load())
-				}
+			// A proposal, even a ready and valid one, is only observed: the
+			// persona reads every request and decides what leaves its turn.
+			if workers.Load() != 0 || len(jobs.Status()) != 0 {
+				t.Fatal("decision dispatched work before the persona")
+			}
+			wantCalls := int32(2) // route(chat), then tools-free answer
+			if mode == "background" || mode == "continuation" {
+				wantCalls = 1
+			}
+			if mode != "persona" && mode != "control" && mode != "cancelled" && modelCalls.Load() != wantCalls {
+				t.Fatalf("persona calls=%d", modelCalls.Load())
 			}
 			if (mode == "off" || mode == "background" || mode == "control" || mode == "continuation") && decisionCalls.Load() != 0 {
 				t.Fatalf("bypass calls=%d", decisionCalls.Load())

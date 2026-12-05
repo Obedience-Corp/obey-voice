@@ -149,7 +149,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		if opts.ToolsEnabled {
 			first := sess.tools()
 			if workerAvailable {
-				first = withBackgroundWork(first)
+				first = withBackgroundWork(first, sess.workerTiers)
 			}
 			o.fitContext(o.roundFitCtx(skillCtx, opts, workerAvailable), estimateMessageTokens(nil, first), 0)
 		}
@@ -161,7 +161,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			if opts.ToolsEnabled && !routedChat && !finalAnswer {
 				tools = sess.tools()
 				if offer = handoff || workOffered; offer {
-					tools = withBackgroundWork(tools)
+					tools = withBackgroundWork(tools, sess.workerTiers)
 					workOffered = true
 				}
 				if imageRepair != "" || routeRetried {

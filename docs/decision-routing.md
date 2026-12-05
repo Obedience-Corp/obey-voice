@@ -1,9 +1,9 @@
 # Optional local decision routing
 
 A decision model can answer “does this request need a worker, and which tier?”
-while Obey Voice performs input admission. If the answer is ready and passes the
-policy, Obey Voice can start the worker without asking the speaking LLM to route
-that request. Otherwise it immediately follows its ordinary speaking-LLM path.
+while Obey Voice performs input admission. The work answer is recorded for
+diagnostics only: it never starts a worker, and the speaking LLM always reads the
+request and decides what to hand off.
 
 The experiment is **off by default**. Voice work, typed work and the addressee
 question have independent switches. The model answers two questions: worker
@@ -36,12 +36,10 @@ flowchart LR
     Input[Final transcript or typed request] --> Admission[Input admission]
     Input -. eligible request .-> Decision[Optional decision model]
     Admission --> Controls[Deterministic controls]
-    Controls --> Check{Ready and valid proposal?}
-    Decision -. never wait .-> Check
-    Check -- yes --> Host[Worker admission]
-    Check -- no --> LLM[Speaking LLM]
+    Controls --> LLM[Speaking LLM]
+    Decision -. recorded, never waited on .-> Events[Decision event]
     LLM --> Reply[Reply]
-    LLM --> Host
+    LLM --> Host[Worker admission]
     Host --> Worker[Configured worker]
     Host --> Ack[Acknowledgement]
     Reply --> TTS[Speech synthesis]
@@ -50,7 +48,13 @@ flowchart LR
 ```
 
 Existing control commands keep priority. Background notifications, continuations,
-active work and narration bypass the optional decision. Rewritten input, changed
+active work and narration bypass the optional decision.
+
+The persona decides what to hand off, so a work proposal no longer starts a
+worker: with the default direct router under tiered workers the work decision
+is not asked, and where tiered mode keeps routing (see [Handing work to a
+tier](delegation.md#handing-work-to-a-tier)) its proposal is recorded as a
+`proposed` decision event and the speaking LLM still reads the request. Rewritten input, changed
 conversation/history/persona/worker settings, cancellation and disabling invalidate
 its result. Worker permissions and queue policy remain enforced by normal worker
 admission.

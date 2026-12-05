@@ -2,6 +2,7 @@ package brain
 
 import (
 	"log"
+	"slices"
 	"strings"
 	"sync"
 
@@ -78,14 +79,17 @@ func NormalizeRouterToolsPolicy(raw string) RouterToolsPolicy {
 	}
 }
 
-// configuredLiveToolsPolicy includes tiered admission, which remains active even
-// when direct tool execution is disabled. A persona that works inline has no
-// worker to route to, so it always uses its tools directly.
+// configuredLiveToolsPolicy is the Ollama live policy a configuration gives.
+// Tiered workers route only when live tools are off, the one way left to a
+// worker, or under the strict policy, which holds tool work to a tier's
+// allowlist; otherwise the persona keeps its tools and hands work off itself. A
+// persona that works inline has no worker to route to, so it always uses its
+// tools directly.
 func configuredLiveToolsPolicy(cfg *config.Config) RouterToolsPolicy {
 	if cfg == nil || config.WorksInline(cfg) {
 		return RouterToolsDirect
 	}
-	if cfg.VoiceWorkers != nil && cfg.VoiceWorkers.Mode == config.WorkerModeTiered {
+	if cfg.VoiceWorkers != nil && cfg.VoiceWorkers.Mode == config.WorkerModeTiered && (!cfg.VoiceToolsEnabled || config.OwnWorkStrict(cfg)) {
 		return RouterToolsRouteOnly
 	}
 	return NormalizeRouterToolsPolicy(cfg.VoiceRouterTools)
@@ -123,14 +127,58 @@ func (opts StreamOptions) canHandOff() bool {
 		!opts.Background && !opts.AgentContinuation && opts.Discussion == nil && !opts.OmitTurnInstruction && !opts.TransientHistory && !opts.RetryInput
 }
 
-func withBackgroundWork(tools api.Tools) api.Tools {
+// tierCriteria describes each worker tier in the words of the work decision's
+// route criteria, so the persona and the decider read one rubric.
+var tierCriteria = map[config.WorkerTierName]string{
+	config.WorkerTierSimple:  "simple for one tool action: run a command, look up information, read or write one specified file, or list files",
+	config.WorkerTierMedium:  "medium for several dependent tool actions for one bounded task, such as fixing and testing a bug",
+	config.WorkerTierComplex: "complex for implementing a whole system or investigating and changing many components",
+}
+
+// withBackgroundWork offers the hand-off. With more than one worker tier
+// enabled the persona picks the tier; with one, that tier takes the work.
+func withBackgroundWork(tools api.Tools, tiers *WorkerTierAvailability) api.Tools {
+	description := "Start a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running commands, or an explicit request to work in the background. Use direct tools for quick local operations. Write the worker's task yourself; it also sees the user's words and the recent conversation."
+	properties := map[string]api.ToolProperty{
+		"task": {Type: api.PropertyType{"string"}, Description: "What the worker should do, written as an instruction to it, with the details it needs."},
+	}
+	if enabled := tiers.Enabled(); len(enabled) > 1 {
+		enum := make([]any, len(enabled))
+		criteria := make([]string, len(enabled))
+		for i, tier := range enabled {
+			enum[i] = string(tier)
+			criteria[i] = tierCriteria[tier]
+		}
+		description += " Pick the worker tier that fits the task: " + strings.Join(criteria, "; ") + "."
+		properties["tier"] = api.ToolProperty{Type: api.PropertyType{"string"}, Description: "The worker tier that fits the task.", Enum: enum}
+	}
 	return append(tools, api.Tool{Type: "function", Function: api.ToolFunction{
 		Name:        backgroundWorkTool,
-		Description: "Start a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running commands, or an explicit request to work in the background. Use direct tools for quick local operations. Write the worker's task yourself; it also sees the user's words and the recent conversation.",
-		Parameters: api.ToolFunctionParameters{Type: "object", Required: []string{"task"}, Properties: orderedProps(map[string]api.ToolProperty{
-			"task": {Type: api.PropertyType{"string"}, Description: "What the worker should do, written as an instruction to it, with the details it needs."},
-		})},
+		Description: description,
+		Parameters:  api.ToolFunctionParameters{Type: "object", Required: []string{"task"}, Properties: orderedProps(properties)},
 	}})
+}
+
+// handOffTier is the worker tier a hand-off from a turn with its own tools
+// runs on: the tier start_background_work names when it is enabled, else the
+// lowest enabled tier. A hand-off the persona did not make by that call, such
+// as a web_search, takes the lowest too. Empty when no tier is enabled.
+func handOffTier(calls []api.ToolCall, tiers *WorkerTierAvailability) config.WorkerTierName {
+	enabled := tiers.Enabled()
+	if len(enabled) == 0 {
+		return ""
+	}
+	for _, call := range calls {
+		if strings.TrimSpace(call.Function.Name) != backgroundWorkTool {
+			continue
+		}
+		named := config.WorkerTierName(strings.ToLower(strings.TrimSpace(stringValue(call.Function.Arguments.ToMap()["tier"]))))
+		if slices.Contains(enabled, named) {
+			return named
+		}
+		break
+	}
+	return enabled[0]
 }
 
 // routeTaskBytes bounds the task a persona writes for its worker.

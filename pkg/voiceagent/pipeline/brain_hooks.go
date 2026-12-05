@@ -130,10 +130,20 @@ func toolFinishedEvent(jobID string, res brain.ToolResult, scopes ...work.WorkSc
 	return e
 }
 
+// liveRouterToolsPolicy is the tool surface of an ordinary live turn. With
+// tiered workers the persona decides: it keeps its own tools and hands longer
+// work to a tier it picks with start_background_work. Routing stays when it
+// is the only way to a worker (live tools are off, or the brain is a harness
+// routed by a private classifier with no hand-off tool), and under the strict
+// policy, which holds tool work to a tier's limits and allowlist that a live
+// turn's tools are not held to.
 func (p *Pipeline) liveRouterToolsPolicy() brain.RouterToolsPolicy {
 	inline := p.worksInline()
 	if !inline && p.Agency != nil && tieredWorkers(p.Agency.currentConfig()) {
-		return brain.RouterToolsRouteOnly
+		cfg := p.Agency.currentConfig()
+		if _, harness := p.Brain.(brain.LiveRouteClassifier); harness || !p.VoiceToolsEnabled || config.OwnWorkStrict(cfg) {
+			return brain.RouterToolsRouteOnly
+		}
 	}
 	if !p.VoiceToolsEnabled {
 		return ""
@@ -194,6 +204,9 @@ func (p *Pipeline) backgroundWorkerAvailable() bool {
 	}
 	if decision.own != nil {
 		return decision.refused == nil
+	}
+	if tieredWorkers(p.Agency.currentConfig()) {
+		return p.workerTierAvailability().Any()
 	}
 	_, err := p.Agency.workerProvider()
 	return err == nil
