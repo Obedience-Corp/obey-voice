@@ -802,8 +802,26 @@ assistant starts without it.
 
 ### MCP servers
 
-Tools can also come from [MCP](https://modelcontextprotocol.io) servers,
-listed in `mcp.json` beside `config.yaml`
+Tools can also come from [MCP](https://modelcontextprotocol.io) servers.
+Add one with the command its own instructions give:
+
+```sh
+obey-voice mcp add fs -- npx -y @modelcontextprotocol/server-filesystem ~/notes
+obey-voice mcp add github --env GITHUB_PERSONAL_ACCESS_TOKEN --tool get_issue -- github-mcp-server stdio
+obey-voice mcp list
+obey-voice mcp remove fs
+obey-voice serve restart   # the running assistant picks up a change at its next start
+```
+
+`mcp add` starts the server once, lists the tools it offers, and adds it only
+if it starts (`--no-check` adds it without starting it). `--env NAME=VALUE`
+sets a variable for the server; `--env NAME` alone copies the current value of
+`NAME`, which keeps a secret out of shell history. `--tool` offers only the
+tools named, `--cwd` sets the folder it starts in, and `--replace` replaces a
+server of the same name. `mcp list` names each server's variables, never their
+values.
+
+The servers are kept in `mcp.json` beside `config.yaml`
 (`~/.obey/agents/voice/obey-voice/mcp.json`, or `<slug>/mcp.json` for a
 product). The file uses the `mcpServers` shape other MCP clients use, so a
 server's entry can usually be copied from its own instructions.

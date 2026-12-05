@@ -49,7 +49,8 @@ asking first, and with everything your user account may do. Only the tools
 folder is read, never the working directory. Changes take effect the next
 time the assistant starts.
 
-Tools also come from MCP servers listed in mcp.json beside config.yaml, in
+Tools also come from MCP servers; add one with "mcp add". They are kept
+in mcp.json beside config.yaml, in
 the "mcpServers" shape other MCP clients use. Each server is a local
 program, started with "command", "args", "env" and optionally "cwd"; its
 tools are named <server>__<tool>. A server's "tools" list, when given, is

@@ -480,4 +480,5 @@ func init() {
 	rootCmd.AddCommand(newLibraryCmd(config.Load))
 	rootCmd.AddCommand(newSkillsCmd(config.Load))
 	rootCmd.AddCommand(newInstallToolsCmd())
+	rootCmd.AddCommand(newInstallMCPCmd())
 }
