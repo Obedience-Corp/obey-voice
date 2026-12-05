@@ -48,7 +48,7 @@ func offeredToolCases(t *testing.T) []struct {
 		{"direct with skills", (&toolSession{routerPolicy: RouterToolsDirect, catalog: catalog}).tools()},
 		{"direct with everything", everything(&toolSession{routerPolicy: RouterToolsDirect, catalog: catalog}).tools()},
 		{"direct with everything, inline", everything(&toolSession{routerPolicy: RouterToolsDirect, catalog: catalog, inline: true}).tools()},
-		{"direct with everything and a hand-off", withBackgroundWork(everything(&toolSession{routerPolicy: RouterToolsDirect, catalog: catalog}).tools())},
+		{"direct with everything and a hand-off", withBackgroundWork(everything(&toolSession{routerPolicy: RouterToolsDirect, catalog: catalog}).tools(), nil)},
 		{"worker", (&toolSession{routerPolicy: RouterToolsLegacy}).tools()},
 		{"worker with skills", (&toolSession{routerPolicy: RouterToolsLegacy, catalog: catalog}).tools()},
 		{"route_only", (&toolSession{routerPolicy: RouterToolsRouteOnly}).tools()},

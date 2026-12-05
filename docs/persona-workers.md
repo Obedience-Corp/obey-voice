@@ -28,7 +28,10 @@ brain:
       enabled: false
 ```
 
-A tier's assignment applies only to work the persona hands to a worker. A
+A tier's assignment applies only to work the persona hands to a worker. The
+persona picks the tier itself when it hands work off with
+`start_background_work`, from the tiers enabled for it; see [Handing work to a
+tier](delegation.md#handing-work-to-a-tier). A
 persona whose `brain.work` is `own` does its background work on its own
 backend and model; the tier its spawn is routed to, with these overrides
 applied, still sets that job's limits, and a tier with `enabled: false`

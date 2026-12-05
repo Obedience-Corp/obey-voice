@@ -150,6 +150,11 @@ func (s *toolSession) reportRoute(calls []api.ToolCall, rejected error, elapsed 
 
 func (o *OllamaBrain) finishStreamRoute(sess *toolSession, toolCalls []api.ToolCall, kind string, jsonRouting, exchanged bool) StreamResult {
 	tier, reason := routeMetadata(toolCalls)
+	// A persona with its own tools chose the hand-off; a tiered spawn from it
+	// always names an enabled tier, so admission never refuses it for none.
+	if sess.routerPolicy != RouterToolsRouteOnly && kind == "spawn" {
+		tier, reason = handOffTier(toolCalls, sess.workerTiers), ""
+	}
 	if !jsonRouting && (sess.onStart != nil || sess.onEnd != nil) {
 		decision := sess.describe("route", kind, "")
 		begun := time.Now()

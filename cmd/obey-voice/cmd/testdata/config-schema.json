@@ -2051,7 +2051,7 @@
       "allows_empty": false,
       "group": "tools",
       "title": "Live router tools",
-      "help": "Direct gives the speaking model its enabled tools. Tiered workers use routing for admission. Select route_only to route ordinary requests to workers, json_route for experimental Ollama JSON routing, or single_call to let Ollama answer chat in the routing request. The old legacy value is an alias for direct.",
+      "help": "Direct gives the speaking model its enabled tools; with tiered workers it also hands longer work to a tier it picks. Select route_only to route ordinary requests to workers, json_route for experimental Ollama JSON routing, or single_call to let Ollama answer chat in the routing request. The old legacy value is an alias for direct.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": true,

@@ -228,7 +228,9 @@ backend and model differ:
   that says so, since the backend cannot be held to that allowlist, and
   `obey-voice doctor` flags the persona.
 - A spawn routed to no tier, or to a disabled one, is refused, as it is for a
-  worker. With every tier disabled, own work is refused and the router is
+  worker. A hand-off the persona makes with its own tools always names an
+  enabled tier (see [Handing work to a tier](#handing-work-to-a-tier)), so it
+  is not refused for want of one. With every tier disabled, own work is refused and the router is
   not told work is available.
 
 The tier's assignment, billing and `allow_uncapped` describe the worker it
@@ -506,10 +508,11 @@ model before relying on it (see [Measuring a model](#measuring-a-model)).
 The tool, `job_control(action, job_id, instruction)`, is offered only on a
 live turn that answers you, on the direct router: never to a worker, a result
 notification, a continuation, a group discussion, a summary, a retried input or
-a recovery round, and never under `route_only`, `json_route`, `single_call` or
-tiered routing. A persona working inline uses the direct router, so it is
-offered the tool under those settings too, unless the strict tiered policy
-refuses its inline work. It is not offered on a repair or retry of a request either:
+a recovery round, and never under `route_only`, `json_route` or `single_call`,
+including where tiered mode keeps routing (see
+[Handing work to a tier](#handing-work-to-a-tier)). A persona working inline
+uses the direct router, so it is offered the tool under those settings too,
+unless the strict tiered policy refuses its inline work. It is not offered on a repair or retry of a request either:
 the image repair, the retry after malformed tool syntax, the retry without
 tools for a model that rejects them, or the final answer of a turn whose tools
 are off. It sits between `view_image` and `start_background_work` in the tool
@@ -824,6 +827,44 @@ installed models; it never loads anything.
 
 Hosted, CLI and Obey workers are bounded by the concurrency limit only.
 
+
+## Handing work to a tier
+
+With tiered workers (`voice_workers.mode: tiered`) the persona decides. Its
+live turns use the direct router, so it has its own tools (timers, todos,
+`view_image`, custom tools, `job_control` where enabled, and the rest), does
+quick things itself, and hands longer work off with `start_background_work`.
+When more than one tier is enabled, that tool takes a `tier` argument listing
+only the enabled tiers, described as simple (one tool action), medium (several
+dependent tool actions for one bounded task) or complex (a whole system, or
+many components to investigate and change). With one tier enabled there is no
+argument and that tier takes the work. A missing tier, or one that is not
+enabled, goes to the lowest enabled tier rather than being refused. A hand-off
+the persona makes by calling `web_search` or `fetch_url`, or by a second tool
+round after looking around, also goes to the lowest enabled tier. The job is
+admitted on that tier like any other: its assignment, its limits, and the tier
+shown in `/workers`.
+
+The optional work decision ([decision routing](decision-routing.md)) never
+hands a request to a worker before the persona reads it. On these turns it is
+not asked at all.
+
+Tiered mode keeps the route tool where it is the only way to a worker, where
+the policy needs it, or where you ask for it:
+
+- `voice_router_tools` or the persona's `brain.router` set explicitly to
+  `route_only`, `json_route` or `single_call`;
+- `voice_tools_enabled: false`, where the persona has no tools of its own;
+- the `strict` charge policy, which holds tool work to a tier's limits and
+  allowlist that a live turn's tools are not held to;
+- a persona on Claude, Codex, Cursor, Grok, Muse Spark or Obey, which has no
+  `start_background_work` tool and is routed by a private classification
+  request.
+
+There the persona still decides through the route tool; a work decision that
+runs alongside is recorded but not acted on.
+
+A persona that works inline is unchanged: it hands nothing off.
 
 ## Tiered worker limits and accounting
 

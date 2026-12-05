@@ -551,7 +551,7 @@ func toolKeys() []KeySpec {
 		{
 			Key: "voice_router_tools", Type: TypeEnum, Default: "direct", Enum: RouterToolsValues(),
 			Group: GroupTools, Title: "Live router tools",
-			Help:               "Direct gives the speaking model its enabled tools. Tiered workers use routing for admission. Select route_only to route ordinary requests to workers, json_route for experimental Ollama JSON routing, or single_call to let Ollama answer chat in the routing request. The old legacy value is an alias for direct.",
+			Help:               "Direct gives the speaking model its enabled tools; with tiered workers it also hands longer work to a tier it picks. Select route_only to route ordinary requests to workers, json_route for experimental Ollama JSON routing, or single_call to let Ollama answer chat in the routing request. The old legacy value is an alias for direct.",
 			PersonaOverridable: true,
 		},
 		{

@@ -79,7 +79,7 @@ func (o *OllamaBrain) WarmupTurn(ctx context.Context, opts StreamOptions) {
 		sess = o.turnToolSession(ctx, opts)
 		tools = sess.tools()
 		if opts.canHandOff() {
-			tools = withBackgroundWork(tools)
+			tools = withBackgroundWork(tools, sess.workerTiers)
 		}
 	}
 	// Ollama rejects a chat with no user message (ollama#17778). The line sits

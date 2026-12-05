@@ -101,7 +101,7 @@ func TestInlinePersonaKeepsItsToolsOnEveryRouterSetting(t *testing.T) {
 		{"direct inline", workPersona(config.WorkInline, true), "", brain.RouterToolsDirect},
 		{"route_only inline", workPersona(config.WorkInline, true), brain.RouterToolsRouteOnly, brain.RouterToolsDirect},
 		{"tiered inline", tiered(config.WorkInline), "", brain.RouterToolsDirect},
-		{"tiered worker", tiered(""), "", brain.RouterToolsRouteOnly},
+		{"tiered worker, explicit route_only", tiered(""), brain.RouterToolsRouteOnly, brain.RouterToolsRouteOnly},
 	} {
 		for _, voice := range []bool{false, true} {
 			t.Run(tc.name+map[bool]string{false: "/text", true: "/voice"}[voice], func(t *testing.T) {

@@ -1167,8 +1167,10 @@ brain:
 
 `obey-voice config set voice_job_control true` turns it on for every persona,
 and `VOICE_JOB_CONTROL` sets it from the environment. The tool is never
-offered under `route_only`, `json_route`, `single_call` or tiered routing, or to
-a persona on another provider; there, as with the option off, a model that
+offered under `route_only`, `json_route` or `single_call` (including where
+tiered mode keeps routing; see [Handing work to a
+tier](delegation.md#handing-work-to-a-tier)), or to a persona on another
+provider; there, as with the option off, a model that
 calls `job_control` anyway gets nothing run. What the host checks before
 acting, and what it says, is in [A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs).
 
@@ -1232,8 +1234,10 @@ or Settings → Timer sound turns it off.
 
 `obey-voice config set voice_timers false` stops offering the tool, and
 `VOICE_TIMERS` sets it from the environment. Timers already set still fire.
-The tool is never offered under `route_only`, `json_route`, `single_call` or
-tiered routing, to a worker, or to a persona on another provider.
+The tool is never offered under `route_only`, `json_route` or `single_call`
+(including where tiered mode keeps routing), to a worker, or to a persona on
+another provider. With tiered workers and the default router the persona has
+it, and sets its own reminders rather than handing them to a worker.
 
 ### Persona todo list (`voice_todos`)
 

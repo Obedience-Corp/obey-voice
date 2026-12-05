@@ -742,8 +742,10 @@ func TestNewTieredAgentAppliesCurrentModeToWarmupAndTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeAgent()
-	for _, policy := range []brain.RouterToolsPolicy{brain.RouterToolsRouteOnly, brain.RouterToolsDirect} {
-		if policy == brain.RouterToolsDirect {
+	// Tiered mode keeps the direct router: the persona hands work to a tier
+	// itself. Only the tiers on offer tell the two modes apart.
+	for _, tiered := range []bool{true, false} {
+		if !tiered {
 			settings := agent.Agency.WorkerSettings()
 			settings.Revision++
 			settings.Mode = config.WorkerModeLegacy
@@ -762,8 +764,8 @@ func TestNewTieredAgentAppliesCurrentModeToWarmupAndTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, opts := range []brain.StreamOptions{warm, b.turn} {
-			if !opts.ToolsEnabled || opts.RouterToolsPolicy != policy || (opts.WorkerTiers != nil) != (policy == brain.RouterToolsRouteOnly) {
-				t.Fatalf("want %s, got options %+v", policy, opts)
+			if !opts.ToolsEnabled || opts.RouterToolsPolicy != brain.RouterToolsDirect || (opts.WorkerTiers != nil) != tiered {
+				t.Fatalf("tiered %t, got options %+v", tiered, opts)
 			}
 			if opts.WorkerTiers != nil && !opts.WorkerTiers.Simple {
 				t.Fatal("configured simple worker was missing from route options")
