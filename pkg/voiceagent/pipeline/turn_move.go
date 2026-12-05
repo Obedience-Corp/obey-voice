@@ -408,7 +408,7 @@ func (a *Agency) movedHandOff(ctx context.Context, metrics *turnMetrics, task st
 		if spawnLacksTask(history, strings.TrimSpace(task)) {
 			return "", errors.New("the reply handed work off without saying what the work is; ask again")
 		}
-		run, budget := a.spawnRun(ctx, started, task, task, history, rec.provider, w)
+		run, budget := a.spawnRun(ctx, started, task, "", task, history, rec.provider, w)
 		id := job.IDFromContext(jobCtx)
 		a.mu.Lock()
 		origin := a.workerOrigins[id]

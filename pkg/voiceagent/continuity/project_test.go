@@ -51,3 +51,15 @@ func TestProjectionEmptyMalformedAndDeepJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandOutputNoteKeepsTheNoteBudget(t *testing.T) {
+	output := strings.Repeat("line of help text\n", 250) + "late command"
+	raw, _ := json.Marshal(map[string]string{"command": "tool --help", "output": output})
+	note, _ := ProjectToolResult(string(raw), Provenance{ToolName: "run_command"})
+	if len(note) > NoteBytes || len(note) < NoteBytes-64 {
+		t.Fatalf("top-level output did not use the note budget: %d bytes", len(note))
+	}
+	if !strings.Contains(note, "command=tool --help") {
+		t.Fatalf("command missing: %s", note)
+	}
+}

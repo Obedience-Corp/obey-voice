@@ -431,7 +431,7 @@ func brainKeys() []KeySpec {
 			Group: GroupBrain, Title: "Context integrity checks",
 			Help: "Detect truncated Ollama completions and emit continuity events. Off restores pre-continuity behavior.",
 		},
-		{Key: "continuity_projection_enabled", Type: TypeBool, Default: true, Group: GroupBrain, Title: "Compact tool results", Help: "Bound model-visible Ollama tool results to 2048 bytes. Disabling restores raw output."},
+		{Key: "continuity_projection_enabled", Type: TypeBool, Default: true, Group: GroupBrain, Title: "Compact tool results", Help: "Archive a short note of each tool result so trimmed results can be recalled. The model sees tool results whole until the context budget forces trimming. Disabling turns the archive notes off."},
 		{Key: "continuity_archive_enabled", Type: TypeBool, Default: true, Group: GroupBrain, Title: "Context archive", Help: "Retain bounded tool output and evicted notes in session memory."},
 		{Key: "continuity_soft_limit_ratio", Type: TypeFloat, Default: 0.80, Min: num(0), Max: num(0.9), Group: GroupBrain, Title: "Context compact threshold", Help: "Prompt estimate fraction that triggers compaction. Zero disables the budget trigger."},
 		{Key: "continuity_compact_filler", Type: TypeBool, Default: false, Group: GroupBrain, Title: "Speak before compacting", Help: "Say a brief filler before automatic conversation compaction. Off by default; the TUI meter is the signal."},

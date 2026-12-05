@@ -8,6 +8,7 @@ import (
 	"github.com/ollama/ollama/api"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/continuity"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/skills"
 )
 
@@ -120,9 +121,36 @@ func (opts StreamOptions) canHandOff() bool {
 func withBackgroundWork(tools api.Tools) api.Tools {
 	return append(tools, api.Tool{Type: "function", Function: api.ToolFunction{
 		Name:        backgroundWorkTool,
-		Description: "Start the user's current request on a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running commands, or an explicit request to work in the background. Use direct tools for quick local operations. The worker receives the original request.",
-		Parameters:  api.ToolFunctionParameters{Type: "object", Properties: orderedProps(nil)},
+		Description: "Start a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running commands, or an explicit request to work in the background. Use direct tools for quick local operations. Write the worker's task yourself; it also sees the user's words and the recent conversation.",
+		Parameters: api.ToolFunctionParameters{Type: "object", Required: []string{"task"}, Properties: orderedProps(map[string]api.ToolProperty{
+			"task": {Type: api.PropertyType{"string"}, Description: "What the worker should do, written as an instruction to it, with the details it needs."},
+		})},
 	}})
+}
+
+// routeTaskBytes bounds the task a persona writes for its worker.
+const routeTaskBytes = 4096
+
+// routeTask is the task the persona wrote when it handed the turn off: the
+// task of start_background_work or the goal of a spawn route. Empty when it
+// wrote none, and the worker works from the user's words.
+func routeTask(calls []api.ToolCall) string {
+	for _, call := range calls {
+		args := call.Function.Arguments.ToMap()
+		var task string
+		switch strings.TrimSpace(call.Function.Name) {
+		case backgroundWorkTool:
+			task = stringValue(args["task"])
+		case "route":
+			if ParseRouteKind(stringValue(args["kind"])) == "spawn" {
+				task = stringValue(args["goal"])
+			}
+		}
+		if task = strings.TrimSpace(task); task != "" {
+			return continuity.Clip(task, routeTaskBytes)
+		}
+	}
+	return ""
 }
 
 func directWorkerHandoff(calls []api.ToolCall) bool {

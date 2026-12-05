@@ -44,8 +44,11 @@ func TestToolProjectionRetainsRawCanonicalResult(t *testing.T) {
 	raw := strings.Repeat("original evidence ", 1000)
 	call := api.ToolCall{ID: "lookup-1", Function: api.ToolCallFunction{Name: "lookup", Arguments: api.NewToolCallFunctionArguments()}}
 	o.appendProjectedToolResult(call, raw)
-	if o.History()[0].Content != raw || len(o.history[0].Content) >= len(raw) || o.history[0].ToolCallID != "lookup-1" {
-		t.Fatal("canonical tool content lost or projection unbounded")
+	if o.History()[0].Content != raw || o.history[0].Content != raw || o.history[0].ToolCallID != "lookup-1" {
+		t.Fatal("canonical or next-round tool content lost")
+	}
+	if len(o.ContinuityArchive()) != 1 {
+		t.Fatal("archive entry missing")
 	}
 }
 

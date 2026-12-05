@@ -1088,3 +1088,21 @@ func TestOwnWorkDefaultNoticeIsShownOncePerPersona(t *testing.T) {
 		}
 	})
 }
+
+func TestSpawnGivesTheWorkerTheTaskThePersonaWrote(t *testing.T) {
+	const assigned = "List every subcommand in the CLI's help."
+	h := newOwnHarness(t, claudePersona(), nil)
+	metrics := newTurnMetrics()
+	metrics.response = events.ResponseEnvelope{ResponseID: "response-1", PersonaID: "mira", DisplayName: "Mira"}
+	h.a.HandleRoute(context.Background(), h.p.newTurnConductor(metrics), metrics, RouteDecision{Kind: RouteSpawn, Transcript: "Spin up a worker and see what it can do.", Task: assigned, Source: "test"})
+	h.awaitFinished(t)
+	var briefs []string
+	for _, w := range []*recordingWorker{h.own, h.configured} {
+		w.mu.Lock()
+		briefs = append(briefs, w.briefs...)
+		w.mu.Unlock()
+	}
+	if len(briefs) != 1 || !strings.Contains(briefs[0], "The assistant gave you this task: "+assigned) || !strings.Contains(briefs[0], "Spin up a worker") {
+		t.Fatalf("briefs = %q", briefs)
+	}
+}

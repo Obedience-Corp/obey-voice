@@ -36,7 +36,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 	// worker with shell tools a prompt like "Yes." and lets it decide what
 	// that meant — which is exactly how one went looking through the CLI's
 	// session store and acted on somebody else's thread.
-	if spawnLacksTask(history, task) {
+	if d.Task == "" && spawnLacksTask(history, task) {
 		a.emitRouteDecision(metrics, d, "rejected", "", spawnClarifier)
 		a.speakSpawnClarifier(ctx, turn, metrics)
 		a.pipeline.emit(events.Info{Message: "spawn declined: no task in the utterance and no conversation behind it"})
@@ -45,6 +45,12 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 
 	if task == "" {
 		task = "background task"
+	}
+	// The job is listed by the task the persona wrote; picture detection
+	// still reads the user's words.
+	listed := task
+	if d.Task != "" {
+		listed = d.Task
 	}
 	w, err := a.admitSpawn(ctx, d.Tier, a.workerSource())
 	if err != nil {
@@ -77,7 +83,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 		a.jobScopes[jobID] = scope
 		a.workMu.Unlock()
 		var err error
-		key, err = c.Register(scope, work.Admission{JobID: jobID, Task: task, Origin: "agency", Provider: providerName(jobCfg), Model: modelName(jobCfg), Config: admission})
+		key, err = c.Register(scope, work.Admission{JobID: jobID, Task: listed, Origin: "agency", Provider: providerName(jobCfg), Model: modelName(jobCfg), Config: admission})
 		if err != nil {
 			a.workMu.Lock()
 			delete(a.jobScopes, jobID)
@@ -88,7 +94,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 			return
 		}
 	}
-	run, runtimeBudget := a.spawnRun(ctx, metrics, d.Transcript, task, history, a.pipeline.Brain, w)
+	run, runtimeBudget := a.spawnRun(ctx, metrics, d.Transcript, d.Task, task, history, a.pipeline.Brain, w)
 	spawned := run
 	run = func(jobCtx context.Context) (string, error) { return spawned(withJobSteer(jobCtx, steer)) }
 	origin := workerOrigin{Scope: a.pipeline.ConversationScope(), Trace: events.TraceFromContext(ctx), admission: admission}
@@ -230,12 +236,12 @@ func (w spawnWork) admission() map[string]string {
 
 // spawnRun is a spawned job's run function, briefed from history, and the
 // runtime limit it is admitted with; zero leaves the job table's.
-func (a *Agency) spawnRun(ctx context.Context, metrics *turnMetrics, transcript, task string, history []brain.Turn, live brain.Provider, w spawnWork) (func(context.Context) (string, error), time.Duration) {
+func (a *Agency) spawnRun(ctx context.Context, metrics *turnMetrics, transcript, assigned, task string, history []brain.Turn, live brain.Provider, w spawnWork) (func(context.Context) (string, error), time.Duration) {
 	user := ""
 	if w.cfg != nil {
 		user = w.cfg.UserDisplayName
 	}
-	brief := spawnBrief(history, transcript, briefPersonaID(metrics, w.cfg), a.pipeline.SpeakerNames, user)
+	brief := assignedSpawnBrief(history, transcript, assigned, briefPersonaID(metrics, w.cfg), a.pipeline.SpeakerNames, user)
 	imageTask := requestsChatImage(task, history)
 	if imageTask {
 		instruction, err := prompts.RenderSystem(config.PromptsDirFrom(w.cfg), "worker-image-delivery", nil)

@@ -362,13 +362,10 @@ func (o *OllamaBrain) loadHistoryProjectionForPersona(turns []Turn, archiveProje
 	history := make([]api.Message, 0, len(turns))
 	working := make([]Turn, 0, len(turns))
 	for i, t := range turns {
-		// Project/archive tool content before ownership changes its wire role.
-		if t.Role == "tool" && o.cfg != nil && o.cfg.ContinuityProjectionEnabled && !strings.HasPrefix(t.Content, "[tool:") {
-			if archiveProjection {
-				t.Content = o.AddContinuityNote(t.Content, continuity.Provenance{ToolName: t.ToolName})
-			} else {
-				t.Content, _ = continuity.ProjectToolResult(t.Content, continuity.Provenance{ToolName: t.ToolName})
-			}
+		// Tool results reload whole, as the live turn had them; fitContext
+		// trims under pressure. The archive keeps a note for recall.
+		if archiveProjection && t.Role == "tool" && o.cfg != nil && o.cfg.ContinuityProjectionEnabled && !strings.HasPrefix(t.Content, "[tool:") {
+			o.AddContinuityNote(t.Content, continuity.Provenance{ToolName: t.ToolName})
 		}
 		m := o.projectTurn(t, turns, i, sharedUnowned)
 		history = append(history, m)

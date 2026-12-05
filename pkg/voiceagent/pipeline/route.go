@@ -48,7 +48,10 @@ type RouteDecision struct {
 	Tier       config.WorkerTierName // required for tiered spawn admission
 	ReasonCode string
 	Transcript string
-	Source     string // "phrase", "repair"
+	// Task is the worker task the persona wrote; empty means the worker
+	// works from Transcript.
+	Task   string
+	Source string // "phrase", "repair"
 }
 
 type phraseEntry struct {

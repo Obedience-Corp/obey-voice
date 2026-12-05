@@ -1,10 +1,20 @@
 # Ollama conversation continuity
 
-Tool-heavy Ollama turns now project results before they enter conversation
-history. A deterministic JSON projection prioritizes identifiers, titles and
-status fields; each note is at most 2048 UTF-8 bytes. Non-JSON results use a
-bounded excerpt. Native tool roles and call IDs remain paired on the wire and in
-session files, so a projected result does not become an assistant instruction.
+The model reads every Ollama tool result whole, up to the tool's own cap
+(16 KiB of command output, 32 KiB of a file), in the round that uses it and in
+later turns, after a resume and after a persona switch. Nothing is cut until
+the prompt nears the context window. Then the oldest turns move to the archive
+first, and if the prompt still does not fit, the remaining results are cut,
+oldest first, and a cut result says so. A worker summarizes its earlier rounds
+instead. `read_skill` is the exception: its body is spliced into the
+turn's context, so history keeps a note of it. Native tool roles and call IDs
+remain paired on the wire and in session files, so a tool result does not
+become an assistant instruction.
+
+Each result also gets a note for the archive. A deterministic JSON projection
+prioritizes identifiers, titles and status fields; a top-level text field such
+as a command's output keeps up to the whole note, and each note is at most 2048
+UTF-8 bytes. Non-JSON results use a bounded excerpt.
 
 The original result is retained only in a session-local memory archive, capped
 at 32 KiB per entry and 50 entries. Evicted conversation blocks are archived too.
@@ -288,7 +298,7 @@ degraded. Cancellation stops recovery without another fallback utterance.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `continuity_projection_enabled` | `true` | Project tool results; disabling restores raw tool history. |
+| `continuity_projection_enabled` | `true` | Archive a note of each tool result for recall; tool results stay whole in history either way. |
 | `continuity_archive_enabled` | `true` | Keep bounded in-memory archive and cap ordinary hot history at 6 to 12 user turns. |
 | `continuity_soft_limit_ratio` | `0.80` | Token-estimate compact threshold; `0` disables this trigger. |
 | `continuity_compact_filler` | `false` | Speak before automatic compaction. |

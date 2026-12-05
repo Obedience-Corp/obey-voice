@@ -883,7 +883,7 @@
       "allows_empty": false,
       "group": "brain",
       "title": "Compact tool results",
-      "help": "Bound model-visible Ollama tool results to 2048 bytes. Disabling restores raw output.",
+      "help": "Archive a short note of each tool result so trimmed results can be recalled. The model sees tool results whole until the context budget forces trimming. Disabling turns the archive notes off.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": false,

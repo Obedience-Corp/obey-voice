@@ -320,7 +320,7 @@ func TestMidReplyLegacyMarkerIsQuotedOnImportAndLiveAppend(t *testing.T) {
 	}
 }
 
-func TestForeignToolRestoreArchivesRawAndPreservesProjectedNotes(t *testing.T) {
+func TestForeignToolRestoreArchivesRawAndKeepsResultsWhole(t *testing.T) {
 	raw := strings.Repeat("raw lookup result cobalt ", 300)
 	cfg := &config.Config{ActivePersona: "samantha", ContinuityProjectionEnabled: true, ContinuityArchiveEnabled: true}
 	o := &OllamaBrain{cfg: cfg}
@@ -334,8 +334,8 @@ func TestForeignToolRestoreArchivesRawAndPreservesProjectedNotes(t *testing.T) {
 	if len(archive) != 1 || archive[0].Raw != raw {
 		t.Fatalf("foreign result missing from recall archive: %+v", archive)
 	}
-	if o.history[2].Role != ollamaSharedToolRole || !strings.Contains(o.history[2].Content, "[tool:lookup]") {
-		t.Fatalf("foreign result was not projected: %+v", o.history[2])
+	if o.history[2].Role != ollamaSharedToolRole || o.history[2].Content != attributedToolContent("", "lookup", raw) {
+		t.Fatalf("foreign result not restored whole: %+v", o.history[2])
 	}
 	if !reflect.DeepEqual(o.History(), turns) {
 		t.Fatal("tool projection changed canonical raw result")

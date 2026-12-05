@@ -43,9 +43,10 @@ func TestToolProjectionBothLoopsAndSessionRoundtrip(t *testing.T) {
 					_, _ = io.WriteString(w, `{"message":{"role":"assistant","tool_calls":[{"id":"call-1","function":{"name":"read_file","arguments":{"path":"camp.json"}}}]},"done":true}`+"\n")
 					return
 				}
+				// The round that reads the result sees all of it.
 				tool := req.Messages[len(req.Messages)-1]
-				if tool.Role != "tool" || tool.ToolCallID != "call-1" || tool.ToolName != "read_file" || len(tool.Content) > continuity.NoteBytes || !strings.Contains(tool.Content, "WI-b94dad") || strings.Contains(tool.Content, strings.Repeat("payload", 100)) {
-					t.Errorf("unprojected or unpaired tool message: %+v", tool)
+				if tool.Role != "tool" || tool.ToolCallID != "call-1" || tool.ToolName != "read_file" || tool.Content != raw {
+					t.Errorf("tool result not whole or unpaired: role=%s id=%s bytes=%d", tool.Role, tool.ToolCallID, len(tool.Content))
 				}
 				_, _ = io.WriteString(w, `{"message":{"role":"assistant","content":"WI-b94dad is active."},"done":true,"done_reason":"stop"}`+"\n")
 			}))
@@ -80,6 +81,12 @@ func TestToolProjectionBothLoopsAndSessionRoundtrip(t *testing.T) {
 			restored.LoadHistory(turns)
 			if len(restored.History()) != len(turns) {
 				t.Fatal("tool pairing lost during roundtrip")
+			}
+			// Reloaded history carries the result as the live turn saw it.
+			for _, m := range restored.history {
+				if m.Role == "tool" && m.Content != raw {
+					t.Fatalf("reloaded tool result changed: %d bytes", len(m.Content))
+				}
 			}
 			if len(o.ContinuityArchive()) != 1 || o.ContinuityArchive()[0].Raw == "" {
 				t.Fatal("missing raw archive")

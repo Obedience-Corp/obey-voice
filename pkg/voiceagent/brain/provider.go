@@ -202,6 +202,9 @@ type StreamResult struct {
 	// RouteTier and RouteReasonCode carry the route tool's bounded metadata.
 	RouteTier       config.WorkerTierName
 	RouteReasonCode string
+	// RouteTask is the worker task the persona wrote with a spawn; empty
+	// when it wrote none.
+	RouteTask string
 	// JobControl is set, with Route JobControlRoute, when the turn ended at a
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.

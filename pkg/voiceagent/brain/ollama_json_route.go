@@ -178,7 +178,7 @@ func (o *OllamaBrain) finishStreamRoute(sess *toolSession, toolCalls []api.ToolC
 			o.working = o.working[:len(o.working)-1]
 		}
 	}
-	return StreamResult{Route: kind, RouteTier: tier, RouteReasonCode: reason}
+	return StreamResult{Route: kind, RouteTier: tier, RouteReasonCode: reason, RouteTask: routeTask(toolCalls)}
 }
 
 func (sess *toolSession) checkStreamRoute(ctx context.Context, routing, jsonRouting, complete bool, toolCalls []api.ToolCall, started time.Time, err error) error {
