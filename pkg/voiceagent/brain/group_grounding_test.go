@@ -64,7 +64,12 @@ func TestOllamaGroupContextAfterCompactionAndRestore(t *testing.T) {
 		} else if _, err := o.ThinkFull(t.Context(), "I'm trying to demo this chat we're currently in.", StreamOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		assertGroupGrounding(t, request.Messages[0].Content)
+		// Who has replied goes beside the newest input, not in the system
+		// prompt that comes before the whole conversation.
+		if strings.Contains(request.Messages[0].Content, "Agents with replies recorded") {
+			t.Fatal("the speakers are in the system prompt")
+		}
+		assertGroupGrounding(t, request.Messages[0].Content+"\n"+request.Messages[len(request.Messages)-1].Content)
 		if !strings.Contains(request.Messages[len(request.Messages)-1].Content, "the current responder is Venessa") {
 			t.Fatal("current reply lost the selected identity")
 		}

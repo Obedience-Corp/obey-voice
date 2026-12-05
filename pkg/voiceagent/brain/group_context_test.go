@@ -39,14 +39,16 @@ func TestOllamaGroupProjectionUsesCompactWireLabels(t *testing.T) {
 		!strings.Contains(messages[0].Content, "Alex") {
 		t.Fatalf("group system guidance = %q", messages[0].Content)
 	}
-	if len(messages) != 4 {
-		t.Fatalf("messages = %d, want system, context block, own reply and the current message", len(messages))
+	// Alex's reply is the input Samantha answered, so it stays a message of
+	// its own, as it was sent.
+	if len(messages) != 5 {
+		t.Fatalf("messages = %d, want system, the user, the input answered, own reply and the current message", len(messages))
 	}
-	if got := messages[1]; got.Role != "user" || got.Content != sharedContextHeader+"Lance user:\nhello\n\nAlex agent:\nchecking" {
-		t.Fatalf("earlier turns were not one labelled block = %+v", got)
+	if messages[1].Content != "Lance user:\nhello" || messages[2].Content != "Alex agent:\nchecking" {
+		t.Fatalf("earlier turns lost their labels = %+v %+v", messages[1], messages[2])
 	}
-	if messages[2].Role != "assistant" || messages[2].Content != "I can help" {
-		t.Fatalf("own assistant was not native = %+v", messages[2])
+	if messages[3].Role != "assistant" || messages[3].Content != "I can help" {
+		t.Fatalf("own assistant was not native = %+v", messages[3])
 	}
 	// Another persona's tool result stays in its own context.
 	for _, m := range messages {
@@ -54,7 +56,7 @@ func TestOllamaGroupProjectionUsesCompactWireLabels(t *testing.T) {
 			t.Fatalf("peer tool result reached the wire: %+v", m)
 		}
 	}
-	if messages[3].Content != "Unknown user:\nanyone there?"+groupReplyInstruction(nil, "Samantha") {
+	if messages[4].Content != "Unknown user:\nanyone there?"+groupReplyInstruction(nil, "Samantha")+"\n\n[Agents with replies recorded in this thread: [\"Alex\",\"Samantha\"].]" {
 		t.Fatalf("the current message must stay on its own = %q", messages[3].Content)
 	}
 }
@@ -179,5 +181,68 @@ func TestOllamaThinkFullAgentContinuationDoesNotAcknowledgeBackground(t *testing
 	history := o.CanonicalHistory()
 	if len(history) != 2 || history[1].Role != "assistant" {
 		t.Fatalf("full continuation history = %+v", history)
+	}
+}
+
+// The input a persona answered stays a message of its own after its turn, so
+// the next request repeats everything up to the newest exchange.
+func TestAnsweredInputStaysOutOfTheNextBlock(t *testing.T) {
+	sys := api.Message{Role: "system", Content: "s"}
+	a, b := api.Message{Role: "user", Content: "Lance user:\nMira?"}, api.Message{Role: "user", Content: "Mira agent:\nhello"}
+	ask, reply := api.Message{Role: "user", Content: "Lance user:\nSam?"}, api.Message{Role: "assistant", Content: "Here."}
+	c, next := api.Message{Role: "user", Content: "Mira agent:\nme too"}, api.Message{Role: "user", Content: "Lance user:\nSam again?"}
+	earlier := blockSharedContext([]api.Message{sys, a, b, ask}, map[int]bool{2: true}, map[int]bool{3: true})
+	later := blockSharedContext([]api.Message{sys, a, b, ask, reply, c, next}, map[int]bool{2: true, 5: true}, map[int]bool{6: true})
+	if len(earlier) != 3 || len(later) < 4 {
+		t.Fatalf("earlier=%+v later=%+v", earlier, later)
+	}
+	for i := range earlier {
+		if later[i].Role != earlier[i].Role || later[i].Content != earlier[i].Content {
+			t.Fatalf("message %d changed:\n%q\n%q", i, earlier[i].Content, later[i].Content)
+		}
+	}
+}
+
+// Who has replied goes beside the newest input. The system prompt comes
+// before the whole conversation and stays the same as agents join.
+func TestNewSpeakerLeavesTheSystemPromptAlone(t *testing.T) {
+	o := &OllamaBrain{cfg: &config.Config{ActivePersona: "samantha", AgentName: "Samantha"}}
+	o.SetGroupParticipants([]GroupParticipant{{Name: "Samantha"}, {Name: "Alex"}, {Name: "Mira"}})
+	turns := []Turn{
+		{Role: "user", Content: "hello"},
+		{Role: "assistant", PersonaID: "alex", PersonaDisplayName: "Alex", Content: "hi"},
+		{Role: "user", Content: "Samantha?"},
+	}
+	if err := o.ImportHistory(turns); err != nil {
+		t.Fatal(err)
+	}
+	before := o.buildMessagesForTurn("", false, StreamOptions{})
+	turns = append(turns, Turn{Role: "assistant", PersonaID: "samantha", PersonaDisplayName: "Samantha", Content: "Here."},
+		Turn{Role: "assistant", PersonaID: "mira", PersonaDisplayName: "Mira", Content: "me too"}, Turn{Role: "user", Content: "Samantha again?"})
+	if err := o.ImportHistory(turns); err != nil {
+		t.Fatal(err)
+	}
+	after := o.buildMessagesForTurn("", false, StreamOptions{})
+	if before[0].Content != after[0].Content {
+		t.Fatalf("a new speaker changed the system prompt:\n%q\n%q", before[0].Content, after[0].Content)
+	}
+	if last := after[len(after)-1].Content; !strings.Contains(last, `Agents with replies recorded in this thread: ["Alex","Samantha","Mira"]`) {
+		t.Fatalf("the newest input does not say who has replied: %q", last)
+	}
+}
+
+// A handoff the persona answered stays a message of its own, so the agent's
+// later turns do not fold it into the block before it.
+func TestAnsweredHandoffStaysOutOfTheBlock(t *testing.T) {
+	sys := api.Message{Role: "system", Content: "s"}
+	a, b := api.Message{Role: "user", Content: "Lance user:\nhi"}, api.Message{Role: "user", Content: "Lance user:\nObey, ask Sam."}
+	handoff, reply := api.Message{Role: "user", Content: "Obey agent:\n@Sam?"}, api.Message{Role: "assistant", Content: "Yes."}
+	c, next := api.Message{Role: "user", Content: "Obey agent:\nthanks"}, api.Message{Role: "user", Content: "Lance user:\nSam, more?"}
+	earlier := blockSharedContext([]api.Message{sys, a, b, handoff}, map[int]bool{3: true}, map[int]bool{3: true})
+	later := blockSharedContext([]api.Message{sys, a, b, handoff, reply, c, next}, map[int]bool{3: true, 5: true}, map[int]bool{6: true})
+	for i := range earlier {
+		if later[i].Role != earlier[i].Role || later[i].Content != earlier[i].Content {
+			t.Fatalf("message %d changed:\n%q\n%q", i, earlier[i].Content, later[i].Content)
+		}
 	}
 }

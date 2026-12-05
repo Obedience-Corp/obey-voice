@@ -245,5 +245,10 @@ func (o *OllamaBrain) dropThinking() bool {
 			o.history[i].Thinking, dropped = "", true
 		}
 	}
+	for _, turns := range [][]Turn{o.working, o.canonical} {
+		for i := range turns {
+			turns[i].Thinking = ""
+		}
+	}
 	return dropped
 }

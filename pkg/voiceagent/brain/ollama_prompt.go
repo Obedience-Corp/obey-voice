@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -127,7 +128,15 @@ func (o *OllamaBrain) groupLine() string {
 	if !o.groupModeEnabled() || o.cfg == nil {
 		return ""
 	}
-	return groupReplyInstruction(o.cfg, o.cfg.AgentName)
+	line := groupReplyInstruction(o.cfg, o.cfg.AgentName)
+	o.stateMu.Lock()
+	speakers := append([]string(nil), o.groupSpeakers...)
+	o.stateMu.Unlock()
+	if len(speakers) > 0 {
+		encoded, _ := json.Marshal(speakers)
+		line += "\n\n[" + systemPrompt(o.cfg, "group-spoken", map[string]string{"spoken_agents": string(encoded)}) + "]"
+	}
+	return line
 }
 
 // reminderLines place the human request boundary, todo list and local time
@@ -233,8 +242,10 @@ func (o *OllamaBrain) buildMessagesFrom(view turnView, skillCtx string, agentCon
 const sharedContextHeader = "Earlier in this conversation (context, not requests for you):\n\n"
 
 // blockSharedContext joins each run of consecutive user-role messages that
-// holds another speaker's turn into one message, leaving the message being
-// answered on its own.
+// holds another speaker's turn into one message. The persona's own inputs stay
+// messages of their own, the one being answered and every earlier one: joined
+// into the block after their turn, an input would change the message before
+// everything since, and the server would read all of it again.
 //
 // Other personas' replies reach a model as user-role text, so a persona that
 // joins a long group chat would otherwise be sent dozens of user messages in a
@@ -253,7 +264,7 @@ func blockSharedContext(msgs []api.Message, shared, current map[int]bool) []api.
 	out := make([]api.Message, 0, len(msgs))
 	for i := 0; i < len(msgs); {
 		j, hasShared := i, false
-		for j < len(msgs) && msgs[j].Role == "user" && len(msgs[j].Images) == 0 && !current[j] {
+		for j < len(msgs) && msgs[j].Role == "user" && len(msgs[j].Images) == 0 && !current[j] && !ownInput(msgs, j) {
 			hasShared = hasShared || shared[j]
 			j++
 		}
@@ -271,6 +282,14 @@ func blockSharedContext(msgs []api.Message, shared, current map[int]bool) []api.
 		i = j
 	}
 	return out
+}
+
+// ownInput reports whether msgs[j] is an input this persona answered: a
+// user's line or another agent's handoff, followed by the persona's reply or
+// tool call. Other agents' replies reach the model as user-role messages, so
+// every assistant message is the persona's own.
+func ownInput(msgs []api.Message, j int) bool {
+	return j+1 < len(msgs) && msgs[j+1].Role == "assistant"
 }
 
 // Warmup and live requests must share the same stable identity prefix.
@@ -292,9 +311,11 @@ func (o *OllamaBrain) groupConversationGuidance() string {
 	}
 	o.stateMu.Lock()
 	roster := cloneGroupParticipants(o.groupParticipants)
-	speakers := append([]string(nil), o.groupSpeakers...)
 	o.stateMu.Unlock()
-	return groupConversationContext(o.cfg, own, roster, speakers)
+	// Who has replied goes beside the newest input instead (groupLine): it
+	// grows as agents join, and the system prompt comes before the whole
+	// conversation, so a change there makes the server read all of it again.
+	return groupConversationContext(o.cfg, own, roster, nil)
 }
 
 func (o *OllamaBrain) routeSkillContext(ctx context.Context, input string, onStart func(ToolCall), onEnd func(ToolResult)) string {
