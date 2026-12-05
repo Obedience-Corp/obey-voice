@@ -102,6 +102,20 @@ func (p *Pipeline) CancelTimer(ref string) (*timers.Timer, []timers.Timer, error
 	return cancelled, matches, err
 }
 
+// EditTimer changes the one timer ref names, by number or label, in place, as
+// the timer tool's edit does. With several matches it changes none and
+// returns them.
+func (p *Pipeline) EditTimer(ref string, change func(timers.Timer) timers.Timer) (before, after *timers.Timer, matches []timers.Timer, err error) {
+	if p == nil || p.Timers == nil {
+		return nil, nil, nil, errors.New("timers are not available")
+	}
+	before, after, matches, err = p.Timers.Edit(ref, change)
+	if after != nil {
+		p.emitTimers()
+	}
+	return before, after, matches, err
+}
+
 // emitTimers shows the pending timers after a change.
 func (p *Pipeline) emitTimers() {
 	if p.Timers != nil {
@@ -216,6 +230,8 @@ func (p *Pipeline) settleTimer(call *brain.TimerCall, persona string) (line, not
 			return noStopwatchLine, ""
 		}
 		return fmt.Sprintf("I have no stopwatch matching %s.", req.ID), ""
+	case brain.TimerEdit:
+		return p.editTimer(req, now, persona)
 	case brain.TimerCancel:
 		cancelled, matches, err := p.CancelTimer(req.ID)
 		if err == nil && cancelled == nil && len(matches) == 0 && req.ID != "" {
@@ -279,6 +295,95 @@ func (p *Pipeline) setTimer(req *brain.TimerRequest, now time.Time, persona stri
 		line += ": " + t.Label
 	}
 	return line + ".", note
+}
+
+// editTimer changes the fields an edit gives and says what changed. A new
+// prompt is run by persona, who asked for it.
+func (p *Pipeline) editTimer(req *brain.TimerRequest, now time.Time, persona string) (line, note string) {
+	if req.In == "" && req.At == "" && req.Label == "" && req.Prompt == "" {
+		return editNothingLine, ""
+	}
+	var due time.Time
+	var length time.Duration
+	switch {
+	case req.In != "":
+		d, err := timers.ParseIn(req.In)
+		if err != nil {
+			return fmt.Sprintf("I couldn't read %s as a length of time, so no timer was changed.", req.In), ""
+		}
+		due, length = now.Add(d), d
+	case req.At != "":
+		at, err := timers.ParseAt(req.At, now, p.Timers.Location())
+		if errors.Is(err, timers.ErrPast) {
+			return fmt.Sprintf("%s has already passed, so no timer was changed.", capitalize(req.At)), ""
+		}
+		if err != nil {
+			return fmt.Sprintf("I couldn't read %s as a time, so no timer was changed.", req.At), ""
+		}
+		due = at
+	}
+	before, after, matches, err := p.EditTimer(req.ID, func(t timers.Timer) timers.Timer {
+		if !due.IsZero() {
+			t.DueAt, t.Length = due, length
+		}
+		if req.Label != "" {
+			t.Label = req.Label
+		}
+		if req.Prompt != "" {
+			t.Prompt = req.Prompt
+			if persona != "" {
+				t.Persona = persona
+			}
+		}
+		return t
+	})
+	switch {
+	case err != nil:
+		p.emit(events.Error{Stage: "timers", Message: err.Error()})
+		return "I couldn't change that timer.", ""
+	case after != nil:
+		note = fmt.Sprintf("Timer %s is now due %s.", after.ID, timers.SpokenClock(after.DueAt, now))
+		if req.Prompt != "" {
+			note += " Its prompt is sent to you then; do not carry it out now."
+		}
+		return editedLine(req, *before, *after, now), note
+	case len(matches) > 1:
+		return "Which one? " + capitalize(listedTimers(matches, now)) + ".", ""
+	case req.ID == "" || len(p.Timers.List()) == 0:
+		return noTimersLine, ""
+	}
+	return fmt.Sprintf("I have no timer matching %s.", req.ID), ""
+}
+
+const editNothingLine = "Say what to change about the timer: a new time, name or prompt."
+
+// editedLine says what an edit changed: "Moved the timer for tea to 3:15 PM
+// and renamed it to laundry."
+func editedLine(req *brain.TimerRequest, before, after timers.Timer, now time.Time) string {
+	var clauses []string
+	subject := func() string {
+		if len(clauses) == 0 {
+			return timerName(before, now)
+		}
+		return "it"
+	}
+	switch {
+	case req.In != "":
+		clauses = append(clauses, "reset "+subject()+" to "+timers.SpokenLength(after.Length))
+	case req.At != "":
+		clauses = append(clauses, "moved "+subject()+" to "+timers.SpokenClock(after.DueAt, now))
+	}
+	if req.Label != "" {
+		clauses = append(clauses, "renamed "+subject()+" to "+after.Label)
+	}
+	if req.Prompt != "" {
+		clauses = append(clauses, "gave "+subject()+" a new prompt: "+after.Prompt)
+	}
+	line := clauses[0]
+	if n := len(clauses); n > 1 {
+		line = strings.Join(clauses[:n-1], ", ") + " and " + clauses[n-1]
+	}
+	return capitalize(line) + "."
 }
 
 // firedLine is what a due timer says.

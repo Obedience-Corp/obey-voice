@@ -13,7 +13,7 @@ const timerToolName = "timer"
 // StreamResult.Timer carries the call or its refusal.
 const TimerRoute = "timer"
 
-const timerDescription = `Set, list or cancel the user's timers and reminders, and start or stop a stopwatch. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. "prompt" is for something the user wants done when it comes due rather than only a reminder, such as "draw a cat" or "summarize the news": give the request in the user's words, and it is sent to you as a new request at that time. action "list" reads out the pending ones and any running stopwatch with its time so far; use it when the user asks how long a stopwatch has been going. action "cancel" takes "id", the timer's number or its label. action "start_stopwatch" starts a stopwatch that counts up, for when the user wants to time something they are doing rather than be told when time is up; "label" says what it times. action "stop_stopwatch" stops one and says how long it ran; "id" is its number or label, and may be left out when only one is running. Call this tool alone and say nothing else; the host tells the user what happened.`
+const timerDescription = `Set, list, edit or cancel the user's timers and reminders, and start or stop a stopwatch. Use it for every timer or reminder the user asks for: a timer exists only once this tool has set it, so never say one is set without calling it. action "set" needs exactly one of "in", a length such as "10m", "1h30m" or "2 hours", or "at", a local time such as "15:00", "3pm" or "tomorrow 9am"; give the user's own words, not a date you worked out. "label" is a few words saying what it is for. "prompt" is for something the user wants done when it comes due rather than only a reminder, such as "draw a cat" or "summarize the news": give the request in the user's words, and it is sent to you as a new request at that time. action "list" reads out the pending ones and any running stopwatch with its time so far; use it when the user asks how long a stopwatch has been going. action "cancel" takes "id", the timer's number or its label. action "edit" changes a pending timer or reminder in place, keeping its number: use it to move, rename, extend or shorten one, or change its prompt, rather than cancelling it and setting another. It takes "id" as cancel does, and only what changes: "in" or "at" as for set, "label", or "prompt". "in" counts from now, so to add 5 minutes to a timer with 10 left, give "15m". action "start_stopwatch" starts a stopwatch that counts up, for when the user wants to time something they are doing rather than be told when time is up; "label" says what it times. action "stop_stopwatch" stops one and says how long it ran; "id" is its number or label, and may be left out when only one is running. Call this tool alone and say nothing else; the host tells the user what happened.`
 
 func timerTool() api.Tool {
 	return api.Tool{Type: "function", Function: api.ToolFunction{
@@ -23,7 +23,7 @@ func timerTool() api.Tool {
 			Type:     "object",
 			Required: []string{"action"},
 			Properties: orderedProps(map[string]api.ToolProperty{
-				"action": {Type: api.PropertyType{"string"}, Enum: []any{"set", "list", "cancel", "start_stopwatch", "stop_stopwatch"}},
+				"action": {Type: api.PropertyType{"string"}, Enum: []any{"set", "list", "edit", "cancel", "start_stopwatch", "stop_stopwatch"}},
 				"in":     {Type: api.PropertyType{"string"}},
 				"at":     {Type: api.PropertyType{"string"}},
 				"label":  {Type: api.PropertyType{"string"}},
@@ -41,6 +41,9 @@ const (
 	TimerSet    TimerAction = "set"
 	TimerList   TimerAction = "list"
 	TimerCancel TimerAction = "cancel"
+	// TimerEdit changes the timer ID names: its due time (one of In and At),
+	// Label or Prompt, whichever are given.
+	TimerEdit TimerAction = "edit"
 	// StopwatchStart starts a stopwatch; StopwatchStop stops one and says
 	// how long it ran.
 	StopwatchStart TimerAction = "start_stopwatch"
@@ -49,6 +52,8 @@ const (
 
 // TimerRequest is one decoded timer call, its fields as the model wrote them.
 // A set has exactly one of In and At; Prompt is what to run when it is due.
+// An edit names its timer by ID, as a cancel does, and has at most one of
+// In and At.
 // A stopwatch start takes Label, and a stop takes ID.
 type TimerRequest struct {
 	Action TimerAction
@@ -69,8 +74,8 @@ const (
 	// TimerIncomplete: the response failed, stopped early, or was cut at its
 	// output limit.
 	TimerIncomplete TimerRefusal = "incomplete"
-	// TimerMalformed: a field is missing, of the wrong type or unknown, or a
-	// set does not have exactly one of in and at.
+	// TimerMalformed: a field is missing, of the wrong type or unknown, a set
+	// does not have exactly one of in and at, or an edit has both.
 	TimerMalformed TimerRefusal = "malformed"
 	// TimerNotAlone: the batch holds another tool call or a second, different
 	// timer call. A batch that also calls job_control is settled as the job
@@ -171,6 +176,11 @@ func decodeTimerArgs(args map[string]any) (*TimerRequest, bool) {
 	case TimerSet:
 		req.In, req.At, req.Label, req.Prompt = fields["in"], fields["at"], fields["label"], fields["prompt"]
 		if (req.In == "") == (req.At == "") {
+			return nil, false
+		}
+	case TimerEdit:
+		req.ID, req.In, req.At, req.Label, req.Prompt = fields["id"], fields["in"], fields["at"], fields["label"], fields["prompt"]
+		if req.In != "" && req.At != "" {
 			return nil, false
 		}
 	case TimerList:

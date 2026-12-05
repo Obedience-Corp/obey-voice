@@ -159,6 +159,72 @@ func TestCancelledTimerNeverFires(t *testing.T) {
 	}
 }
 
+func TestEditedTimerFiresAtItsNewTimeAndKeepsItsNumber(t *testing.T) {
+	clock := &fakeClock{now: start}
+	path := filepath.Join(t.TempDir(), "timers.json")
+	s := open(t, path, clock)
+	var fired firings
+	s.Start(fired.fire, func(err error) { t.Error(err) })
+	tea := mustSet(t, s, start.Add(10*time.Minute), "tea", 10*time.Minute)
+	bread := mustSet(t, s, start.Add(time.Hour), "bread", time.Hour)
+
+	before, after, _, err := s.Edit("tea", func(x Timer) Timer {
+		x.DueAt, x.Length, x.Label, x.Prompt = start.Add(30*time.Minute), 30*time.Minute, " green tea ", " pour it "
+		x.ID = "99"
+		return x
+	})
+	if err != nil || before == nil || after == nil || before.Label != "tea" || after.ID != tea.ID || after.Label != "green tea" || after.Prompt != "pour it" {
+		t.Fatalf("Edit = %+v, %+v, %v", before, after, err)
+	}
+	if _, after, _, err = s.Edit(bread.ID, func(x Timer) Timer { x.DueAt = start.Add(5 * time.Minute); return x }); err != nil || after.Label != "bread" || after.Length != time.Hour {
+		t.Fatalf("moving bread earlier = %+v, %v", after, err)
+	}
+	if next := mustSet(t, s, start.Add(2*time.Hour), "", 0); next.ID != "3" {
+		t.Fatalf("the next timer is number %s, want 3", next.ID)
+	}
+	saved := open(t, path, clock).List()
+	if len(saved) != 3 || saved[0].ID != bread.ID || !saved[0].DueAt.Equal(start.Add(5*time.Minute)) ||
+		saved[1].ID != tea.ID || saved[1].Label != "green tea" || saved[1].Prompt != "pour it" || !saved[1].DueAt.Equal(start.Add(30*time.Minute)) {
+		t.Fatalf("saved = %+v", saved)
+	}
+
+	clock.advance(5 * time.Minute)
+	if got := fired.all(); len(got) != 1 || got[0].ID != bread.ID || got[0].Late != 0 {
+		t.Fatalf("at 5 minutes fired %+v, want bread on time", got)
+	}
+	clock.advance(25*time.Minute - time.Second)
+	if n := len(fired.all()); n != 1 {
+		t.Fatalf("fired %d times before the tea timer's new time, want only bread", n)
+	}
+	clock.advance(time.Second)
+	if got := fired.all(); len(got) != 2 || got[1].ID != tea.ID || got[1].Label != "green tea" || got[1].Late != 0 {
+		t.Fatalf("at 30 minutes fired %+v, want green tea on time", got)
+	}
+	clock.advance(90 * time.Minute)
+	if n := len(fired.all()); n != 3 {
+		t.Fatalf("fired %d times by two hours, want 3: bread, tea and the third, none at an old time", n)
+	}
+}
+
+func TestEditNeedsOneMatch(t *testing.T) {
+	clock := &fakeClock{now: start}
+	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)
+	mustSet(t, s, start.Add(5*time.Minute), "tea", 5*time.Minute)
+	mustSet(t, s, start.Add(9*time.Minute), "tea", 9*time.Minute)
+	rename := func(x Timer) Timer { x.Label = "coffee"; return x }
+	for ref, want := range map[string]int{"bread": 0, "tea": 2} {
+		before, after, matches, err := s.Edit(ref, rename)
+		if err != nil || before != nil || after != nil || len(matches) != want {
+			t.Fatalf("Edit(%q) = %+v, %+v, %d matches, %v; want %d matches and no change", ref, before, after, len(matches), err, want)
+		}
+	}
+	for _, x := range s.List() {
+		if x.Label != "tea" {
+			t.Fatalf("an edit that matched no single timer changed %+v", x)
+		}
+	}
+}
+
 func TestCancelMatchesOneTimer(t *testing.T) {
 	clock := &fakeClock{now: start}
 	s := open(t, filepath.Join(t.TempDir(), "timers.json"), clock)

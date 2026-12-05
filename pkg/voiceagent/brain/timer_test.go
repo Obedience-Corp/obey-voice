@@ -124,6 +124,9 @@ func TestTimerDecodesEachAction(t *testing.T) {
 		"list ignores rest": {map[string]any{"action": "list", "label": "x"}, TimerRequest{Action: TimerList}},
 		"cancel":            {map[string]any{"action": "cancel", "id": "2"}, TimerRequest{Action: TimerCancel, ID: "2"}},
 		"cancel, no id":     {map[string]any{"action": "cancel"}, TimerRequest{Action: TimerCancel}},
+		"edit in":           {map[string]any{"action": "edit", "id": " tea ", "in": "20m"}, TimerRequest{Action: TimerEdit, ID: "tea", In: "20m"}},
+		"edit all":          {map[string]any{"action": "edit", "id": "2", "at": "5pm", "label": "laundry", "prompt": "fold it"}, TimerRequest{Action: TimerEdit, ID: "2", At: "5pm", Label: "laundry", Prompt: "fold it"}},
+		"edit, nothing":     {map[string]any{"action": "edit", "id": "2"}, TimerRequest{Action: TimerEdit, ID: "2"}},
 		"stopwatch start":   {map[string]any{"action": "start_stopwatch", "label": " run ", "in": "5m"}, TimerRequest{Action: StopwatchStart, Label: "run"}},
 		"stopwatch stop":    {map[string]any{"action": "stop_stopwatch", "id": "4"}, TimerRequest{Action: StopwatchStop, ID: "4"}},
 		"stopwatch, no id":  {map[string]any{"action": "stop_stopwatch"}, TimerRequest{Action: StopwatchStop}},
@@ -152,6 +155,7 @@ func TestTimerRefusesWhatItCannotDecode(t *testing.T) {
 		"unknown action":   {[]api.ToolCall{timerCall(map[string]any{"action": "snooze"})}, true, true, TimerMalformed},
 		"set with no time": {[]api.ToolCall{timerCall(map[string]any{"action": "set", "label": "tea"})}, true, true, TimerMalformed},
 		"set with both":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
+		"edit with both":   {[]api.ToolCall{timerCall(map[string]any{"action": "edit", "id": "1", "in": "10m", "at": "3pm"})}, true, true, TimerMalformed},
 		"unknown field":    {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": "10m", "repeat": "daily"})}, true, true, TimerMalformed},
 		"wrong type":       {[]api.ToolCall{timerCall(map[string]any{"action": "set", "in": 10})}, true, true, TimerMalformed},
 	} {

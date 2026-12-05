@@ -439,3 +439,55 @@ func TestPersonaReadsItsOwnTimerAsAToolCall(t *testing.T) {
 		t.Fatal("the persona's own timer is not a tool call, its result and the spoken line")
 	}
 }
+
+func TestPersonaEditsATimerAndTheHostSaysWhatChanged(t *testing.T) {
+	h := newTimerHarness(t)
+	h.p.StartTimers()
+	now := h.clock.Now()
+	if _, err := h.p.Timers.Set(now.Add(10*time.Minute), "tea", 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.p.Timers.Set(now.Add(time.Hour), "", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+
+	r := h.turn(false, "Make the tea timer twenty minutes.", replies(batch(timerToolCall("action", "edit", "id", "tea", "in", "20m"))))
+	if r.err != nil || !slices.Equal(r.spoken, []string{"Reset the timer for tea to 20 minutes."}) {
+		t.Fatalf("spoken = %q, err %v", r.spoken, r.err)
+	}
+	if n := len(r.added); n < 2 || r.added[n-2].Role != "tool" || r.added[n-2].Content != "Timer 1 is now due 4:20 PM." {
+		t.Fatalf("saved %+v", r.added)
+	}
+	h.clock.jump(10 * time.Minute)
+	if got := h.firedEvents(); len(got) != 0 {
+		t.Fatalf("fired at the old time: %+v", got)
+	}
+	h.clock.jump(10 * time.Minute)
+	if got := h.firedEvents(); len(got) != 1 || got[0].ID != "1" || !got[0].DueAt.Equal(now.Add(20*time.Minute)) {
+		t.Fatalf("fired = %+v, want timer 1 once at its new time", got)
+	}
+	h.awaitSpoken("Timer: tea.")
+
+	for _, tc := range []struct {
+		say  string
+		call api.ToolCall
+		want string
+	}{
+		{"Move timer two to five and call it laundry.", timerToolCall("action", "edit", "id", "2", "at", "5pm", "label", "laundry"), "Moved the 1 hour timer to 5:00 PM and renamed it to laundry."},
+		{"At that point, fold it for me.", timerToolCall("action", "edit", "id", "laundry", "prompt", "fold the laundry"), "Gave the reminder for laundry a new prompt: fold the laundry."},
+		{"Move the bread timer.", timerToolCall("action", "edit", "id", "bread", "in", "5m"), "I have no timer matching bread."},
+		{"Change timer two.", timerToolCall("action", "edit", "id", "2"), editNothingLine},
+		{"Move it to nine this morning.", timerToolCall("action", "edit", "id", "2", "at", "today 9am"), "Today 9am has already passed, so no timer was changed."},
+		{"Move it.", timerToolCall("action", "edit", "id", "2", "in", "5m", "at", "5pm"), timerUnreadable},
+	} {
+		r := h.turn(false, tc.say, replies(batch(tc.call)))
+		if r.err != nil || !slices.Equal(r.spoken, []string{tc.want}) {
+			t.Fatalf("%s: spoken = %q, err %v; want %q", tc.say, r.spoken, r.err, tc.want)
+		}
+	}
+	list := h.p.Timers.List()
+	if len(list) != 1 || list[0].ID != "2" || list[0].Label != "laundry" || list[0].Prompt != "fold the laundry" || list[0].Length != 0 ||
+		!list[0].DueAt.Equal(time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)) {
+		t.Fatalf("timers = %+v", list)
+	}
+}

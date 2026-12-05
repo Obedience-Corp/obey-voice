@@ -219,6 +219,37 @@ func (s *Scheduler) Cancel(ref string) (cancelled *Timer, matches []Timer, err e
 	return &matches[0], matches, nil
 }
 
+// Edit changes the one timer ref names, matched as Cancel matches, in place:
+// change gets a copy and returns it as it should be. The timer keeps its
+// number and is saved, and the scheduler wakes for its new due time. When ref
+// names no timer or several, nothing changes and matches lists them.
+func (s *Scheduler) Edit(ref string, change func(Timer) Timer) (before, after *Timer, matches []Timer, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches = s.matchLocked(ref)
+	if len(matches) != 1 {
+		return nil, nil, matches, nil
+	}
+	old := matches[0]
+	edited := change(old)
+	edited.ID = old.ID
+	edited.Label, edited.Prompt = strings.TrimSpace(edited.Label), strings.TrimSpace(edited.Prompt)
+	edited.DueAt = edited.DueAt.Round(0).In(s.loc)
+	prior := s.timers
+	s.timers = slices.Clone(s.timers)
+	for i := range s.timers {
+		if s.timers[i].ID == old.ID {
+			s.timers[i] = edited
+		}
+	}
+	if err := s.saveLocked(); err != nil {
+		s.timers = prior
+		return nil, nil, matches, err
+	}
+	s.armLocked()
+	return &old, &edited, matches, nil
+}
+
 func (s *Scheduler) matchLocked(ref string) []Timer {
 	return matchRef(s.sortedLocked(), ref, func(t Timer) (string, string) { return t.ID, t.Label })
 }
