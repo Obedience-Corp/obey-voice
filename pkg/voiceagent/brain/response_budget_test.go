@@ -220,26 +220,40 @@ func TestResponseBudgetChargesMalformedToolRepair(t *testing.T) {
 	}
 }
 
-// Only the first repair of a round is refilled, and a tool round restores it.
+// Only the first repair of a round gets the failed request's cap back, and a
+// tool round restores it. The repair reuses the failed request's options, as
+// the request loop does.
 func TestResponseBudgetRefillsOneRepairPerRound(t *testing.T) {
 	b := &responseBudget{limit: 64, remaining: 64, byteLimit: 64 * 16}
-	tools := func() *api.ChatRequest {
-		return &api.ChatRequest{Tools: api.Tools{{Function: api.ToolFunction{Name: "route"}}}}
-	}
-	if err := b.apply(tools()); err != nil || b.requestLimit != 64 {
+	req := &api.ChatRequest{Tools: api.Tools{{Function: api.ToolFunction{Name: "route"}}}}
+	if err := b.apply(req); err != nil || b.requestLimit != 64 {
 		t.Fatalf("tool request cap=%d err=%v, want 64", b.requestLimit, err)
 	}
-	if err := b.repair(tools()); err != nil || b.requestLimit != 64 {
-		t.Fatalf("first repair cap=%d err=%v, want 64", b.requestLimit, err)
+	if err := b.observe(api.ChatResponse{Done: true, DoneReason: "length", Metrics: api.Metrics{EvalCount: 20}}); err != nil {
+		t.Fatalf("partial spend err=%v", err)
 	}
-	if err := b.repair(tools()); !errors.Is(err, ErrResponseLimit) {
+	if err := b.apply(req); err != nil || b.requestLimit != 44 {
+		t.Fatalf("continuation cap=%d err=%v, want 44", b.requestLimit, err)
+	}
+	repaired := *req
+	if err := b.repair(&repaired); err != nil || b.requestLimit != 44 || b.remaining != 44 {
+		t.Fatalf("first repair cap=%d remaining=%d err=%v, want 44 of 44", b.requestLimit, b.remaining, err)
+	}
+	if err := b.observe(api.ChatResponse{Done: true, DoneReason: "stop", Metrics: api.Metrics{EvalCount: 10}}); err != nil {
+		t.Fatalf("repair spend err=%v", err)
+	}
+	if err := b.apply(&repaired); err != nil || b.requestLimit != 34 {
+		t.Fatalf("next request cap=%d err=%v, want 34", b.requestLimit, err)
+	}
+	if err := b.repair(&repaired); !errors.Is(err, ErrResponseLimit) {
 		t.Fatalf("second repair in one round err=%v, want the output limit", err)
 	}
 	b.refill()
-	if err := b.apply(tools()); err != nil || b.requestLimit != 64 {
+	req.Options = nil
+	if err := b.apply(req); err != nil || b.requestLimit != 64 {
 		t.Fatalf("next round cap=%d err=%v", b.requestLimit, err)
 	}
-	if err := b.repair(tools()); err != nil || b.requestLimit != 64 {
+	if err := b.repair(req); err != nil || b.requestLimit != 64 {
 		t.Fatalf("next round repair cap=%d err=%v, want 64", b.requestLimit, err)
 	}
 }

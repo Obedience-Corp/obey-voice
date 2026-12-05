@@ -19,11 +19,11 @@ const defaultResponseTokens = 16384
 
 // responseBudget bounds what the model generates for one round of a
 // foreground turn: its request and any automatic continuation share the
-// allowance. A malformed tool-call repair is charged the failed request's cap
-// and then draws on one refill per round, so a round generates at most twice
-// the allowance. A round whose tool calls ran starts the next with a full
-// allowance, so a long tool loop is bounded by its rounds, not by the sum of
-// them.
+// allowance. A malformed tool-call repair is charged the failed request's cap,
+// and the first repair of a round gets that cap back once, so a round
+// generates at most twice the allowance. A round whose tool calls ran starts
+// the next with a full allowance, so a long tool loop is bounded by its rounds,
+// not by the sum of them.
 type responseBudget struct {
 	limit, remaining, byteLimit, requestBytes, requestLimit int
 	repairRefilled                                          bool
@@ -113,15 +113,16 @@ func (b *responseBudget) observe(resp api.ChatResponse) error {
 
 // repair budgets the one-shot retry of a rejected malformed tool generation.
 // That generation can have no usage response, so it is charged its full issued
-// cap. The first repair of a round then gets a full allowance again; a later
-// one only has what remains.
+// cap. The first repair of a round is a do-over with that same cap refunded;
+// a later one has only what remains.
 func (b *responseBudget) repair(req *api.ChatRequest) error {
 	if b == nil {
 		return nil
 	}
 	b.remaining -= b.requestLimit
 	if !b.repairRefilled {
-		b.remaining, b.repairRefilled = b.limit, true
+		b.remaining += b.requestLimit
+		b.repairRefilled = true
 	}
 	return b.apply(req)
 }

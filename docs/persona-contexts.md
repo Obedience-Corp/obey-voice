@@ -61,8 +61,8 @@ obey-voice config set ollama_response_tokens 32768
 The allowance includes reasoning, so it must hold a thinking model's reasoning
 and its reply or tool call. A malformed tool generation is charged its full
 request allowance even when the server cannot report failed usage; the first
-repair in a round then gets one fresh allowance, so a round generates at most
-twice the setting. An additional byte bound on each request stops servers that
+repair in a round is a do-over that gets that allowance back once, so a round
+generates at most twice the setting. An additional byte bound on each request stops servers that
 ignore the output setting.
 Reaching the limit reports an error and does not automatically start another
 continuation. Worker and internal summary requests retain their separate policies.
