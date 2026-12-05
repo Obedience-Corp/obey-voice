@@ -73,6 +73,9 @@ type toolSession struct {
 	timer bool
 	// todos runs todo; nil where the tool is not offered.
 	todos TodoList
+	// custom is the tools a product or a user added; nil where none are
+	// offered.
+	custom *CustomTools
 	// Optional UI hooks (from StreamOptions).
 	onStart func(ToolCall)
 	onEnd   func(ToolResult)
@@ -138,6 +141,11 @@ func (s *toolSession) describe(name, summary, id string) ToolCall {
 // relevant skill without losing capabilities on the legacy worker path.
 func (s *toolSession) tools() api.Tools {
 	tools := builtinToolsFor(s)
+	// Custom tools go where the full tool list goes: never beside the live
+	// route tool, and a strict worker's budget takes them out below.
+	if s.routerPolicy != RouterToolsRouteOnly {
+		tools = append(tools, s.custom.definitions()...)
+	}
 	if s.budget != nil {
 		filtered := tools[:0]
 		for _, tool := range tools {
@@ -166,7 +174,12 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 		s.limitErr = err
 		return "error: " + err.Error()
 	}
-	started := s.describe(name, toolArgSummary(call), call.ID)
+	custom := s.custom.lookup(name)
+	summary := toolArgSummary(call)
+	if custom != nil {
+		summary = custom.summary(call.Function.Arguments.ToMap())
+	}
+	started := s.describe(name, summary, call.ID)
 	if err := s.budget.AcquireTool(ctx); err != nil {
 		s.limitErr = err
 		return "error: " + err.Error()
@@ -252,6 +265,10 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 		text, end := toolReadFileFor(workDir, call.Function.Arguments.ToMap(), s.viewImage != nil)
 		observed = end.outcome(call, text)
 		return text
+	}
+	if custom != nil {
+		result, observed = custom.call(ctx, workDir, call.Function.Arguments.ToMap(), s.commandTimeout)
+		return result
 	}
 	if s.imageDelivery && name == "write_file" {
 		if err := checkImageWrite(call); err != nil {

@@ -475,7 +475,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// A todo call changes only the persona's own list, so it decides
 				// no hand-off and a round of only todo calls keeps the turn as
 				// it was.
-				work := withoutTodoCalls(toolCalls)
+				// A custom tool call is in-turn work too: it decides no
+				// hand-off and leaves a later one on offer.
+				work := sess.custom.without(withoutTodoCalls(toolCalls))
 				if handoff && len(work) > 0 {
 					if callsTool(work, viewImageToolName) || sess.viewed {
 						if callsTool(work, backgroundWorkTool) {

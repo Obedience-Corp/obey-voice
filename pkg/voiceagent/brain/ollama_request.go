@@ -71,6 +71,10 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 		s.todos = opts.Todos
 	}
 	s.imageGen = newImageGenerator(o.cfg)
+	// A group discussion has no tools of any kind.
+	if opts.Discussion == nil {
+		s.custom = o.customTools
+	}
 	return s
 }
 

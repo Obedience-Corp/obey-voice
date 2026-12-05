@@ -52,6 +52,11 @@ A product can also bring its own cast and settings, as `examples/product` does:
   built-in defaults and below what the user sets, so a product arrives
   configured and stays adjustable.
 
+- `Tools`: the product's own tools, as Go functions the model can call beside
+  the built-in ones. A tool runs without the user being asked. A user adds
+  more as YAML files in the install's `tools` folder; see
+  [Custom tools](../../docs/configuration.md#custom-tools-ollama).
+
 Under a product, the built-in prompt documents name the product wherever they
 named Obey Voice.
 

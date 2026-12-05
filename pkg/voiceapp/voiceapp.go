@@ -50,6 +50,15 @@ type Product = config.Product
 // Palette is a product's colours in the terminal; see config.Palette.
 type Palette = config.Palette
 
+// Tool is a tool a product gives its assistant; see config.Tool.
+type Tool = config.Tool
+
+// Args are a tool's arguments, and Arg is one of them; see config.Arg.
+type (
+	Args = config.Args
+	Arg  = config.Arg
+)
+
 // Run is Main as product p. It has to be the first thing the program does:
 // the product decides where settings are read from.
 func Run(p Product) int {

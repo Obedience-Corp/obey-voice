@@ -8,9 +8,13 @@
 package main
 
 import (
+	"context"
 	"embed"
+	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
+	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceapp"
 )
@@ -34,9 +38,21 @@ func main() {
 
 		// One assistant and nothing else: it opens straight into the
 		// conversation, and the conversation offers a handful of commands.
-		Commands:     []string{"continue", "config", "doctor", "models", "paths", "persona"},
+		Commands:     []string{"continue", "config", "doctor", "models", "paths", "persona", "tools"},
 		ChatOnly:     true,
 		ChatCommands: []string{"/clear", "/mute", "/unmute", "/copy"},
+
+		// A tool of the product's own, offered to the model beside the
+		// built-in ones. It runs when the model calls it, without asking.
+		// A user adds more as YAML files in the install's tools folder.
+		Tools: []voiceapp.Tool{{
+			Name:        "roll_dice",
+			Description: "Roll dice and say what each one shows.",
+			Args: voiceapp.Args{
+				{Name: "dice", Type: "integer", Description: "How many dice to roll, 1 to 10. One when left out."},
+			},
+			Run: rollDice,
+		}},
 
 		// What this product is set to before the user changes anything.
 		Defaults: map[string]any{
@@ -48,4 +64,21 @@ func main() {
 			"skills_enabled": false,
 		},
 	}))
+}
+
+// rollDice is the roll_dice tool. args holds what the model sent, already
+// checked against the tool's Args: a whole number arrives as a float64.
+func rollDice(_ context.Context, args map[string]any) (string, error) {
+	dice := 1
+	if n, ok := args["dice"].(float64); ok {
+		dice = int(n)
+	}
+	if dice < 1 || dice > 10 {
+		return "", fmt.Errorf("roll between 1 and 10 dice, not %d", dice)
+	}
+	rolls := make([]string, dice)
+	for i := range rolls {
+		rolls[i] = fmt.Sprint(rand.IntN(6) + 1)
+	}
+	return strings.Join(rolls, ", "), nil
 }

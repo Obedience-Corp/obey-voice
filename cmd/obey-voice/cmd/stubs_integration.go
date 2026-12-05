@@ -45,4 +45,5 @@ func init() {
 	rootCmd.AddCommand(newSpeakerCmd())
 	rootCmd.AddCommand(newLibraryCmd(config.Load))
 	rootCmd.AddCommand(newSkillsCmd(config.Load))
+	rootCmd.AddCommand(newInstallToolsCmd())
 }

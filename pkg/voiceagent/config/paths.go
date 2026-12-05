@@ -148,6 +148,12 @@ func SkillsDir() string {
 	return filepath.Join(configDir, "skills")
 }
 
+// ToolsDir returns <configDir>/tools, the one folder a user's own tools are
+// read from. A tool is a program, so no working directory can add one.
+func ToolsDir() string {
+	return filepath.Join(configDir, "tools")
+}
+
 // homeDir reports the home the install root and "~" paths derive from. A
 // variable so a test can drive the branch where the OS has none to report.
 // A test binary never gets the HOME it started with, so a test that skips

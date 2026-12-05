@@ -100,6 +100,12 @@ type Product struct {
 	// stays adjustable.
 	Defaults map[string]any
 
+	// Tools are the product's own tools, offered to the model beside the
+	// built-in ones wherever those are offered. The local Ollama provider
+	// offers them; the others run their own tools. A user adds more as files
+	// in the install's tools folder; see ToolsDir.
+	Tools []Tool
+
 	// Palette is the product's colours in the terminal: the conversation, the
 	// command-line output and the banner. Empty is Obey Voice's look.
 	Palette Palette
@@ -183,6 +189,9 @@ func (p Product) normalized() (Product, error) {
 	}
 	if p.Personas != nil && p.Prompts == nil {
 		return p, errors.New("config: a product with its own Personas needs their prompt documents in Prompts")
+	}
+	if err := checkTools(p.Tools); err != nil {
+		return p, fmt.Errorf("config: product %w", err)
 	}
 	known := SchemaKeys()
 	for key := range p.Defaults {
