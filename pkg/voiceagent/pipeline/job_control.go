@@ -30,11 +30,13 @@ type controlTurn struct {
 }
 
 // freezeControlTurn records a live turn's authority before its model request.
-// A turn is granted control only when the provider answering it has job
-// control on, the same setting that offered the tool, and it answers a person
-// on the direct router with tools. listed is computed from the same facts and by the same
-// pass that render them into the prompt.
-// command is the user's request with a recognized address taken off.
+// A turn is granted control only when its request offered the tool, which a
+// live turn does while background jobs can run, and it answers a person on
+// the direct router with tools. listed is computed from the same facts and by
+// the same pass that render them into the prompt.
+// command is the user's request with a recognized address taken off. A bare
+// "stop" is speech's word and never ends a job, except typed while a turn
+// was running, when the model decides.
 func (p *Pipeline) freezeControlTurn(ctx context.Context, metrics *turnMetrics, opts brain.StreamOptions, command, original string) {
 	if metrics == nil || p.Agency == nil {
 		return
@@ -46,7 +48,7 @@ func (p *Pipeline) freezeControlTurn(ctx context.Context, metrics *turnMetrics, 
 		names = append(names, cfg.AgentName)
 	}
 	frozen := &controlTurn{scope: p.ConversationScope(),
-		bareStop: bareStop(command, names) || bareStop(original, names) || bareStop(metrics.recognized, names)}
+		bareStop: !typedDuringTurn(ctx) && (bareStop(command, names) || bareStop(original, names) || bareStop(metrics.recognized, names))}
 	frozen.foreground, _ = ctx.Value(foregroundKey{}).(uint64)
 	if frozen.foreground == 0 || frozen.foreground != p.foreground.Load() {
 		ok = false
@@ -74,6 +76,11 @@ func (a *Agency) forgetOrigins() {
 		a.workerOrigins[id] = origin
 	}
 }
+
+// offersJobControl reports whether live turns offer job_control: whenever
+// background jobs can run, with or without a job of the persona's own, so
+// the tools a turn is sent stay the same from turn to turn.
+func (p *Pipeline) offersJobControl() bool { return p.WorkersEnabled() }
 
 // revokeJobControl ends any turn's grant: the live persona binding changed or
 // the conversation was cleared.
@@ -204,6 +211,11 @@ func (a *Agency) decideJobControl(ctx context.Context, metrics *turnMetrics, con
 	}
 	if !a.controlTurnLive(metrics, frozen) {
 		return refuse(refusedNotLive, "", notLiveNotice)
+	}
+	// The tool is offered whether or not the persona has a job; with none of
+	// its own, listed for the turn or running now, the answer is that.
+	if !a.personaHasJobs(frozen.persona) && !slices.ContainsFunc(frozen.listed, func(id string) bool { return a.personaOwns(frozen.persona, id) }) {
+		return refuse(refusedNoJobs, nothingRunningLine, "")
 	}
 	if control.Request == nil {
 		reason := control.Refusal

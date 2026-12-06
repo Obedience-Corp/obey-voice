@@ -52,7 +52,6 @@ func controlModel(t *testing.T, rounds ...[]api.ChatResponse) (*OllamaBrain, fun
 			_ = enc.Encode(line)
 		}
 	})
-	o.cfg.VoiceJobControl = true
 	return o, sent
 }
 
@@ -100,14 +99,11 @@ func (r controlRun) ended(t *testing.T, requests int) *JobControl {
 
 func TestJobControlIsOfferedOnlyOnLiveDirectTurnsAnsweringAPerson(t *testing.T) {
 	o, _ := controlModel(t)
-	off, _ := controlModel(t)
-	off.cfg.VoiceJobControl = false
 	worker, _ := controlModel(t)
 	worker.cfg.IsWorker = true
 	// A model that cannot view images is not offered view_image; job control
 	// does not follow it.
 	textOnly, _ := toolModel(t, false, nil)
-	textOnly.cfg.VoiceJobControl = true
 	if hasTool(textOnly.turnToolSession(t.Context(), liveControl).tools(), viewImageToolName) {
 		t.Fatal("a text-only model was offered view_image")
 	}
@@ -123,7 +119,6 @@ func TestJobControlIsOfferedOnlyOnLiveDirectTurnsAnsweringAPerson(t *testing.T) 
 	}{
 		"live direct":         {o, liveControl, true},
 		"text-only model":     {textOnly, liveControl, true},
-		"option off":          {off, liveControl, false},
 		"host cannot control": {o, with(func(s *StreamOptions) { s.JobControl = false }), false},
 		"worker":              {worker, liveControl, false},
 		"worker budget":       {o, with(func(s *StreamOptions) { s.WorkerBudget = &WorkerBudget{} }), false},
@@ -163,10 +158,11 @@ func TestJobControlHasAFixedPlaceInTheLiveRequest(t *testing.T) {
 	}
 }
 
-// With the option off, what an ordinary turn sends is what it sent before
-// the option existed, byte for byte, the warm-up included.
+// Without a job of the persona's own the host grants no control, and what an
+// ordinary turn sends is what it sent before job control existed, byte for
+// byte, the warm-up included.
 func TestJobControlOffSendsTheRequestsPinnedBeforeIt(t *testing.T) {
-	got := liveDirectRequests(t, func(_ *config.Config, opts *StreamOptions) { opts.JobControl = true })
+	got := liveDirectRequests(t, func(_ *config.Config, opts *StreamOptions) { opts.JobControl = false })
 	want, err := os.ReadFile(filepath.Join("testdata", "live_direct_requests.golden"))
 	if err != nil {
 		t.Fatal(err)
@@ -179,10 +175,7 @@ func TestJobControlOffSendsTheRequestsPinnedBeforeIt(t *testing.T) {
 // With it on, the tool is the only difference, in the live request and in
 // the warm-up alike.
 func TestJobControlOnAddsOnlyTheTool(t *testing.T) {
-	got := liveDirectRequests(t, func(cfg *config.Config, opts *StreamOptions) {
-		cfg.VoiceJobControl = true
-		opts.JobControl = true
-	})
+	got := liveDirectRequests(t, func(_ *config.Config, opts *StreamOptions) { opts.JobControl = true })
 	tool, err := json.Marshal(jobControlTool())
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +263,6 @@ func TestJobControlInAFailedResponseIsRefused(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(api.ChatResponse{Message: api.Message{Role: "assistant", ToolCalls: []api.ToolCall{control("cancel", "job-1")}}})
 		_, _ = w.Write([]byte(`{"error":"runner crashed"}` + "\n"))
 	})
-	o.cfg.VoiceJobControl = true
 	turn := runRoutedTurn(t, o, "Cancel the summary.", liveControl)
 	got := turn.result.JobControl
 	if turn.result.Route != JobControlRoute || got == nil || got.Refusal != JobControlIncomplete || turn.result.Err == nil || !turn.result.Recovered {
@@ -417,8 +409,9 @@ func TestJobControlNotOfferedRunsNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			o, sent := controlModel(t, tc.rounds...)
-			o.cfg.VoiceJobControl = tc.on
-			turn := runRoutedTurn(t, o, tc.input, tc.opts)
+			opts := tc.opts
+			opts.JobControl = tc.on
+			turn := runRoutedTurn(t, o, tc.input, opts)
 			controlRun{routedTurn: turn, sent: sent(), o: o}.notOffered(t, tc.request)
 			if _, err := os.Stat(filepath.Join(o.workDir, "result")); !os.IsNotExist(err) {
 				t.Fatal("a sibling wrote its file")
@@ -456,7 +449,6 @@ func TestJobControlIsNeverOfferedOnARepairOrRetry(t *testing.T) {
 				}
 				_ = json.NewEncoder(w).Encode(toolResponse([]api.ToolCall{control("cancel", "job-1")}))
 			})
-			o.cfg.VoiceJobControl = true
 			turn := runRoutedTurn(t, o, "Cancel the summary.", liveControl)
 			r := controlRun{routedTurn: turn, sent: sent(), o: o}
 			r.notOffered(t, 2)
@@ -483,8 +475,9 @@ func TestJobControlSurvivesARestatedDelta(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary call, off", true: "ordinary call, on"}[on], func(t *testing.T) {
 			o, sent := controlModel(t, restated(named("read_file", map[string]any{"path": "notes.txt"}))...)
-			o.cfg.VoiceJobControl = on
-			turn := runRoutedTurn(t, o, "What is in the folder?", liveControl)
+			opts := liveControl
+			opts.JobControl = on
+			turn := runRoutedTurn(t, o, "What is in the folder?", opts)
 			if ran := ranTools(turn.tools); turn.result.Route != "spawn" || len(sent()) != 2 || strings.Join(ran, ",") != "list_files" {
 				t.Fatalf("result %+v, tools %+v", turn.result, turn.tools)
 			}
@@ -534,7 +527,6 @@ func TestJobControlAsksForNoOtherRequest(t *testing.T) {
 		o, sent := toolModel(t, true, func(w http.ResponseWriter, n int, req api.ChatRequest) {
 			_ = json.NewEncoder(w).Encode(toolResponse([]api.ToolCall{control("cancel", "job-1")}))
 		})
-		o.cfg.VoiceJobControl = true
 		opts := liveControl
 		opts.RouterToolsPolicy, opts.RouteJSON = RouterToolsRouteOnly, true
 		turn := runRoutedTurn(t, o, "Cancel the summary.", opts)
@@ -624,7 +616,6 @@ func TestListedWorkerFactIDsFollowTheCeilingAndFooter(t *testing.T) {
 func TestAnsweredToolsLeaveTheRequestUnchanged(t *testing.T) {
 	turn := func(ctx context.Context) []string {
 		cfg := liveRequestConfig(t)
-		cfg.VoiceJobControl = true
 		o, rec := newLiveRequestBrain(t, cfg, func(n int) api.Message {
 			if n == 1 {
 				return api.Message{Role: "assistant", ToolCalls: []api.ToolCall{named("list_files", map[string]any{"path": "."})}}
@@ -666,7 +657,7 @@ func TestJobControlIsNotCompletedByACompatibilityRetry(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(answerResponse("Okay."))
 	})
-	o.cfg.VoiceJobControl, o.cfg.OllamaThink = true, "true"
+	o.cfg.OllamaThink = "true"
 	turn := runRoutedTurn(t, o, "Cancel the summary.", liveControl)
 	got := turn.result.JobControl
 	if len(sent()) != 1 || turn.result.Route != JobControlRoute || got == nil || got.Refusal != JobControlIncomplete {
@@ -679,11 +670,8 @@ type embeddedOllamaProvider struct{ *OllamaBrain }
 // A host's wrapper that embeds the Ollama provider still counts as one that
 // can be granted job control; the check asks the provider, not its type.
 func TestProviderEmbeddingOllamaDecodesJobControl(t *testing.T) {
-	if !DecodesJobControl(embeddedOllamaProvider{&OllamaBrain{cfg: &config.Config{VoiceJobControl: true}}}) {
+	if !DecodesJobControl(embeddedOllamaProvider{&OllamaBrain{cfg: &config.Config{}}}) {
 		t.Fatal("a provider embedding the Ollama provider was not recognised")
-	}
-	if DecodesJobControl(embeddedOllamaProvider{&OllamaBrain{cfg: &config.Config{}}}) {
-		t.Fatal("a provider with job control off decodes it")
 	}
 	if DecodesJobControl(nil) {
 		t.Fatal("no provider decodes job control")

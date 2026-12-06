@@ -17,14 +17,11 @@ pick a larger, costlier model.
 example `router: single_call` to have an Ollama persona answer chat in one
 request. Empty inherits the app setting.
 
-`brain.job_control` sets this persona's
-[`voice_job_control`](configuration.md#persona-job-control-voice_job_control):
-`job_control: true` lets an Ollama persona on the direct router cancel, ask a
-report of, or correct one of its own background jobs when you ask, and `false`
-keeps it from doing so whatever the app setting says. Left out, it inherits the
-app setting, which is off. See
-[A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs)
-for what the host checks and says.
+`brain.job_control` is retired: a profile that sets it still loads, and the
+value is ignored. An Ollama persona on the direct router can cancel, ask a
+report of, or correct one of its own background jobs whenever background
+workers are on; see [Persona job control](configuration.md#persona-job-control)
+and [A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs).
 
 Profiles also accept an optional `audio` section for native audio implementation
 work. Existing profiles omit it and keep Standard behavior. Native activation
@@ -160,14 +157,6 @@ strict policy, inline is refused, as own work on a hosted backend is: its work
 goes to the worker tiers, and the session and `obey-voice doctor` say so.
 `obey-voice doctor` lists who does each persona's work and why. See [Who does
 the work](delegation.md#who-does-the-work) for permissions, limits and tiers.
-
-The **Job control** row (`brain.job_control`) lets the persona cancel, ask a
-report of, or correct its own jobs when you ask. It lists `(default)`, `on`
-and `off` on one line and checks the current one; `(default)` inherits
-`voice_job_control`. An inline persona hands no work to jobs, so for it the
-row governs only a reply moved to the background when you address another
-persona, and the row and its help line say so. Small local models have
-misused it, so try it with your model first.
 
 ### Shipped personas
 

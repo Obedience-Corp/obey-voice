@@ -132,12 +132,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		// ran lists the calls this turn executed that may have changed
 		// something, for a late hand-off.
 		var ran []string
-		// With job control on, the call ends the turn wherever it appears;
-		// the host decides what it does.
-		var endAt []string
-		if o.catchesJobControl() {
-			endAt = append(endAt, jobControlToolName)
-		}
+		// A job_control call ends the turn wherever it appears, offered or
+		// not; the host decides what it does.
+		endAt := []string{jobControlToolName}
 		inspectedLocally := false
 		// exchanged is set once a tool round is in history; a later hand-off
 		// must keep that exchange whole.

@@ -25,6 +25,9 @@ type Agency struct {
 	pipeline        *Pipeline
 	jobs        *job.Table
 	worker      brain.Provider
+	// retiredWorkers were replaced while jobs ran that may use them; they
+	// are closed once no job is running or queued.
+	retiredWorkers []brain.Provider
 	cfg         *config.Config
 	planFactory func(context.Context, *config.Config, *config.WorkerPlan) (brain.Provider, error)
 	// ownFactory builds the persona's own backend for work it does itself.

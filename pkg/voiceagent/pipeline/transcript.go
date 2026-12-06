@@ -122,8 +122,10 @@ type transcriptRecording struct {
 	// parent is the turn's context, whose stop reason the request reports
 	// while it belongs to the turn.
 	parent context.Context
-	// movable is set for a request its turn may hand to a background job.
-	movable *movableRequest
+	// movable is set for a request its turn may hand to a background job;
+	// unmovable says why another may not be.
+	movable   *movableRequest
+	unmovable error
 	// drained closes when the provider request has ended. The next request
 	// to the same provider waits for it, so they never share session state.
 	drained  chan struct{}
@@ -509,12 +511,13 @@ func (p *Pipeline) startRecordedStream(ctx context.Context, input string, opts b
 	parent, provider := ctx, p.Brain
 	var movable *movableRequest
 	var cancel context.CancelFunc
-	if p.movesRequests(opts) {
+	unmovable := p.moveRefusal(opts)
+	if unmovable == nil {
 		ctx, cancel, movable = p.detachableRequest(parent, input, opts, started)
 	} else {
 		ctx, cancel = context.WithCancel(ctx)
 	}
-	rec := &transcriptRecording{provider: provider, ctx: ctx, cancel: cancel, parent: parent, movable: movable, drained: make(chan struct{}), recorded: make(chan struct{}), gone: make(chan struct{}), shared: shared}
+	rec := &transcriptRecording{provider: provider, ctx: ctx, cancel: cancel, parent: parent, movable: movable, unmovable: unmovable, drained: make(chan struct{}), recorded: make(chan struct{}), gone: make(chan struct{}), shared: shared}
 	rec.handed.L = &rec.mu
 	if movable != nil {
 		opts.OnToolStart, opts.OnToolEnd = rec.movedToolHooks(opts.OnToolStart, opts.OnToolEnd)

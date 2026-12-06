@@ -16,7 +16,7 @@ const jobControlToolName = "job_control"
 // call. StreamResult.JobControl carries the call or its refusal.
 const JobControlRoute = "job_control"
 
-const jobControlDescription = `Control one of YOUR OWN background jobs from the list of jobs you are given. Use it only when the user asks you to end a job, asks what a job has so far, or corrects what a job should do. action "cancel" ends the job. action "report" makes the job stop and say what it has done; "that's enough" or "what have you got so far" means report. A report ends the job's work, so a question about how a job is going is not a request for one: answer that from the list of jobs and leave the job running. action "steer" gives the running job a correction; put the correction in "instruction". job_id must be copied exactly from the list. Never control a job another persona started. A bare "stop" is not a request to cancel a job. If it is not clear which job the user means, ask instead of calling this tool. Do not use start_background_work to change a job that is already running. Call this tool alone and say nothing else; the host tells the user what happened.`
+const jobControlDescription = `Control one of YOUR OWN background jobs from the list of jobs you are given. Use it only when the user asks you to end a job, asks what a job has so far, or corrects what a job should do. action "cancel" ends the job. action "report" makes the job stop and say what it has done; "that's enough" or "what have you got so far" means report. A report ends the job's work, so a question about how a job is going is not a request for one: answer that from the list of jobs and leave the job running. action "steer" gives the running job a correction; put the correction in "instruction". A job with moved_reply="true" is a reply of yours that went on in the background when the user wrote again: it cannot be steered, a report gives what it has done so far and leaves it running, and cancel ends it. job_id must be copied exactly from the list. Never control a job another persona started. A bare "stop" said aloud only silences speech and never cancels a job; typed while a reply of yours had moved to the background, it may be about that reply, so decide from the conversation. If it is not clear which job the user means, ask instead of calling this tool. Do not use start_background_work to change a job that is already running. Call this tool alone and say nothing else; the host tells the user what happened.`
 
 func jobControlTool() api.Tool {
 	return api.Tool{Type: "function", Function: api.ToolFunction{
@@ -80,18 +80,11 @@ type JobControl struct {
 }
 
 // offersJobControl reports whether a turn's tools include job_control: the
-// host can authorize a control on it, the configuration turns the tool on,
-// and it is a live direct turn answering a person.
+// host can authorize a control on it, which it does on every live turn while
+// background jobs can run, and it is a live direct turn answering a person.
 func (o *OllamaBrain) offersJobControl(opts StreamOptions) bool {
-	return opts.JobControl && o.catchesJobControl() && opts.ToolsEnabled && o.answersLive(opts) &&
+	return opts.JobControl && opts.ToolsEnabled && o.answersLive(opts) &&
 		opts.Control == nil && !opts.OmitTurnInstruction && !opts.RetryInput
-}
-
-// catchesJobControl reports whether a job_control call ends the turn instead
-// of running as a tool, which is the case wherever the configuration turns
-// the tool on, offered or not.
-func (o *OllamaBrain) catchesJobControl() bool {
-	return o.cfg != nil && o.cfg.VoiceJobControl
 }
 
 // decodeJobControl reads a tool batch holding a job_control call. offered and
@@ -214,16 +207,14 @@ func (o *OllamaBrain) spokenBeforeControl(output *ollama.Round) string {
 	return strings.TrimSpace(stripReplyConventions(o.cfg.AgentName, output.EmittedText()))
 }
 
-// DecodesJobControl reports whether a provider's live turn offers the
+// DecodesJobControl reports whether a provider's live turn can offer the
 // job_control tool and returns its call for the host to settle: the Ollama
-// provider, or one that embeds it, whose configuration turns job control on.
-// It is the one answer to whether job control is on for the persona the
-// provider answers as.
+// provider, or one that embeds it.
 func DecodesJobControl(p Provider) bool {
 	decoder, ok := p.(interface{ DecodesJobControl() bool })
 	return ok && decoder.DecodesJobControl()
 }
 
-// DecodesJobControl reports that this provider's configuration turns job
-// control on.
-func (o *OllamaBrain) DecodesJobControl() bool { return o.catchesJobControl() }
+// DecodesJobControl reports that this provider settles job_control calls
+// through the host.
+func (o *OllamaBrain) DecodesJobControl() bool { return true }

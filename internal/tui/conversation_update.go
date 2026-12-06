@@ -126,6 +126,12 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 		}
 		return m, tea.Batch(m.handleVoiceTurnDone(msg), m.ensureVoiceTick())
 
+	case moveAnsweredMsg:
+		if msg.lifetime != nil && msg.lifetime != m.deps.ctx {
+			return m, nil
+		}
+		return m, m.handleMoveAnswered(msg)
+
 	case textTurnDoneMsg:
 		if msg.lifetime != nil && msg.lifetime != m.deps.ctx {
 			return m, nil

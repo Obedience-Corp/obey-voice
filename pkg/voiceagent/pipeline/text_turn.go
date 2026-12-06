@@ -150,7 +150,9 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	p.emitResponse(metrics, events.ThinkingStarted{})
 	thinkingStarted := metrics.tEOU()
 
-	if !isRetry && !background && !isContinuation && admission.Discussion == nil && len(chatmedia.Input(ctx)) == 0 {
+	// Typed while a turn was running, input goes to the model, which knows
+	// what was running; no phrase or intent shortcut takes it.
+	if !isRetry && !background && !isContinuation && admission.Discussion == nil && len(chatmedia.Input(ctx)) == 0 && !typedDuringTurn(ctx) {
 		if kind, source, ok := p.classifyUserTurn(input); ok && routeKindSkipsBrain(kind) {
 			return p.completeRoutedTurn(ctx, turn, metrics, input, kind, source)
 		}
@@ -206,7 +208,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
-		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
+		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.offersJobControl(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),

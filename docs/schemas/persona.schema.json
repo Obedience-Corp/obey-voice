@@ -518,7 +518,8 @@
         },
         "job_control": {
           "type": "boolean",
-          "description": "This persona's voice_job_control: whether its live Ollama turns on the direct router offer the job_control tool, which cancels, asks a report of, or corrects one of the persona's own background jobs. Omitted takes the app-level voice_job_control, which is off by default."
+          "deprecated": true,
+          "description": "Retired and ignored: job_control is offered whenever background workers are on. Accepted so profiles that set it still load."
         },
         "worker": {
           "type": "object",

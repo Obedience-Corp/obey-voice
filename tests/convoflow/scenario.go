@@ -67,10 +67,10 @@ type scenarioBrain struct {
 	Provider string `yaml:"provider"`
 	Model    string `yaml:"model"`
 	Host     string `yaml:"host"`
-	// JobControl is the run's voice_job_control, whatever the operator's
-	// config says. It offers the persona job_control only on the direct
-	// router (router_tools: legacy). Set either way, the run needs the
-	// direct router and no work inbox, or it is skipped.
+	// JobControl marks a scenario about a persona's job_control, which is
+	// offered on the direct router (router_tools: legacy) whenever background
+	// workers are on. The run needs the direct router and no work inbox, or
+	// it is skipped. It sets no config: the setting it once set is retired.
 	JobControl *bool `yaml:"job_control"`
 }
 

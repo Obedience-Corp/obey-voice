@@ -327,13 +327,18 @@ func (m *conversationModel) dispatchTextTurn(text string) tea.Cmd {
 	m.turnCancel = cancel
 	m.turnState = turnTextRunning
 	m.backgroundHeld = false
+	turnCtx := chatmedia.WithInput(ctx, refs)
+	if text == m.typedDuringTurn {
+		turnCtx = pipeline.WithTypedDuringTurn(turnCtx)
+	}
+	m.typedDuringTurn = ""
 
 	runner, wg := m.deps.runner, m.deps.wg
 	done := textTurnDoneMsg{lifetime: m.deps.ctx, input: text, refs: refs, media: m.media.token, noticeEpoch: m.noticeEpoch}
 	return trackedCommand(m.deps.ctx, wg, func() tea.Msg {
 		defer cancel()
 		if done.err = ctx.Err(); done.err == nil {
-			done.err = runner.RunTurnTextMode(chatmedia.WithInput(ctx, refs), text)
+			done.err = runner.RunTurnTextMode(turnCtx, text)
 		}
 		return done
 	})
@@ -428,8 +433,8 @@ func (m *conversationModel) recoverTurnState() tea.Cmd {
 			m.turnCancel()
 			m.turnCancel = nil
 		}
-		m.pendingText = ""
-		m.pendingMoved = false
+		m.pendingText, m.typedDuringTurn = "", ""
+		m.pendingMoved, m.moveAwaiting = false, false
 		m.pendingCompact = false
 		m.backgroundTurn, m.scheduledTurn = false, false
 		m.escStatus = ""

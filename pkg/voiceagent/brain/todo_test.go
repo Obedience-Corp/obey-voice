@@ -49,7 +49,6 @@ func todoCall(args map[string]any) api.ToolCall {
 func todoModel(t *testing.T, rounds ...[]api.ChatResponse) (*OllamaBrain, func() []api.ChatRequest) {
 	t.Helper()
 	o, sent := controlModel(t, rounds...)
-	o.cfg.VoiceJobControl = false
 	o.cfg.VoiceTodos = true
 	o.cfg.ActivePersona = "first"
 	return o, sent

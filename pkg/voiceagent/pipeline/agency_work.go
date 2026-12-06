@@ -220,9 +220,32 @@ func (a *Agency) ReplaceWorker(worker brain.Provider, cfg *config.Config, worker
 		(next.VoiceWorkers == nil || next.VoiceWorkers.Revision <= a.cfg.VoiceWorkers.Revision) {
 		next.VoiceWorkers = a.cfg.VoiceWorkers.Clone()
 	}
+	if old := a.worker; old != nil && reflect.TypeOf(old).Comparable() && old != worker {
+		a.retiredWorkers = append(a.retiredWorkers, old)
+	}
 	a.worker, a.cfg, a.workerInitErr = worker, next, workerErr
 	a.notePersonaLocked(next)
 	a.mu.Unlock()
+	a.closeRetiredWorkers()
+}
+
+// closeRetiredWorkers closes replaced workers once no job can be using one.
+func (a *Agency) closeRetiredWorkers() {
+	if a.jobs != nil && a.jobs.Active() {
+		return
+	}
+	a.mu.Lock()
+	retired := a.retiredWorkers
+	a.retiredWorkers = nil
+	a.mu.Unlock()
+	if len(retired) == 0 {
+		return
+	}
+	go func() {
+		for _, worker := range retired {
+			_ = brain.CloseProvider(worker)
+		}
+	}()
 }
 
 // attachManaged borrows this provider's own runtime. A retained old runtime

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -119,7 +121,8 @@ func (b *workingPersona) holdErr() error {
 
 // twoPersonaChat is a real conversation screen over a pipeline whose Anika
 // persona works on held lines and whose Obey persona is selected by a line
-// starting "Hey Obey", as the persona selector does.
+// starting "Hey Obey". As the persona selector does, admission gives Anika a
+// fresh provider while her old one runs a moved request.
 type twoPersonaChat struct {
 	t            *testing.T
 	p            *pipeline.Pipeline
@@ -128,6 +131,7 @@ type twoPersonaChat struct {
 	views        chan string
 	replies      chan events.ResponseReady
 	jobsFinished chan events.JobFinished
+	jobs         *job.Table
 }
 
 func newTwoPersonaChat(t *testing.T) *twoPersonaChat {
@@ -141,11 +145,17 @@ func newTwoPersonaChat(t *testing.T) *twoPersonaChat {
 		t.Fatal(err)
 	}
 	jobs := job.NewTable(ctx)
+	c.jobs = jobs
 	pipeline.NewAgency(c.p, jobs, nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil).Wire()
-	c.p.NamesOtherPersona = func(input string) bool { return strings.HasPrefix(input, "Hey Obey") }
+	c.p.MovesTurns = true
 	c.p.AdmitInput = func(_ context.Context, input string, _ bool) (pipeline.ResponseAdmission, error) {
-		if strings.HasPrefix(input, "Hey Obey") && c.p.Brain == brain.Provider(c.anika) {
+		switch {
+		case strings.HasPrefix(input, "Hey Obey") && c.p.Brain == brain.Provider(c.anika):
 			if err := c.p.ReplaceConversationBrain(c.obey, nil, &config.Config{AgentName: "Obey", ActivePersona: "obey"}, nil); err != nil {
+				return pipeline.ResponseAdmission{}, err
+			}
+		case c.p.LiveBrainBusy():
+			if err := c.p.ReplaceConversationBrain(newWorkingPersona(c.anika.reply), nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil); err != nil {
 				return pipeline.ResponseAdmission{}, err
 			}
 		}
@@ -206,7 +216,7 @@ func (c *twoPersonaChat) reply(persona string) events.ResponseReady {
 	for {
 		select {
 		case e := <-c.replies:
-			if e.Envelope != nil && e.Envelope.PersonaID == persona && strings.TrimSpace(e.Response) != "" && !e.Interrupted {
+			if e.Envelope != nil && e.Envelope.PersonaID == persona && strings.TrimSpace(e.Response) != "" && !e.Interrupted && e.ContinuedAs == "" {
 				return e
 			}
 		case <-timeout:
@@ -309,9 +319,10 @@ func TestTypedMessageToAnotherPersonaLeavesTheWorkingTurnRunning(t *testing.T) {
 	c.waitView("Anika", "Found three files.")
 }
 
-// A message naming the persona who is working, or naming nobody, stops her
-// turn as before.
-func TestTypedMessageNotNamingAnotherPersonaStopsTheWorkingTurn(t *testing.T) {
+// A message to the persona who is working, even one telling her to stop,
+// moves her turn too: she answers it while her moved reply keeps going, and
+// what to do about that reply is her model's call.
+func TestTypedMessageToTheWorkingPersonaMovesHerTurn(t *testing.T) {
 	c := newTwoPersonaChat(t)
 	c.send("Anika, HOLD and check the build")
 	select {
@@ -320,20 +331,155 @@ func TestTypedMessageNotNamingAnotherPersonaStopsTheWorkingTurn(t *testing.T) {
 		t.Fatal("Anika's turn never started")
 	}
 	c.send("Anika, stop that.")
-	deadline := time.Now().Add(10 * time.Second)
-	for c.anika.holdErr() == nil {
-		if time.Now().After(deadline) {
-			t.Fatal("Anika's turn was not stopped")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 	if reply := c.reply("anika"); reply.Response != "Noted." {
 		t.Fatalf("Anika replied %q to the next message", reply.Response)
 	}
+	if err := c.anika.holdErr(); err != nil {
+		t.Fatalf("Anika's moved turn was stopped: %v", err)
+	}
+	close(c.anika.release)
 	select {
 	case finished := <-c.jobsFinished:
-		t.Fatalf("a job finished: %+v", finished)
-	default:
+		if finished.Envelope == nil || finished.Envelope.DisplayName != "Anika" || strings.TrimSpace(finished.Summary) != "Found three files." {
+			t.Fatalf("Anika's moved reply arrived as %+v", finished)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Anika's moved reply never arrived")
+	}
+}
+
+// With workers off, a message typed during a turn stops it, the screen says
+// why, and the message is answered.
+func TestScreenShowsWhyATurnWasStopped(t *testing.T) {
+	c := newTwoPersonaChat(t)
+	c.send("Anika, HOLD and check the build")
+	select {
+	case <-c.anika.held:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Anika's turn never started")
+	}
+	c.jobs.SetEnabled(false)
+	c.send("Anika, how is it going?")
+	c.waitScreen(func(view string) bool {
+		return strings.Contains(ansi.Strip(view), "The reply was stopped: background workers are off")
+	})
+	if reply := c.reply("anika"); reply.Response != "Noted." {
+		t.Fatalf("Anika replied %q to the next message", reply.Response)
+	}
+	if c.anika.holdErr() == nil {
+		t.Fatal("the turn that could not move was not stopped")
+	}
+}
+
+// A message typed during a turn that is then dropped leaves no mark: the
+// same words sent later between turns take the phrase path.
+func TestDroppedTypedMessageLeavesNoMark(t *testing.T) {
+	for name, drop := range map[string]func(*conversationModel){
+		"screen recovery": func(m *conversationModel) { m.recoverTurnState() },
+		"compact first": func(m *conversationModel) {
+			m.pendingCompact = true
+			m.handleTextTurnDone(textTurnDoneMsg{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner := &typedRunner{typed: map[string]bool{}}
+			m := sizedConversation(t, 100, 40)
+			m.deps = conversationDeps{runner: runner, ctx: t.Context()}
+			m.turnState, m.turnCancel = turnTextRunning, func() {}
+			m.beginTextBargeIn("cancel", true)
+			drop(&m)
+			if _, sent := runner.typed["cancel"]; sent {
+				t.Fatal("the dropped message was sent")
+			}
+			m.turnState = turnIdle
+			if cmd := m.submitText("cancel"); cmd != nil {
+				cmd()
+			}
+			if typed, ok := runner.typed["cancel"]; !ok || typed {
+				t.Fatalf("the message sent between turns was marked: %v", runner.typed)
+			}
+		})
+	}
+}
+
+// moveRunner answers a move with err once released, if it has a release.
+type moveRunner struct {
+	capturingRunner
+	err     error
+	release chan struct{}
+}
+
+func (r moveRunner) OfferTurnMove(string) error {
+	if r.release != nil {
+		<-r.release
+	}
+	return r.err
+}
+
+// settle runs the move offer cmd returns and hands its answer to m.
+func settle(m *conversationModel, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if msg, ok := cmd().(moveAnsweredMsg); ok {
+		m.handleMoveAnswered(msg)
+	}
+}
+
+// A turn that cannot move is stopped, and the reason is shown; with no reply
+// being written there is nothing to explain; one that moved keeps running.
+func TestTurnThatCannotMoveIsStoppedWithItsReason(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		notice string
+	}{
+		{job.ErrDisabled, "The reply was stopped: " + job.ErrDisabled.Error() + "."},
+		{pipeline.ErrNoTurnToMove, ""},
+		{nil, ""},
+	} {
+		bus := events.NewBus()
+		var notices []string
+		events.Subscribe(bus, func(e events.Info) { notices = append(notices, e.Message) })
+		m := sizedConversation(t, 100, 40)
+		m.deps = conversationDeps{runner: moveRunner{err: tc.err}, ctx: t.Context(), bus: bus}
+		stopped := false
+		m.turnState, m.turnCancel = turnTextRunning, func() { stopped = true }
+		settle(&m, m.beginTextBargeIn("Anika, how is it going?", true))
+		if stopped != (tc.err != nil) || m.pendingMoved != (tc.err == nil) {
+			t.Fatalf("%v: stopped = %v, moved = %v", tc.err, stopped, m.pendingMoved)
+		}
+		if want := []string{tc.notice}; tc.notice == "" && len(notices) != 0 || tc.notice != "" && !slices.Equal(notices, want) {
+			t.Fatalf("%v: notices %q", tc.err, notices)
+		}
+	}
+}
+
+// Offering the move never holds up the screen: Enter returns at once while
+// the turn has yet to answer, and the turn is stopped only by the answer.
+// An answer that comes after the turn ended changes nothing.
+func TestMoveOfferDoesNotBlockTheScreen(t *testing.T) {
+	release := make(chan struct{})
+	m := sizedConversation(t, 100, 40)
+	m.deps = conversationDeps{runner: moveRunner{err: job.ErrDisabled, release: release}, ctx: t.Context(), bus: events.NewBus()}
+	stopped := 0
+	m.turnState, m.turnCancel = turnTextRunning, func() { stopped++ }
+	returned := make(chan tea.Cmd, 1)
+	go func() { returned <- m.beginTextBargeIn("Anika, how is it going?", true) }()
+	var cmd tea.Cmd
+	select {
+	case cmd = <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Enter waited for the turn to answer the move")
+	}
+	if stopped != 0 || cmd == nil {
+		t.Fatalf("stopped %d times before the answer", stopped)
+	}
+	close(release)
+	answer := cmd().(moveAnsweredMsg)
+	m.handleTextTurnDone(textTurnDoneMsg{})
+	m.handleMoveAnswered(answer)
+	if stopped != 0 {
+		t.Fatal("an answer after the turn ended stopped something")
 	}
 }
 
@@ -373,5 +519,42 @@ func TestTypedMessageThatMovedATurnRunsBeforeCapturedSpeech(t *testing.T) {
 		if m.turnState != want {
 			t.Fatalf("moved=%v: next turn state %v, want %v", moved, m.turnState, want)
 		}
+	}
+}
+
+// typedRunner records whether each text turn was marked as typed during a
+// running turn.
+type typedRunner struct {
+	capturingRunner
+	typed map[string]bool
+}
+
+func (r *typedRunner) RunTurnTextMode(ctx context.Context, input string) error {
+	r.typed[input] = pipeline.TypedDuringTurn(ctx)
+	return nil
+}
+
+func (r *typedRunner) HasCapturedInput() bool { return false }
+
+// A message typed while a turn runs reaches the pipeline marked as such, so
+// a job phrase in it goes to the model; one typed between turns is not.
+func TestMessageTypedDuringATurnIsMarked(t *testing.T) {
+	runner := &typedRunner{typed: map[string]bool{}}
+	m := sizedConversation(t, 100, 40)
+	m.deps = conversationDeps{runner: runner, ctx: t.Context()}
+	m.turnState, m.turnCancel = turnTextRunning, func() {}
+	m.beginTextBargeIn("cancel", true)
+	if cmd := m.handleTextTurnDone(textTurnDoneMsg{}); cmd != nil {
+		cmd()
+	}
+	m.turnState = turnIdle
+	if cmd := m.submitText("status"); cmd != nil {
+		cmd()
+	}
+	if typed, ok := runner.typed["cancel"]; !ok || !typed {
+		t.Fatalf("the message typed during the turn was not marked: %v", runner.typed)
+	}
+	if typed, ok := runner.typed["status"]; !ok || typed {
+		t.Fatalf("a message typed between turns was marked: %v", runner.typed)
 	}
 }

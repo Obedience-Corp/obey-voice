@@ -68,7 +68,7 @@ func TestCancellingAMovedTurnStopsItsToolLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.AdmitInput = admitPersona("anika", "Anika")
-	p.NamesOtherPersona = func(input string) bool { return strings.HasPrefix(input, "Hey Obey") }
+	p.MovesTurns = true
 	jobs := job.NewTable(t.Context())
 	t.Cleanup(jobs.Close)
 	NewAgency(p, jobs, nil, cfg, nil).Wire()

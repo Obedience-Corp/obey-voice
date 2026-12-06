@@ -25,7 +25,6 @@ func timerCall(args map[string]any) api.ToolCall {
 func timerModel(t *testing.T, rounds ...[]api.ChatResponse) (*OllamaBrain, func() []api.ChatRequest) {
 	t.Helper()
 	o, sent := controlModel(t, rounds...)
-	o.cfg.VoiceJobControl = false
 	o.cfg.VoiceTimers = true
 	return o, sent
 }
@@ -98,7 +97,6 @@ func TestTimerIsOfferedOnlyOnLiveDirectTurnsAnsweringAPerson(t *testing.T) {
 // the request prefix does not move.
 func TestTimerHasAFixedPlaceInTheLiveRequest(t *testing.T) {
 	o, sent := timerModel(t, says("Fine."))
-	o.cfg.VoiceJobControl = true
 	opts := liveTimers
 	opts.JobControl = true
 	runRoutedTurn(t, o, "How is it going?", opts)

@@ -452,15 +452,8 @@ func TestTextShownBeforeTheMoveIsNeverLost(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	// The recording resumes while the turn takes the move.
-	names := c.p.NamesOtherPersona
 	var resume sync.Once
-	c.p.NamesOtherPersona = func(input string) bool {
-		ok := names(input)
-		if ok {
-			resume.Do(func() { close(unblock) })
-		}
-		return ok
-	}
+	c.p.moves.accepted = func() { resume.Do(func() { close(unblock) }) }
 	c.move()
 	ready := c.ready()
 	finished := c.ended().(events.JobFinished)

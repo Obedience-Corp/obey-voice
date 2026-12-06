@@ -62,6 +62,10 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 	lostPlace := false                     // the selected persona's session lost its place in the conversation
 	var err, workerErr, durabilityErr error
 	unchanged, installed, rebind, keepLive := false, false, false, false
+	// rebuild gives the persona a fresh provider while its live one still runs
+	// a request moved to a background job, which no other request may share.
+	// The voice it speaks with stays when its binding did not change.
+	rebuild, keepVoice := p.LiveBrainBusy(), false
 	// reused marks a parked provider, which stays parked if selection fails;
 	// park keeps the outgoing provider for its persona's return.
 	reused, park := false, false
@@ -125,7 +129,7 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 					cfg = binding.Config()
 					hash = previous.PromptHash
 					next = previous
-					unchanged = true
+					unchanged, keepVoice = !rebuild, rebuild
 					return nil
 				}
 				return err
@@ -142,15 +146,17 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 					cfg = binding.Config()
 					hash = previous.PromptHash
 					next = previous
-					unchanged = true
+					unchanged, keepVoice = !rebuild, rebuild
 					return nil
 				}
 				return err
 			}
 			next = s.snapshotFor(binding, hash, generation, reason)
 			if !s.requiresSelection && next.SessionID == previous.SessionID && next.BindingHash == previous.BindingHash && next.ConversationEpoch == previous.ConversationEpoch {
-				unchanged = true
-				return nil
+				unchanged, keepVoice = !rebuild, rebuild
+				if unchanged {
+					return nil
+				}
 			}
 			// A provider with neither shared history projection nor session
 			// catch-up may only be rebound to the persona it already serves.
@@ -160,7 +166,7 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 			}
 			// Such a provider keeps its session through a voice or audio change,
 			// as it did before persona selection existed for it.
-			keepLive = rebind && !s.requiresSelection && previous.ConversationEpoch == scope.ConversationEpoch &&
+			keepLive = rebind && !rebuild && !s.requiresSelection && previous.ConversationEpoch == scope.ConversationEpoch &&
 				binding.AudioConfig().Mode != persona.AudioNative && sameResponder(s.binding, binding, previous.PromptHash, hash)
 
 			return nil
@@ -332,7 +338,7 @@ func (s *Selector) selectAtBoundaryWithCommitCheck(ctx context.Context, id, reas
 				captureContext(stagedContexts, binding.PersonaID, nextBrain)
 			}
 
-			if s.opts.Voices != nil && native == nil && (s.opts.Native == nil || !s.opts.Native.Silent) {
+			if s.opts.Voices != nil && native == nil && !keepVoice && (s.opts.Native == nil || !s.opts.Native.Silent) {
 				voice, err = prepareResource(ctx, func() (*voiceagent.TTSSet, error) { return s.opts.NewVoice(ctx, cfg) }, func(v *voiceagent.TTSSet) { v.Close() })
 				if err != nil {
 					return fmt.Errorf("prepare persona voice: %w", err)

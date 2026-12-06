@@ -1,5 +1,5 @@
 name: job-control-cancel
-description: on the direct router with job control on, "cancel that job" reaches the persona, whose job_control call the host applies once to the job it handed off; one host line, no new job
+description: on the direct router, "cancel that job" reaches the persona, whose job_control call the host applies once to the job it handed off; one host line, no new job
 duration: 6m
 input: text
 router_tools: legacy

@@ -1149,30 +1149,25 @@ one just read, so compare modes at the same position.
 
 When comparing the two routed modes, keep `route_only` unless routing accuracy holds on the models you use.
 
-### Persona job control (`voice_job_control`)
+### Persona job control
 
-`voice_job_control: true` offers a speaking Ollama persona on the direct
-router (which includes a persona working inline) the
-`job_control` tool, with which it can cancel, ask a report of, or correct one
-of its own background jobs when you ask. It is off by default, and with it off
-nothing a persona is sent changes. Small local models have been measured
-misusing it, including cancelling a job on a bare "stop", so measure yours
-first. A persona's `brain.job_control` (`true` or `false`) wins over the app
-setting; leaving it out inherits it:
+While background workers are on, a speaking Ollama persona on the direct
+router (which includes a persona working inline) is offered the `job_control`
+tool on every live turn, with which it can cancel, ask a report of, or correct
+one of its own background jobs when you ask. It is offered whether or not the
+persona has a job, so what the model is sent stays the same from turn to turn;
+a persona with no job of its own that calls it is told it has no job running.
+With workers off it is not offered. Small local models have been measured
+misusing it, including cancelling a job on a bare "stop", so a bare "stop" said
+aloud never ends a job.
 
-```yaml
-brain:
-  provider: ollama
-  job_control: true
-```
-
-`obey-voice config set voice_job_control true` turns it on for every persona,
-and `VOICE_JOB_CONTROL` sets it from the environment. The tool is never
-offered under `route_only`, `json_route` or `single_call` (including where
-tiered mode keeps routing; see [Handing work to a
+`voice_job_control` and a persona's `brain.job_control` are retired: configs
+and profiles that still set them load, and the values are ignored. The tool is
+never offered under `route_only`, `json_route` or `single_call` (including
+where tiered mode keeps routing; see [Handing work to a
 tier](delegation.md#handing-work-to-a-tier)), or to a persona on another
-provider; there, as with the option off, a model that
-calls `job_control` anyway gets nothing run. What the host checks before
+provider; there, as with workers off, a model that calls `job_control` anyway
+gets nothing run. What the host checks before
 acting, and what it says, is in [A persona controlling its own jobs](delegation.md#a-persona-controlling-its-own-jobs).
 
 ### Timers and reminders (`voice_timers`)

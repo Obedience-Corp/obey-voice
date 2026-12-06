@@ -580,7 +580,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 	}
 
 	var imageTextDone <-chan struct{}
-	moveRequests := metrics.moveRequests
+	moveRequests, offered := metrics.moveRequests, metrics.withdrawMove != nil
 	for sentences != nil || pending > 0 || modelDone != nil || imageTextDone != nil {
 		// Pause sentence intake while the playback queue is full so the loop
 		// always returns to select and can drain playbackEvents. Blocking here
@@ -589,8 +589,8 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		if pending < lookaheadDepth {
 			sentenceCh = sentences
 		}
-		if moveRequests != nil && (modelDone == nil || interrupted) {
-			moveRequests = nil
+		if offered && (modelDone == nil || interrupted) {
+			moveRequests, offered = nil, false
 			metrics.withdrawMove()
 		}
 

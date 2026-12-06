@@ -82,11 +82,13 @@ func (p *Pipeline) admitInput(ctx context.Context, input string, background bool
 		// for brain responses, agent handoffs, and continuations.
 		admitCtx := admissionpolicy.WithSpeaker(admissionpolicy.WithAcousticName(ctx, name), metrics.speaker)
 		admitted, err = p.AdmitInput(admitCtx, input, background)
+		if err != nil {
+			// The moved request keeps running; the next admission tries again
+			// to replace the provider it runs on.
+			return ctx, admitted, err
+		}
 		if busy {
 			p.reclaimMovedBrain()
-		}
-		if err != nil {
-			return ctx, admitted, err
 		}
 	} else if busy {
 		p.reclaimMovedBrain()

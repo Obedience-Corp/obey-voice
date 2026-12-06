@@ -411,7 +411,7 @@ func TestTerminalStopsNameTheirSource(t *testing.T) {
 		{"paste", func(m *conversationModel) {
 			m.keystrokeBargeIn(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted text"), Paste: true})
 		}, pipeline.StopSource{Name: "keystroke", KeyRunes: 11, KeyPaste: true}},
-		{"enter", func(m *conversationModel) { m.beginTextBargeIn("draft") }, pipeline.StopSource{Name: "text_submit"}},
+		{"enter", func(m *conversationModel) { m.beginTextBargeIn("draft", true) }, pipeline.StopSource{Name: "text_submit"}},
 		{"talk key", func(m *conversationModel) {
 			m.talk = &talkState{}
 			m.interruptForTalk()

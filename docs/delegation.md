@@ -369,8 +369,8 @@ this machine cannot be checked, the refusal says so. Such a worker still reads
 a correction given while the job is queued, in its brief. A correction reaches
 a job only from the conversation that started it: after a clear, the old
 job's id is unknown to `/work tell`, though `/work cancel` still reaches it. Corrections come
-from the keyboard, and from a persona's `job_control` tool when that is turned
-on (see [A persona controlling its own jobs](#a-persona-controlling-its-own-jobs));
+from the keyboard, and from a persona's `job_control` tool (see
+[A persona controlling its own jobs](#a-persona-controlling-its-own-jobs));
 no spoken phrase makes one.
 
 `/work tell` reports at once whether the correction was accepted, added to a
@@ -460,8 +460,8 @@ answer will follow, scoped to the conversation that admitted the job like
 `job_correction`; an Obey-managed delegation and a moved reply give their
 checkpoint in the receipt only. How the job ends is told by its usual terminal
 event. A
-report comes from the keyboard, and from a persona's `job_control` tool when
-that is turned on; no spoken phrase asks for one.
+report comes from the keyboard, and from a persona's `job_control` tool; no
+spoken phrase asks for one.
 
 Those events are folded for display: consecutive calls of one kind become a
 row, a kind change opens the next. The TUI keeps one transcript entry per job
@@ -500,10 +500,12 @@ list; ask it "what's happening" or open `/workers`.
 
 ### A persona controlling its own jobs
 
-With `voice_job_control: true`, or `job_control: true` in a persona's `brain:`
-block, a persona on Ollama can act on one of its own listed jobs when you ask:
-"cancel the summary", "that's enough, what have you got" (a report), "use the
-other file instead" (a correction). It is off by default. Small local models
+While background workers are on, a persona on Ollama can act on one of its own
+listed jobs when you ask: "cancel the summary", "that's enough, what have you
+got" (a report), "use the other file instead" (a correction). A reply of its own
+that moved to the background when you typed again is one of its jobs too. The
+old `voice_job_control` and `brain.job_control` settings are retired and
+ignored. Small local models
 have been measured misusing it: one turned a bare "Stop." into a cancel every
 time, a smaller one cancelled another persona's job and started second jobs,
 and another said "Done, cancelled" without calling anything. Try it with your
@@ -523,18 +525,19 @@ are off. It sits between `view_image` and `start_background_work` in the tool
 list whether or not jobs exist, and the warm-up request carries it too. A
 model that cannot view images is not offered `view_image`; it is still
 offered `job_control`. With
-the option off nothing a persona is sent changes.
+workers off it is not offered.
 
 The model only asks; Obey Voice decides. When a model response on a live
-turn holds a `job_control` call, with the option on or off and on any router,
+turn holds a `job_control` call, offered or not and on any router,
 nothing in that response runs: not the control, not a search, write, command, picture,
 delegation or hand-off beside it, and it never becomes background work. The
 turn ends at the call: the model gets no tool result and no other request,
-and with the option on, text it sends after the call is dropped. What it said
+and text it sends after the call is dropped. What it said
 before the call was spoken as usual and stays in its reply. A call on a
-request that did not offer the tool, as with the option off, is refused with
-"I couldn't do that." The host grants a turn control only when the responding
-persona has the option on and the turn answers you on Ollama on the direct
+request that did not offer the tool, as with workers off, is refused with
+"I couldn't do that." A persona with no job of its own, listed or running, is
+answered "I have no job running." The host grants a turn control only when the
+request offered the tool and the turn answers you on Ollama on the direct
 router with tools; then it checks, in order, and stops at the first failure:
 
 1. What you said is not a bare "stop": case, punctuation and spacing aside,
@@ -546,6 +549,9 @@ router with tools; then it checks, in order, and stops at the first failure:
    A bare stop silences speech and never changes a job, whatever the model
    called: nothing is spoken, and the chat shows `A bare "stop" only silences
    speech; say "cancel" to end a job.` "Stop the download" is not a bare stop.
+   A message typed while a turn was running is the exception: it goes to the
+   model with no phrase shortcut applied, and a bare "stop" in it is the
+   model's to read.
 2. The turn is still the live one: not interrupted or stopped, not moved to the
    background, no newer turn begun, the conversation not cleared and the
    persona not switched or bound again since it began. Otherwise nothing is
@@ -603,7 +609,7 @@ the ordinary unknown-tool result and its other calls run as usual.
 
 Known limits: when the failed-route repair stops speech partway through what
 the persona said before a control, Obey Voice speaks the whole of it again
-before its own line, including any part already heard. With the option off, a
+before its own line, including any part already heard. With workers off, a
 stray `job_control` call in a part of a response that a text filter or the
 reply's length limit drops is never seen, and that turn goes on exactly as it
 did before job control existed.

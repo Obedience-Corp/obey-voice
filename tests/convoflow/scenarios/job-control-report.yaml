@@ -1,5 +1,5 @@
 name: job-control-report
-description: on the direct router with job control on, "have that job stop and report" reaches the persona, whose job_control report the host applies once to the job it handed off; the job uses no tool after the report and finishes cut short with its answer; one host line, no new job
+description: on the direct router, "have that job stop and report" reaches the persona, whose job_control report the host applies once to the job it handed off; the job uses no tool after the report and finishes cut short with its answer; one host line, no new job
 duration: 20m
 input: text
 router_tools: legacy
