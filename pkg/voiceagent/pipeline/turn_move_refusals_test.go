@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 )
 
@@ -91,4 +93,39 @@ func TestMoveWhoseJobCannotStartStopsTheRequest(t *testing.T) {
 	if history := c.anika.History(); len(history) == 0 || history[len(history)-1].Content != "Noted." {
 		t.Fatalf("the next turn did not run on the provider: %+v", history)
 	}
+}
+
+// A moved reply holds no claim on its local model, so work spawned on that
+// model by the turn after the move starts while the reply still runs.
+func TestSpawnOnTheSameModelStartsBesideAMovedReply(t *testing.T) {
+	c := newMovingConversation(t, job.WithMaxConcurrent(4))
+	cfg := &config.Config{AgentName: "Anika", ActivePersona: "anika", BrainProvider: "ollama", OllamaHost: "http://127.0.0.1:11434", OllamaModel: "m"}
+	c.p.Agency.mu.Lock()
+	c.p.Agency.cfg = cfg
+	c.p.Agency.mu.Unlock()
+	c.holdTurn()
+	c.move()
+	c.movedJob()
+	model, local := brainLocalModel(cfg)
+	if !local {
+		t.Fatal("the persona's model is not a local one")
+	}
+	started := make(chan struct{})
+	spec := job.Spec{Task: "look it up", Run: func(context.Context) (string, error) {
+		close(started)
+		return "done", nil
+	}}
+	c.p.Agency.placeJob(t.Context(), &spec, model, local)
+	if spec.Resource == "" {
+		t.Fatal("the spawn was given no model resource")
+	}
+	if _, err := c.jobs.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the spawn waited behind the moved reply: %+v", c.jobs.Status())
+	}
+	close(c.anika.release)
 }

@@ -364,11 +364,8 @@ func (p *Pipeline) moveToJob(ctx context.Context, metrics *turnMetrics, rec *tra
 		},
 		Run: p.drainMoved(rec, stream, carried, handOff),
 	}
-	// The reply keeps reading from the persona's own brain.
-	if cfg != nil && cfg.BrainProvider != "" {
-		model, local := brainLocalModel(cfg)
-		a.placeJob(ctx, &spec, model, local)
-	}
+	// No Resource: the request is already running on the persona's model,
+	// and the model's slot gate orders its later rounds behind live ones.
 	_, err := a.jobs.Start(ctx, spec)
 	if err != nil {
 		origin.releaseVoice()
