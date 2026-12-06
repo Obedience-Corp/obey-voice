@@ -36,6 +36,8 @@ type movableRequest struct {
 	opts    brain.StreamOptions
 	started time.Time
 	before  brain.ContinuitySnapshot
+	// class makes the request's rounds after the move wait for live ones.
+	class   *brain.RequestClass
 	stopped chan struct{}
 	stop    sync.Once
 	// jobEnded closes once the job's end has been followed up.
@@ -172,7 +174,8 @@ func (p *Pipeline) detachableRequest(parent context.Context, input string, opts 
 		cancelCause(context.Canceled)
 	}
 	before := p.Brain.(brain.ContinuityTransferProvider).ContinuitySnapshot()
-	return ctx, cancel, &movableRequest{detach: stop, input: input, opts: opts, started: started, before: before,
+	ctx, class := brain.WithRequestClass(ctx)
+	return ctx, cancel, &movableRequest{detach: stop, input: input, opts: opts, started: started, before: before, class: class,
 		stopped: make(chan struct{}), jobEnded: make(chan struct{}), open: make(map[string]brain.ToolCall)}
 }
 
@@ -381,6 +384,7 @@ func (p *Pipeline) markMoved(rec *transcriptRecording, jobID, kept, workDir stri
 	rec.moved = true
 	m.jobID, m.kept, m.history, m.workDir, m.toolStart, m.toolEnd = jobID, kept, history, workDir, start, end
 	rec.mu.Unlock()
+	m.class.MarkBackground()
 	p.moves.mu.Lock()
 	p.moves.moved = append(p.moves.moved, rec)
 	if p.moves.jobs == nil {
@@ -428,12 +432,14 @@ func (a *Agency) movedHandOff(ctx context.Context, metrics *turnMetrics, task st
 }
 
 // idleWatch stops a moved request that has been silent for as long as the
-// live turn would have waited: no text, thinking or tool activity.
+// live turn would have waited: no text, thinking or tool activity. Time a
+// round spends waiting for a live request to free the model does not count.
 type idleWatch struct {
 	mu    sync.Mutex
 	timer *time.Timer
 	limit time.Duration
 	fired bool
+	ended bool
 }
 
 func (p *Pipeline) watchMovedIdle(rec *transcriptRecording) *idleWatch {
@@ -451,7 +457,22 @@ func (p *Pipeline) watchMovedIdle(rec *transcriptRecording) *idleWatch {
 	rec.mu.Lock()
 	rec.movable.activity = w.touch
 	rec.mu.Unlock()
+	rec.movable.class.OnSlotWait(w.slotWait)
 	return w
+}
+
+// slotWait pauses the watch while a round waits for a slot and restarts it
+// with the whole limit once the round has one.
+func (w *idleWatch) slotWait(waiting bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.fired || w.ended {
+		return
+	}
+	w.timer.Stop()
+	if !waiting {
+		w.timer.Reset(w.limit)
+	}
 }
 
 func (w *idleWatch) touch() {
@@ -472,6 +493,7 @@ func (w *idleWatch) stop() bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.ended = true
 	w.timer.Stop()
 	return w.fired
 }

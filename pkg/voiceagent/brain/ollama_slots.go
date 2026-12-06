@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 	"github.com/ollama/ollama/api"
 )
 
@@ -210,7 +209,8 @@ func (o *OllamaBrain) numParallel() int {
 }
 
 // gatedChat sends req through the model's slot gate. A background job's
-// request (its context carries a job id) gives way to live requests: one
+// request (its context carries a job id, or a request class marked
+// background) gives way to live requests: one
 // cancelled before it delivered anything waits for the live request and is
 // sent again, so its caller sees a single answer. Warmups bypass the gate.
 func (o *OllamaBrain) gatedChat(ctx context.Context, req *api.ChatRequest, fn api.ChatResponseFunc) error {
@@ -218,7 +218,8 @@ func (o *OllamaBrain) gatedChat(ctx context.Context, req *api.ChatRequest, fn ap
 		return observedChat(ctx, &o.requestObserver, o.client, req, fn)
 	}
 	g := gateFor(o.slotKey(req.Model))
-	if job.IDFromContext(ctx) == "" {
+	class := requestClassFrom(ctx)
+	if !BackgroundRequest(ctx) {
 		release, err := g.acquireLive(ctx, o.numParallel())
 		if err != nil {
 			return err
@@ -228,7 +229,9 @@ func (o *OllamaBrain) gatedChat(ctx context.Context, req *api.ChatRequest, fn ap
 	}
 	for {
 		attempt, cancel := context.WithCancelCause(ctx)
+		class.wait(true)
 		slot, err := g.acquireJob(ctx, o.numParallel(), cancel)
+		class.wait(false)
 		if err != nil {
 			cancel(nil)
 			return err
