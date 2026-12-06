@@ -56,8 +56,10 @@ func TestTurnTraceReachesExistingLogWithoutConversationContent(t *testing.T) {
 
 func TestBargeInTraceCapturesDecisionAtQualification(t *testing.T) {
 	h := newAudibilityHarness(t, true)
+	played := time.Now().Add(-2 * time.Second)
+	h.control.notePlaybackStart(played)
 	h.control.speakerVerdict = func() SpeakerVerdict {
-		return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now()}
+		return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now(), WindowStart: played.Add(500 * time.Millisecond)}
 	}
 	h.control.verdictMaxAge = time.Second
 	for range bargeInMinSpeechChunks {
@@ -66,7 +68,8 @@ func TestBargeInTraceCapturesDecisionAtQualification(t *testing.T) {
 	select {
 	case req := <-h.watch.requests:
 		d := req.Diagnostic
-		if d.SpeakerGate != "enrolled" || !d.Audible || !d.Playing || d.NeuralChunks != bargeInMinSpeechChunks || d.DuringArm {
+		if d.SpeakerGate != "enrolled" || !d.Audible || !d.Playing || d.NeuralChunks != bargeInMinSpeechChunks || d.DuringArm ||
+			d.VerdictWindowMS == nil || *d.VerdictWindowMS != 500 {
 			t.Fatalf("missing actual qualifying evidence: %+v", d)
 		}
 	case <-h.ctx.Done():

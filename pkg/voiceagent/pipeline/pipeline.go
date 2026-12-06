@@ -336,7 +336,12 @@ type Pipeline struct {
 	// keepCapture preserves the capture buffer into the next turn after a
 	// barge-in — or a near-miss, speech heard during a playback pause that
 	// never tripped — where the buffered audio is the user mid-utterance.
-	keepCapture     atomic.Bool
+	keepCapture atomic.Bool
+	// echoRisk says why the next voice listen may hold reply audio (a voice
+	// interruption or a kept capture); that listen consumes it.
+	echoRisk atomic.Uint32
+	// spoken is what the persona recently said aloud, for echo matching.
+	spoken          spokenLog
 	preparedCapture atomic.Bool
 	startup         atomic.Pointer[startupAdmission]
 	// CapturePreRoll bounds audio retained across a successful response
@@ -519,10 +524,30 @@ func (p *Pipeline) capturePreRoll() time.Duration {
 	return max(0, min(p.CapturePreRoll, 2*time.Second))
 }
 
-func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback time.Duration) {
+// bargeInOnsetMaxKeep bounds the onset span kept after an interruption. It
+// sits above the speaker verdict's latency (one window plus a hop at 3000 ms
+// windows), so a user whose first words waited on the gate keeps them.
+const bargeInOnsetMaxKeep = 6 * time.Second
+
+// bargeInMinPreRoll is kept before an onset even when the speech began right
+// at the end of the tail guard, so its first syllable is not cut.
+const bargeInMinPreRoll = 100 * time.Millisecond
+
+// retainInterruptedCapture keeps the interrupting speech for the next listen
+// and reports how much was kept (zero when the capture cannot be trimmed or a
+// yielded owner holds it). Outside the arm window nothing reads the mic while
+// the turn runs, so the ring also holds the reply's own sound; only the onset
+// span, its pre-roll and what arrived since the trip are kept.
+func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback time.Duration, owned bool) time.Duration {
 	p.keepCapture.Store(true)
 	if !req.Source.DuringArm {
-		return
+		retained, ok := p.Capture.(CaptureRetention)
+		if !ok || owned {
+			return 0
+		}
+		keep := interruptKeep(req, p.capturePreRoll(), time.Now())
+		retained.ResetKeeping(keep)
+		return keep
 	}
 	keep := sincePlayback + 150*time.Millisecond
 	if keep < 400*time.Millisecond {
@@ -536,13 +561,64 @@ func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback 
 		if raw, ok := p.Capture.(rawCaptureRetention); ok {
 			raw.ReplaceUnreadWithRaw(keep)
 		}
-		return
+		return keep
 	}
 	_, residual := cap.SnapshotStartupWindows(keep)
 	p.startup.Store(&startupAdmission{residual: residual, ingestedAt: cap.Ingested()})
 	if raw, ok := p.Capture.(rawCaptureRetention); ok {
 		raw.ReplaceUnreadWithRaw(keep)
 	}
+	return keep
+}
+
+// interruptKeep is the onset span (bounded, and in enrolled_only not older
+// than the admitting verdict's window), the pre-roll before it and the audio
+// captured after the qualifying callback. Pre-roll that started in a
+// playback pause never reaches back past playback end plus the tail guard.
+func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) time.Duration {
+	span := bargeInOnsetMaxKeep
+	if req.Source.OnsetSamples > 0 {
+		span = min(audio.SamplesDuration(req.Source.OnsetSamples), bargeInOnsetMaxKeep)
+	}
+	if req.Source.PreRollBounded {
+		preRoll = min(preRoll, max(audio.SamplesDuration(req.Source.PreRollRoom), bargeInMinPreRoll))
+	}
+	anchor := req.At
+	if spans := req.Source.CallbackSpans; len(spans) > 0 && !spans[len(spans)-1].CallbackAt.IsZero() {
+		anchor = spans[len(spans)-1].CallbackAt
+	}
+	if w := req.Source.VerdictWindowStart; !w.IsZero() && !anchor.IsZero() {
+		span = min(span, max(0, anchor.Sub(w)))
+	}
+	lag := time.Duration(0)
+	if !anchor.IsZero() {
+		lag = max(0, now.Sub(anchor))
+	}
+	return span + preRoll + lag
+}
+
+// retainPauseSpeech keeps near-miss pause speech for the next listen: speech
+// heard in a playback pause that never tripped. Like an interruption, only
+// that speech run is kept. Without onset evidence it keeps what arrived after
+// playback last stopped, less the tail guard. It reports the kept duration.
+func (p *Pipeline) retainPauseSpeech(ctrl *interruptController, metrics *turnMetrics, owned bool) time.Duration {
+	p.keepCapture.Store(true)
+	p.markEchoRisk(echoRiskKept)
+	retained, ok := p.Capture.(CaptureRetention)
+	if !ok || owned {
+		return 0
+	}
+	if onset := ctrl.pauseSpeechOnset(); onset != nil && onset.Source.OnsetSamples > 0 {
+		keep := interruptKeep(*onset, p.capturePreRoll(), time.Now())
+		retained.ResetKeeping(keep)
+		return keep
+	}
+	if metrics == nil || metrics.playbackComplete.IsZero() {
+		return 0
+	}
+	keep := time.Since(metrics.playbackComplete) - p.bargeInTailGuard()
+	retained.ResetKeeping(keep)
+	return max(keep, 0)
 }
 
 // dropReplySound trims the capture buffer to what arrived after a reply was

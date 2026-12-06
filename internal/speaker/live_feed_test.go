@@ -78,7 +78,12 @@ func TestStartLiveFeedSubmitsSpeechWindows(t *testing.T) {
 		case <-deadline:
 			t.Fatal("timed out waiting for live feed to process")
 		default:
-			if adapter.Stats().Processed > 0 {
+			if st := adapter.Stats(); st.Processed > 0 && !st.LastUpdated.IsZero() {
+				// The window holds 500 ms of audio, so it began about that
+				// long before it was submitted.
+				if age := time.Since(st.LastWindowStart); st.LastWindowStart.IsZero() || age < 500*time.Millisecond || age > 2*time.Second {
+					t.Fatalf("LastWindowStart = %v (%v ago), want the window's start", st.LastWindowStart, age)
+				}
 				return
 			}
 			time.Sleep(20 * time.Millisecond)

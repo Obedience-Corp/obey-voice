@@ -39,6 +39,9 @@ const (
 	bargeInStartupMinChunks = 3
 	// bargeInBufferSize is the capture subscription depth for the controller.
 	bargeInBufferSize = 8
+	// bargeInOnsetGapTolerance (in samples, 400 ms) lets a speech run that
+	// resumes after a short gap between words keep the earlier onset.
+	bargeInOnsetGapTolerance = audio.SampleRate * 4 / 10
 	// bargeInPauseTailGuardDefault skips capture chunks for a short window
 	// after playback stops, when Pipeline.BargeInTailGuard is unset (zero).
 	// Speaker echo keeps hitting the mic briefly after the player drains
@@ -85,6 +88,10 @@ type SpeakerVerdict struct {
 	// At is when this verdict was produced, used for the staleness check
 	// (Pipeline.bargeInSpeakerVerdictMaxAge). A zero value is always stale.
 	At time.Time
+	// WindowStart is when the analyzed audio window began. A verdict whose
+	// window began before the reply's playback started is refused; zero is
+	// treated the same way.
+	WindowStart time.Time
 }
 
 // interruptRequest is the typed barge-in signal the interrupt controller reports
@@ -96,11 +103,24 @@ type interruptRequest struct {
 	Diagnostic interruptDiagnostic
 }
 
-// interruptSourceEvidence describes the callback that qualified a request,
-// not a speech onset or a verified user interval. Gap and discontinuity state
-// cover every frame observed by this watcher, including unarmed/skipped frames.
-// CallbackSpans is copied only when emitting the request and is then immutable.
+// interruptSourceEvidence describes the callback that qualified a request and
+// the detector's onset of the speech run behind it, not a verified user
+// interval. Gap and discontinuity state cover every frame observed by this
+// watcher, including unarmed/skipped frames. CallbackSpans is copied only when
+// emitting the request and is then immutable.
 type interruptSourceEvidence struct {
+	// OnsetSamples counts capture samples from the first callback of the
+	// qualifying speech run through the qualifying callback.
+	OnsetSamples int
+	// PreRollBounded is true when that run began while nothing was playing.
+	// Pre-roll before the onset then stops at playback end plus the tail
+	// guard: PreRollRoom samples were heard in between.
+	PreRollBounded bool
+	PreRollRoom    int
+	// VerdictWindowStart is where the admitting speaker verdict's window
+	// began (enrolled_only). Speech before it was heard by windows the gate
+	// refused, so the kept onset span does not reach back past it.
+	VerdictWindowStart  time.Time
 	CallbackSequence    int64
 	CallbackSamples     int
 	CallbackSpans       []audio.CaptureSpan
@@ -175,11 +195,17 @@ type interruptController struct {
 	// Set, it gates a trip through allowsInterrupt (D7).
 	speakerVerdict func() SpeakerVerdict
 	verdictMaxAge  time.Duration
+	// playbackStart is the turn's first playback start (monotonic), nil until
+	// then; speaker verdicts must come from windows that began after it.
+	playbackStart atomic.Pointer[time.Time]
 
 	// lastPauseSpeech is the UnixNano of the newest speech chunk heard while
 	// armed but not playing — the near-miss evidence sawPauseSpeechWithin
 	// reports after the watcher goroutine has been joined.
 	lastPauseSpeech atomic.Int64
+	// pauseOnset is the onset evidence of the speech run behind the newest
+	// lastPauseSpeech, so near-miss retention can keep only that run.
+	pauseOnset atomic.Pointer[interruptRequest]
 }
 
 type interruptWatch struct {
@@ -232,8 +258,7 @@ func (c *interruptController) enabled() bool {
 // verdict source is configured. Anyone mode leaves the source nil. The same
 // policy gates pause retention so rejected echo cannot seed the next turn.
 func (c *interruptController) allowsInterrupt() bool {
-	allowed, _ := c.speakerDecision()
-	return allowed
+	return c.speakerDecision().allowed
 }
 
 // watch subscribes to capture and reports one barge-in request once sustained
@@ -276,18 +301,30 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		startupQualified := false
 		var gapStart time.Time
 		var source interruptSourceEvidence
+		// Onset bookkeeping for retention: samples since the run began, and
+		// samples heard after the tail guard of the current playback pause.
+		onsetSamples, quietSamples := 0, 0
+		preRollRoom, preRollBounded := 0, false
+		// Samples since the last speech frame: a run that restarts within
+		// bargeInOnsetGapTolerance keeps the earlier onset (a gap between words).
+		sinceSpeech := 0
 		emit := func(duringArm bool, frame audio.Frame) bool {
-			allowed, gate := c.speakerDecision()
-			if !allowed {
+			decision := c.speakerDecision()
+			if !decision.allowed {
 				return false
 			}
 			source.DuringArm = duringArm
+			source.OnsetSamples = onsetSamples
+			source.PreRollBounded = preRollBounded
+			source.PreRollRoom = preRollRoom
+			source.VerdictWindowStart = decision.windowStart
 			source.CallbackSpans = slices.Clone(frame.CaptureSpans)
 			select {
 			case out <- interruptRequest{Reason: "barge_in", At: time.Now(), Source: source, Diagnostic: interruptDiagnostic{
-				SpeakerGate: gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
+				SpeakerGate: decision.gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
 				Audible: audibility.Audible(), StartupQualified: startupQualified,
 				NearEndDuringArm: nearEndDuringArm, Playing: c.playback.IsPlaying(),
+				VerdictWindowMS: decision.windowMS,
 			}}:
 			default:
 			}
@@ -308,6 +345,11 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			}
 			samples := frame.Samples
 			source.observe(frame, hasFrames)
+			if onsetSamples > 0 {
+				// Frames this subscription dropped are still in the ring.
+				onsetSamples += len(samples) + int(frame.CaptureGap.SubscriptionDroppedSamples)
+			}
+			sinceSpeech += len(samples) + int(frame.CaptureGap.SubscriptionDroppedSamples)
 
 			// Thinking-phase barge-in is a separate product call (F3.4).
 			// Once the turn's first playback has armed the clock, collect
@@ -322,6 +364,7 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				collectedDuringArm = false
 				nearEndDuringArm = false
 				startupQualified = false
+				onsetSamples, quietSamples, sinceSpeech = 0, 0, 0
 				c.vad.Clear()
 				continue
 			}
@@ -338,16 +381,22 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			// gap keeps its streak instead of restarting from zero. Only
 			// the brief echo tail right after playback stops is skipped —
 			// skipped, not cleared, so a spanning streak survives it.
-			if c.playback.IsPlaying() {
+			playing := c.playback.IsPlaying()
+			quietBefore := quietSamples
+			if playing {
 				gapStart = time.Time{}
+				quietSamples = 0
 			} else {
 				now := time.Now()
 				if gapStart.IsZero() {
 					gapStart = now
+					quietSamples = 0
 				}
 				if now.Sub(gapStart) < c.tailGuard {
 					continue
 				}
+				quietBefore = quietSamples
+				quietSamples += len(samples)
 			}
 
 			c.vad.AcceptWaveform(samples)
@@ -369,14 +418,29 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				// Begin qualification at first audibility, then count softer
 				// neural continuation too. Keep the current audibility check
 				// below: starting the count is not a permanent audible verdict.
+				runStarting := consecutiveSpeech == 0
 				if !armed {
 					collectedDuringArm = true
 					consecutiveSpeech++
 				} else if consecutiveSpeech > 0 || audibility.Audible() {
 					consecutiveSpeech++
 				}
-				if audibility.Audible() && !gapStart.IsZero() && c.allowsInterrupt() {
-					c.lastPauseSpeech.Store(time.Now().UnixNano())
+				wordGap := onsetSamples > 0 && sinceSpeech-len(samples) <= bargeInOnsetGapTolerance
+				if runStarting && consecutiveSpeech == 1 && !wordGap {
+					onsetSamples = len(samples)
+					preRollBounded = !playing
+					preRollRoom = quietBefore
+				}
+				sinceSpeech = 0
+				if audibility.Audible() && !gapStart.IsZero() {
+					if decision := c.speakerDecision(); decision.allowed {
+						now := time.Now()
+						c.lastPauseSpeech.Store(now.UnixNano())
+						c.pauseOnset.Store(&interruptRequest{At: now, Source: interruptSourceEvidence{
+							OnsetSamples: onsetSamples, PreRollBounded: preRollBounded, PreRollRoom: preRollRoom,
+							VerdictWindowStart: decision.windowStart, CallbackSpans: slices.Clone(frame.CaptureSpans),
+						}})
+					}
 				}
 			}
 
@@ -421,6 +485,27 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 	}()
 
 	return interruptWatch{requests: out, done: done}
+}
+
+// notePlaybackStart records the turn's first playback start; later calls
+// keep the first, as the arm clock does.
+func (c *interruptController) notePlaybackStart(at time.Time) {
+	if c == nil {
+		return
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	c.playbackStart.CompareAndSwap(nil, &at)
+}
+
+// pauseSpeechOnset is the onset evidence for the newest near-miss pause
+// speech, nil when none was heard. Only meaningful after the watcher joined.
+func (c *interruptController) pauseSpeechOnset() *interruptRequest {
+	if c == nil {
+		return nil
+	}
+	return c.pauseOnset.Load()
 }
 
 // sawPauseSpeechWithin reports whether the watcher heard speech during a

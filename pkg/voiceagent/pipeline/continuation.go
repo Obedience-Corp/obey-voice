@@ -194,7 +194,11 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 		ctrl.armDelay = 0
 		ctrl.tailGuard = 0
 		var armAt atomic.Int64
-		armAt.Store(time.Now().UnixNano() - int64(time.Nanosecond))
+		now := time.Now()
+		armAt.Store(now.UnixNano() - int64(time.Nanosecond))
+		// Nothing plays here; in enrolled_only a verdict counts once its
+		// window began after the reply ended, so it heard no reply echo.
+		ctrl.notePlaybackStart(now)
 		watch = ctrl.watchWithDone(watchCtx, &armAt)
 	}
 
@@ -220,6 +224,7 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 		case <-watch.requests:
 			interrupted = true
 			p.keepCapture.Store(true)
+			p.markEchoRisk(echoRiskKept)
 			p.clearPreparedCapture()
 			cancelClassify()
 			result = <-resultCh
@@ -245,6 +250,7 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 			case <-watch.requests:
 				interrupted = true
 				p.keepCapture.Store(true)
+				p.markEchoRisk(echoRiskKept)
 				p.clearPreparedCapture()
 			default:
 			}

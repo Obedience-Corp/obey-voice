@@ -197,3 +197,43 @@ func TestHandoffCommitsOnlyAfterSpeechWatcherJoins(t *testing.T) {
 		t.Fatalf("accepted=%v committed=%v err=%v", accepted, committed, err)
 	}
 }
+
+// enrolled_only: the classifier's watcher must reach the speaker gate with a
+// start time, or every verdict is refused as before_playback.
+func TestEnrolledSpeechCancelsHandoffClassifier(t *testing.T) {
+	for _, fromBefore := range []bool{false, true} {
+		capture := newFakeCapture()
+		p := &Pipeline{Capture: capture, BargeInVAD: &fakeVAD{}, Player: newFakePlayer(time.Millisecond), BargeInSpeakerVerdictMaxAge: time.Second}
+		reply := time.Now().Add(-5 * time.Second)
+		p.BargeInSpeakerVerdict = func() SpeakerVerdict {
+			v := SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now(), WindowStart: time.Now()}
+			if fromBefore {
+				v.WindowStart = reply
+			}
+			return v
+		}
+		started := make(chan struct{})
+		p.RouteHandoff = func(ctx context.Context, _ brain.Turn, _ []string) (HandoffProposal, bool, error) {
+			close(started)
+			select {
+			case <-ctx.Done():
+			case <-time.After(400 * time.Millisecond):
+			}
+			return HandoffProposal{}, false, ctx.Err()
+		}
+		done := make(chan struct{})
+		go func() {
+			_, _, _, _ = p.nextHandoff(t.Context(), &completionState{voice: true, ok: true}, []string{"jarvis"}, nil)
+			close(done)
+		}()
+		<-started
+		for range bargeInMinSpeechChunks + 1 {
+			capture.Publish([]float32{.9, .9, .9})
+			time.Sleep(2 * time.Millisecond)
+		}
+		<-done
+		if p.keepCapture.Load() == fromBefore {
+			t.Fatalf("window from before=%v: interrupted=%v", fromBefore, p.keepCapture.Load())
+		}
+	}
+}

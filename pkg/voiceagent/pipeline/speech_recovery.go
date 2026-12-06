@@ -168,6 +168,7 @@ func (p *Pipeline) speakStandalone(ctx context.Context, turn *turnConductor, met
 		}
 		p.handlePlaybackLifecycle(sentence, usedFallback, observation, playback, metrics)
 	} else {
+		p.noteSpoken(sentence, time.Now())
 		result := <-playback.Done()
 		if result.Interrupted {
 			return errPlaybackInterrupted

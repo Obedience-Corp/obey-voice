@@ -122,7 +122,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			if !interrupted {
 				select {
 				case req := <-bargeIn:
-					p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At))
+					req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
+					p.markEchoRisk(echoRiskBargeIn)
+					traceInterrupt(req, metrics.response)
 					if captureOwner != nil {
 						captureOwner.retain = true
 					}
@@ -132,7 +134,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			// Failure/cancellation uses the same pause-speech retention as
 			// a normal finish; it does not itself qualify microphone input.
 			if !interrupted && ctrl.sawPauseSpeechWithin(bargeInNearMissWindow) {
-				p.keepCapture.Store(true)
+				p.retainPauseSpeech(ctrl, metrics, captureOwner != nil)
 				if captureOwner != nil {
 					captureOwner.retain = true
 				}
@@ -146,8 +148,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		}
 		interrupted = true
 		metrics.interrupted = true
-		p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At))
+		req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
 		metrics.markBargeIn(req.At)
+		p.markEchoRisk(echoRiskBargeIn)
 		turn.to(TurnInterrupted)
 		if metrics.delivery != nil {
 			if c := p.WorkCoordinator(); c != nil {
@@ -824,6 +827,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			if event.kind != playbackStarted {
 				metrics.addSpeechInFlight(-1)
 			}
+			if event.kind == playbackStarted {
+				ctrl.notePlaybackStart(event.playStarted)
+			}
 			if p.applyPlaybackEvent(event, metrics, &armAt) {
 				pending--
 			}
@@ -859,7 +865,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		// buffer — keep it so the next listen transcribes it instead of
 		// Reset()ing it away.
 		if !interrupted && ctrl != nil && ctrl.sawPauseSpeechWithin(bargeInNearMissWindow) {
-			p.keepCapture.Store(true)
+			p.retainPauseSpeech(ctrl, metrics, captureOwner != nil)
 			if captureOwner != nil {
 				captureOwner.retain = true
 			}

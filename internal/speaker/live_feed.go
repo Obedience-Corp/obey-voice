@@ -96,17 +96,20 @@ func (f *LiveFeed) run(ctx context.Context) {
 				if rms(window) >= f.minRMS {
 					id := f.seq.Add(1)
 					// Session-relative timing from feed start (indicator only).
-					end := time.Since(f.started)
+					now := time.Now()
+					end := now.Sub(f.started)
 					start := end - audio.SamplesDuration(len(window))
 					if start < 0 {
 						start = 0
 					}
 					_ = f.adapter.Submit(ctx, Segment{
-						ID:      fmtSegmentID(id),
-						Start:   start,
-						End:     end,
-						Samples: window,
-						Source:  SourceLocalMic,
+						ID:    fmtSegmentID(id),
+						Start: start,
+						End:   end,
+						// buf[:window] is its oldest audio; newer samples follow it.
+						StartedAt: now.Add(-audio.SamplesDuration(len(buf))),
+						Samples:   window,
+						Source:    SourceLocalMic,
 					})
 				}
 				// Hop forward; keep overlap so short words aren't clipped out.

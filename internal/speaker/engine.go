@@ -7,11 +7,14 @@ import (
 
 // Segment is a speech span with optional PCM for embedding or diarization.
 type Segment struct {
-	ID      string
-	Start   time.Duration // session-relative
-	End     time.Duration
-	Samples []float32 // 16 kHz mono; may be nil for metadata-only paths
-	Source  Source
+	ID    string
+	Start time.Duration // session-relative
+	End   time.Duration
+	// StartedAt is the wall-clock time the window's first sample was
+	// captured, when the producer knows it. Zero otherwise.
+	StartedAt time.Time
+	Samples   []float32 // 16 kHz mono; may be nil for metadata-only paths
+	Source    Source
 }
 
 // Engine is the model-facing boundary (sherpa wrappers implement this).

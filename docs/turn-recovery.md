@@ -144,15 +144,56 @@ In a saved session, the line the host wrote for a routed turn, such as
 "I'll work on that and report back.", has `host_line: true`, and `job_id` when
 it acknowledges an accepted job. A model reply in the same words has neither.
 `barge_in_decision` records the qualifying neural speech count, audibility,
-startup state and speaker-gate decision. With `barge_in_speakers=enrolled_only`,
+startup state, speaker-gate decision and `kept_ms`, how much microphone audio the
+next listen starts from. After a voice interruption outside the startup window
+the next listen keeps only the interrupting speech: from the detector's onset
+(at most 6 s back) plus `vad_pre_roll_ms`, and when the speech began in a pause
+the pre-roll stops at the end of playback plus the tail guard (at least
+100 ms is kept so the first syllable survives). A gap of up to 400 ms between
+words does not move the onset. Speech heard in a pause that never tripped
+(near-miss) is kept the same way; without onset evidence it keeps what arrived
+after playback last stopped, less the tail guard. With
+`enrolled_only` the kept speech also starts no earlier than the speaker window
+that admitted the interruption, so reply echo that began the detector's run is
+not kept ahead of your words. Audio buffered before that, while the reply played
+or while tools ran, is dropped. With `barge_in_speakers=enrolled_only`,
 automatic interruption and pause-audio retention require a healthy, fresh enrolled
-match. Disabled, unavailable, unknown or stale recognition cannot admit playback
+match from an analysis window that began after the reply started playing; a
+window that began earlier heard your question, not the interrupting sound, and is
+refused as `before_playback`. The cost: no voice interruption during at least the reply's
+first `speaker.live.window_ms` (1.5 s at the default). `barge_in_decision` logs
+`verdict_window_after_playback_ms`, where the admitting verdict's window began
+relative to the reply's playback start. Disabled, unavailable, unknown or stale recognition cannot admit playback
 as a new user turn through these paths. Enable live speakers and enroll your voice
 to use this policy; typed/manual interruption remains available. `anyone` retains
 its permissive behavior. Older logs showing `stale_fail_open` identify the previous
 fallback that allowed interruptions without a fresh speaker match. These records
 contain no audio, transcript, model output or tool output.
 They describe the detector's evidence, not a verified acoustic source.
+
+A voice transcript may start with the persona's own words: the persona's
+sentences that played in the last 60 s are compared with it, without case or
+punctuation, with number words up to twenty and the tens matched to digits
+("ten" and "10"; "twenty five" and "25" do not match). Only a sentence's played
+part counts when playback was cut off. Echo is a leading run of the transcript
+with at least four matched words, made of runs of three or more words found
+word for word in that speech (one misheard word between matches is allowed).
+
+- When echo audio can be in the buffer (after a voice interruption, near-miss
+  pause speech, or speech that stopped a handoff), the echo is removed. Two or
+  more words after it are admitted as your words; otherwise the transcript is
+  dropped.
+- On an ordinary listen after the reply finished, a read-back such as "delete
+  the feature branch" is admitted. The transcript is dropped only when it is
+  entirely echo, has at least eight matched words, and covers at least two
+  thirds of one spoken sentence.
+
+Short replies never match, and quoting the persona inside a new sentence is
+kept. Typed input is never checked. The log line `echo_transcript_dropped`
+carries word counts only, `after_barge_in` and `kept_capture`; when the echo
+followed a voice interruption and nothing else was said, the screen says the
+reply was stopped by its own echo. A new or cleared conversation forgets the
+spoken sentences.
 
 Older binaries do not write these trace records; installing an update cannot
 reconstruct an earlier interruption. For a suspected feedback loop, headphones

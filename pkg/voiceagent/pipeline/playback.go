@@ -147,6 +147,7 @@ func (p *Pipeline) applyPlaybackEvent(event playbackEvent, metrics *turnMetrics,
 			Index:    event.index,
 			Fallback: event.fallback,
 		})
+		p.noteSpoken(event.sentence, now)
 		started := events.SpeakingStarted{Text: event.sentence, AudibleSink: metrics.audibleSink}
 		if !metrics.ttfa.IsZero() {
 			started.Elapsed = metrics.elapsedFromEOU(metrics.ttfa)
@@ -163,6 +164,7 @@ func (p *Pipeline) applyPlaybackEvent(event playbackEvent, metrics *turnMetrics,
 		// stamp is simply never consumed, so trailing silence after the reply
 		// is not counted as a gap inside it.
 		metrics.lastPlaybackEnd = metrics.playbackComplete
+		p.notePlayed(event)
 		p.maybeStampLateTTFA(metrics)
 		if metrics.audibleSink == audio.SinkNone && len(metrics.segments) == 0 {
 			p.emit(events.Info{Message: "synth drain (no sink)"})
@@ -212,6 +214,7 @@ func (p *Pipeline) handlePlaybackLifecycle(sentence string, fallback bool, obser
 			event.synthError = observation.stream.Err().Error()
 		}
 		p.tracePlayback(metrics, event)
+		p.notePlayed(event)
 		metrics.recordSegment(event)
 	}
 
@@ -239,6 +242,7 @@ func (p *Pipeline) handlePlaybackLifecycle(sentence string, fallback bool, obser
 			Index:    index,
 			Fallback: fallback,
 		})
+		p.noteSpoken(sentence, startedAt)
 		started := events.SpeakingStarted{Text: sentence, AudibleSink: metrics.audibleSink}
 		if !metrics.ttfa.IsZero() {
 			started.Elapsed = metrics.elapsedFromEOU(metrics.ttfa)

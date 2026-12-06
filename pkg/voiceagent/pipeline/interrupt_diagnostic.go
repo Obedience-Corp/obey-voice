@@ -18,28 +18,58 @@ type interruptDiagnostic struct {
 	StartupQualified bool   `json:"startup_qualified"`
 	NearEndDuringArm bool   `json:"near_end_during_arm"`
 	Playing          bool   `json:"playing"`
+	// KeptMS is how much capture the next listen starts from; set at the
+	// interruption, after qualification. Zero when nothing was trimmed.
+	KeptMS int64 `json:"kept_ms"`
+	// VerdictWindowMS is where the speaker verdict's analysis window began,
+	// in ms after the reply's playback started (negative: before it). Only
+	// set when a verdict was consulted (enrolled_only).
+	VerdictWindowMS *int64 `json:"verdict_window_after_playback_ms,omitempty"`
 }
 
-// Enrolled-only requires a fresh positive match. Missing recognition must not
-// admit playback echo as a human interruption. A nil source is anyone mode.
-func (c *interruptController) speakerDecision() (bool, string) {
+// speakerGate is one speaker-policy decision. windowStart and windowMS
+// describe the consulted verdict's analysis window when it had one.
+type speakerGate struct {
+	allowed     bool
+	gate        string
+	windowStart time.Time
+	windowMS    *int64
+}
+
+// Enrolled-only requires a fresh positive match from a window that began after
+// the reply started playing: an earlier window heard the user's last question,
+// not the sound that tripped the detector. Missing recognition must not admit
+// playback echo as a human interruption. A nil source is anyone mode.
+func (c *interruptController) speakerDecision() speakerGate {
 	if c.speakerVerdict == nil {
-		return true, "not_configured"
+		return speakerGate{allowed: true, gate: "not_configured"}
 	}
 	v := c.speakerVerdict()
 	if !v.Healthy {
-		return false, "unhealthy"
+		return speakerGate{gate: "unhealthy"}
 	}
 	if !v.HasVerdict {
-		return false, "no_verdict"
+		return speakerGate{gate: "no_verdict"}
 	}
 	if v.At.IsZero() || (c.verdictMaxAge > 0 && time.Since(v.At) > c.verdictMaxAge) {
-		return false, "stale"
+		return speakerGate{gate: "stale"}
 	}
-	if v.Enrolled {
-		return true, "enrolled"
+	started := c.playbackStart.Load()
+	if started == nil || v.WindowStart.IsZero() {
+		return speakerGate{gate: "before_playback"}
 	}
-	return false, "not_enrolled"
+	after := v.WindowStart.Sub(*started)
+	ms := after.Milliseconds()
+	result := speakerGate{windowStart: v.WindowStart, windowMS: &ms}
+	switch {
+	case after < 0:
+		result.gate = "before_playback"
+	case v.Enrolled:
+		result.allowed, result.gate = true, "enrolled"
+	default:
+		result.gate = "not_enrolled"
+	}
+	return result
 }
 
 func traceInterrupt(req interruptRequest, id events.ResponseEnvelope) {
