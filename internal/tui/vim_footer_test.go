@@ -77,10 +77,18 @@ func TestFooterKeepsChipsAndShortcutsInEveryMode(t *testing.T) {
 				t.Fatalf("^R rec shown=%v with vim=%v (Ctrl+R is redo in vim):\n%q", got, tc.vim, full)
 			}
 
-			m, compact := at(110)
+			// The chips' width depends on the platform's talk-key label, so the
+			// compact width is measured rather than fixed.
+			fullHelp, compactHelp, _ := m.footerHelpTiers()
+			left := lipgloss.Width(strings.TrimRight(full[:strings.LastIndex(full, fullHelp)], " "))
+			width := max(60, left+2+lipgloss.Width(compactHelp))
+			if width >= left+lipgloss.Width(fullHelp)+4 {
+				t.Fatalf("compact width %d would fit the full help", width)
+			}
+			m, compact := at(width)
 			assertFooterChips(t, m, compact)
 			if strings.Contains(compact, "wheel/PgUp/PgDn") || !strings.Contains(compact, tc.compact) {
-				t.Fatalf("110-column footer is not the compact tier (want %q):\n%q", tc.compact, compact)
+				t.Fatalf("%d-column footer is not the compact tier (want %q):\n%q", width, tc.compact, compact)
 			}
 
 			_, _, minimal := m.footerHelpTiers()

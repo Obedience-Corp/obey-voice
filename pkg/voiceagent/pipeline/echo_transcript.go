@@ -273,7 +273,7 @@ func (p *Pipeline) filterEchoTranscript(text string, now time.Time, risk uint32)
 		return text
 	}
 	remaining := len(words) - span
-	kept := text
+	var kept string
 	switch {
 	case risk != echoRiskNone && remaining >= echoMinRemainder:
 		kept = strings.Join(strings.Fields(text)[words[span].field:], " ")
