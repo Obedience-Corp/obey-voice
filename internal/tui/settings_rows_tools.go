@@ -60,6 +60,12 @@ func (m settingsModel) toolRows() []settingRow {
 			run:  toggle(toolRowMouse),
 		},
 		{
+			key: "tui_vim_enabled", name: "Vim input", kind: rowToggle,
+			value: onOff(cfg.TUIVimEnabled), applies: appliesNextConversation,
+			help: "Start each conversation with modal Vim editing. /vim still toggles it for one conversation.",
+			run:  func(m *settingsModel) tea.Cmd { return m.toggleVimInput() },
+		},
+		{
 			key: "talk_hotkey_enabled", name: "Talk key", kind: rowToggle,
 			value: onOff(cfg.TalkHotkeyEnabled), applies: appliesNextConversation,
 			help: "A system-wide key that opens the microphone.",
@@ -96,12 +102,6 @@ func (m settingsModel) toolRows() []settingRow {
 		value: onOff(cfg.VoiceTodos), applies: appliesNextConversation,
 		help: "Let an Ollama persona keep a working checklist for the conversation.",
 		run:  func(m *settingsModel) tea.Cmd { return m.toggleTodos() },
-	})
-	rows = append(rows, settingRow{
-		key: "tui_vim_enabled", name: "Vim input", kind: rowToggle,
-		value: onOff(cfg.TUIVimEnabled), applies: appliesNextConversation,
-		help: "Start each conversation with modal Vim editing. /vim still toggles it for one conversation.",
-		run:  func(m *settingsModel) tea.Cmd { return m.toggleVimInput() },
 	})
 	return append(rows, m.imageRows()...)
 }
