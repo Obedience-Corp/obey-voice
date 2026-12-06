@@ -47,6 +47,7 @@ type workingBrain struct {
 	mu        sync.Mutex
 	turns     []brain.Turn
 	requests  []string
+	opts      []brain.StreamOptions
 	holdCtx   context.Context
 	holdEnded chan struct{}
 	stopped   int
@@ -66,6 +67,7 @@ func (b *workingBrain) end() { b.endOnce.Do(func() { close(b.ended) }) }
 func (b *workingBrain) ThinkStream(ctx context.Context, input string, opts brain.StreamOptions) (*brain.Stream, error) {
 	b.mu.Lock()
 	b.requests = append(b.requests, input)
+	b.opts = append(b.opts, opts)
 	b.mu.Unlock()
 	out, done := make(chan string), make(chan brain.StreamResult, 1)
 	send := func(text string) bool {

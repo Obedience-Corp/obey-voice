@@ -1,10 +1,12 @@
 package pipeline
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 	"github.com/ollama/ollama/api"
 )
@@ -80,19 +82,37 @@ func TestJobPhraseTypedBetweenTurnsSkipsTheModel(t *testing.T) {
 	}
 }
 
-// A moved reply is listed as one, and its persona is offered job_control for
-// it whatever the setting.
+// job_control is offered on every live turn while jobs can run, with or
+// without a job of the persona's own, so the tools sent stay the same. A
+// moved reply is listed as one, among the persona's own jobs.
 func TestMovedReplyIsListedAsOneAndCanBeControlled(t *testing.T) {
 	c := newMovingConversation(t)
-	if c.p.personaHasOwnJob() {
-		t.Fatal("job control granted before any job")
+	fresh := newWorkingBrain()
+	t.Cleanup(fresh.end)
+	admit := c.p.AdmitInput
+	c.p.AdmitInput = func(ctx context.Context, input string, background bool) (ResponseAdmission, error) {
+		if c.p.LiveBrainBusy() {
+			if err := c.p.ReplaceConversationBrain(fresh, nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil); err != nil {
+				return ResponseAdmission{}, err
+			}
+		}
+		return admit(ctx, input, background)
 	}
 	c.holdTurn()
 	c.move()
-	if !c.p.personaHasOwnJob() {
-		t.Fatal("the persona whose reply moved has no job of its own")
+	if err := c.p.RunTurnTextMode(t.Context(), "Anika, how is it going?"); err != nil {
+		t.Fatal(err)
 	}
-	facts := c.p.Agency.activeJobFacts()
+	c.anika.mu.Lock()
+	first := c.anika.opts[0]
+	c.anika.mu.Unlock()
+	fresh.mu.Lock()
+	next := fresh.opts[len(fresh.opts)-1]
+	fresh.mu.Unlock()
+	if !first.JobControl || !next.JobControl {
+		t.Fatalf("job_control offered: before any job %v, with the moved reply %v", first.JobControl, next.JobControl)
+	}
+	facts := next.WorkerFacts
 	if len(facts) != 1 || !facts[0].Moved || !facts[0].Own {
 		t.Fatalf("facts = %+v", facts)
 	}
@@ -100,4 +120,18 @@ func TestMovedReplyIsListedAsOneAndCanBeControlled(t *testing.T) {
 		t.Fatalf("the moved reply is not listed: %+v", facts)
 	}
 	close(c.anika.release)
+}
+
+// With background workers off, job_control is not offered.
+func TestJobControlIsNotOfferedWithWorkersOff(t *testing.T) {
+	c := newMovingConversation(t)
+	c.jobs.SetEnabled(false)
+	if err := c.p.RunTurnTextMode(t.Context(), "Anika, hello."); err != nil {
+		t.Fatal(err)
+	}
+	c.anika.mu.Lock()
+	defer c.anika.mu.Unlock()
+	if c.anika.opts[0].JobControl {
+		t.Fatal("job_control offered with workers off")
+	}
 }

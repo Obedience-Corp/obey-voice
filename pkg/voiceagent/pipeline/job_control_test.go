@@ -627,16 +627,31 @@ func TestPersonaControlSaysWhatItCouldNotDo(t *testing.T) {
 	}
 }
 
-// A persona with no job of its own is not offered job_control, even with
-// another persona's job running; a stray call changes nothing.
+// A persona with no job of its own is still offered job_control, so its
+// tools do not change from turn to turn; a call for another persona's job
+// is answered that it has no job running, and changes nothing.
 func TestPersonaControlWithNoJobsOfItsOwn(t *testing.T) {
 	h := newPersonaControlHarness(t)
 	other := h.spawnAs("sage", "Render the demo video")
 	r := h.turn(true, "Cancel the video render.", replies(batch(controlCall("cancel", other))))
+	r.settled(t, 1, "", nothingRunningLine)
+	r.refused(t, refusedNoJobs)
+	if !slices.Contains(r.tools[0], "job_control") || h.state(other) == job.StateAborted {
+		t.Fatalf("tools = %v, other job = %s", r.tools[0], h.state(other))
+	}
+}
+
+// With background workers off, job_control is not offered, and a call the
+// model makes anyway is refused as not offered instead of run as a tool.
+func TestPersonaControlWithWorkersOff(t *testing.T) {
+	h := newPersonaControlHarness(t)
+	id := h.spawn("Download the release archive")
+	h.a.jobs.SetEnabled(false)
+	r := h.turn(true, "Cancel the download.", replies(batch(controlCall("cancel", id))))
 	r.settled(t, 1, "", controlFailedLine)
 	r.refused(t, string(brain.JobControlNotOffered))
-	if slices.Contains(r.tools[0], "job_control") || h.state(other) == job.StateAborted {
-		t.Fatalf("tools = %v, other job = %s", r.tools[0], h.state(other))
+	if slices.Contains(r.tools[0], "job_control") || h.state(id) != job.StateRunning || r.live != 0 {
+		t.Fatalf("tools = %v, job = %s, live tools = %d", r.tools[0], h.state(id), r.live)
 	}
 }
 

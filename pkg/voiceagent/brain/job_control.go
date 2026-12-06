@@ -80,16 +80,12 @@ type JobControl struct {
 }
 
 // offersJobControl reports whether a turn's tools include job_control: the
-// host can authorize a control on it, which it does while the persona has a
-// job of its own, and it is a live direct turn answering a person.
+// host can authorize a control on it, which it does on every live turn while
+// background jobs can run, and it is a live direct turn answering a person.
 func (o *OllamaBrain) offersJobControl(opts StreamOptions) bool {
-	return catchesJobControl(opts) && opts.ToolsEnabled && o.answersLive(opts) &&
+	return opts.JobControl && opts.ToolsEnabled && o.answersLive(opts) &&
 		opts.Control == nil && !opts.OmitTurnInstruction && !opts.RetryInput
 }
-
-// catchesJobControl reports whether a job_control call ends the turn instead
-// of running as a tool: wherever the host can authorize one, offered or not.
-func catchesJobControl(opts StreamOptions) bool { return opts.JobControl }
 
 // decodeJobControl reads a tool batch holding a job_control call. offered and
 // complete describe the request and response that returned it.

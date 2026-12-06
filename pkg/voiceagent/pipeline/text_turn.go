@@ -208,7 +208,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
-		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.personaHasOwnJob(),
+		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.offersJobControl(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),

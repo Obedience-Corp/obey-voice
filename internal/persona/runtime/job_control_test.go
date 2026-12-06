@@ -210,10 +210,10 @@ func (c *controlConversation) handOff() {
 	}
 }
 
-// A persona is offered job_control once it has a job of its own, whatever
-// the installation's or its own setting, and its cancel ends that job. The
-// request that started the job, with none running yet, did not offer it.
-func TestPersonaWithAJobOfItsOwnIsOfferedControlWhateverTheSetting(t *testing.T) {
+// A persona is offered job_control on every turn while jobs can run, before
+// it has a job too, whatever the installation's or its own setting, and its
+// cancel ends its job.
+func TestPersonaIsOfferedControlOnEveryTurnWhateverTheSetting(t *testing.T) {
 	for name, tc := range map[string]struct {
 		global  bool
 		persona *bool
@@ -225,8 +225,8 @@ func TestPersonaWithAJobOfItsOwnIsOfferedControlWhateverTheSetting(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			c := newControlConversation(t, tc.global, map[string]*bool{"robin": tc.persona}, "robin")
 			c.handOff()
-			if c.lastOffered() {
-				t.Fatal("job_control was offered before the persona had a job")
+			if !c.lastOffered() {
+				t.Fatal("job_control was not offered before the persona had a job")
 			}
 			c.say(cancelJob)
 			if !c.lastOffered() {
@@ -239,8 +239,8 @@ func TestPersonaWithAJobOfItsOwnIsOfferedControlWhateverTheSetting(t *testing.T)
 	}
 }
 
-// Only the persona that started a job is offered control of it, whatever
-// the settings, and another persona cannot end it.
+// Every persona is offered job_control, whatever the settings, but only the
+// one that started a job can end it; another is told it has no job running.
 func TestJobControlFollowsTheSelectedPersona(t *testing.T) {
 	c := newControlConversation(t, false, map[string]*bool{"robin": new(true), "sage": new(true), "wren": nil}, "robin", "sage", "wren")
 	c.handOff()
@@ -248,7 +248,7 @@ func TestJobControlFollowsTheSelectedPersona(t *testing.T) {
 	for _, other := range []string{"Wren", "Sage"} {
 		c.say("switch to " + other)
 		c.say(cancelJob)
-		if c.lastOffered() || c.jobState("job-1") != "running" || c.lastReply() != "I couldn't do that." {
+		if !c.lastOffered() || c.jobState("job-1") != "running" || c.lastReply() != "I have no job running." {
 			t.Fatalf("%s: offered %t, job-1 %q, reply %q", other, c.lastOffered(), c.jobState("job-1"), c.lastReply())
 		}
 	}

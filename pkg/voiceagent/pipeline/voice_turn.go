@@ -274,7 +274,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
-		JobControl:        !nativeConversation && !isContinuation && admission.Discussion == nil && p.personaHasOwnJob(),
+		JobControl:        !nativeConversation && !isContinuation && admission.Discussion == nil && p.offersJobControl(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
