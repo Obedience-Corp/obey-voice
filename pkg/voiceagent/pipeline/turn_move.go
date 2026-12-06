@@ -53,7 +53,10 @@ type movableRequest struct {
 	started time.Time
 	before  brain.ContinuitySnapshot
 	// class makes the request's rounds after the move wait for live ones.
-	class   *brain.RequestClass
+	class *brain.RequestClass
+	// models reports the request's model rounds to the moved request's
+	// idle watch.
+	models  *brain.ModelActivity
 	stopped chan struct{}
 	stop    sync.Once
 	// jobEnded closes once the job's end has been followed up.
@@ -227,7 +230,8 @@ func (p *Pipeline) detachableRequest(parent context.Context, input string, opts 
 	}
 	before := p.Brain.(brain.ContinuityTransferProvider).ContinuitySnapshot()
 	ctx, class := brain.WithRequestClass(ctx)
-	return ctx, cancel, &movableRequest{detach: stop, input: input, opts: opts, started: started, before: before, class: class,
+	ctx, models := brain.WithModelActivity(ctx)
+	return ctx, cancel, &movableRequest{detach: stop, input: input, opts: opts, started: started, before: before, class: class, models: models,
 		stopped: make(chan struct{}), jobEnded: make(chan struct{}), open: make(map[string]brain.ToolCall)}
 }
 
@@ -480,71 +484,22 @@ func (a *Agency) movedHandOff(ctx context.Context, metrics *turnMetrics, task st
 	}
 }
 
-// idleWatch stops a moved request that has been silent for as long as the
-// live turn would have waited: no text, thinking or tool activity. Time a
-// round spends waiting for a live request to free the model does not count.
-type idleWatch struct {
-	mu    sync.Mutex
-	timer *time.Timer
-	limit time.Duration
-	fired bool
-	ended bool
-}
-
-func (p *Pipeline) watchMovedIdle(rec *transcriptRecording) *idleWatch {
+// watchMovedIdle stops a moved request that has been silent for as long as
+// the live turn would have waited: no text, thinking or tool activity. Time a
+// round spends waiting for a live request to free the model, or reading its
+// prompt, does not count.
+func (p *Pipeline) watchMovedIdle(rec *transcriptRecording) *idleClock {
 	limit, ok := p.brainTimeout()
 	if !ok {
 		return nil
 	}
-	w := &idleWatch{limit: limit}
-	w.timer = time.AfterFunc(limit, func() {
-		w.mu.Lock()
-		w.fired = true
-		w.mu.Unlock()
-		rec.cancel()
-	})
+	c := newIdleClock(limit, rec.cancel)
+	c.release = rec.movable.models.Watch(brain.ActivityWatch{Reading: c.reading, Output: c.touch})
 	rec.mu.Lock()
-	rec.movable.activity = w.touch
+	rec.movable.activity = c.touch
 	rec.mu.Unlock()
-	rec.movable.class.OnSlotWait(w.slotWait)
-	return w
-}
-
-// slotWait pauses the watch while a round waits for a slot and restarts it
-// with the whole limit once the round has one.
-func (w *idleWatch) slotWait(waiting bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.fired || w.ended {
-		return
-	}
-	w.timer.Stop()
-	if !waiting {
-		w.timer.Reset(w.limit)
-	}
-}
-
-func (w *idleWatch) touch() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if !w.fired && w.timer.Stop() {
-		w.timer.Reset(w.limit)
-	}
-}
-
-// stop ends the watch and reports whether it had stopped the request.
-func (w *idleWatch) stop() bool {
-	if w == nil {
-		return false
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.ended = true
-	w.timer.Stop()
-	return w.fired
+	rec.movable.class.OnSlotWait(c.slotWait)
+	return c
 }
 
 // drainMoved is a moved request's job: it reads the rest of the stream and
