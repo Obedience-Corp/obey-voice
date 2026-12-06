@@ -211,6 +211,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 			runner = demoReportRunner{Pipeline: msg.rt.Pipeline, bus: msg.rt.Bus}
 		}
 	}
+	resumedSession := a.conversation.sessionID != "" && a.conversation.sessionID == msg.rt.SessionID
 	cmd := a.conversation.startConversation(conversationDeps{
 		runner:    runner,
 		bus:       msg.rt.Bus,
@@ -260,7 +261,9 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		ctx:                 a.runCtx,
 		wg:                  a.wg,
 	})
-	a.conversation.startVim(a.cfg != nil && a.cfg.TUIVimEnabled)
+	if !resumedSession {
+		a.conversation.startVim(a.cfg != nil && a.cfg.TUIVimEnabled)
+	}
 	msg.rt.Pipeline.StartTimers()
 	a.conversation.handleEvent(events.TimersChanged{Timers: msg.rt.Pipeline.TimerViews(), Stopwatches: msg.rt.Pipeline.StopwatchViews()})
 	// Seed the visible projection from durable/live coordinator state. This

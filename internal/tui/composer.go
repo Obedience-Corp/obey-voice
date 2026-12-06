@@ -366,6 +366,7 @@ func (m conversationModel) escStopHint() string {
 // startVim sets a new conversation's input mode from the saved default.
 func (m *conversationModel) startVim(enabled bool) {
 	m.vim = vimState{enabled: enabled}
+	m.editor.clearSelection()
 	if enabled {
 		m.vim.mode = vimNormal
 	}

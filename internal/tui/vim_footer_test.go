@@ -231,6 +231,26 @@ func TestNewConversationStartsInVimWhenTheSettingIsOn(t *testing.T) {
 	}
 }
 
+// A rebuild of the same session keeps the mode /vim chose for it.
+func TestRebuiltSessionKeepsItsVimToggle(t *testing.T) {
+	rt := fakeRuntime()
+	rt.SessionID = "session-1"
+	app := wiredApp(func(context.Context, BuildProgress, string, string) (*ConversationRuntime, error) {
+		return rt, nil
+	})
+	app.cfg.TUIVimEnabled = true
+	model, _ := app.Update(startPipelineMsg{})
+	app = model.(App)
+	model, _ = app.Update(runtimeReadyMsg{rt: rt})
+	app = model.(App)
+	app.conversation.configureVim([]string{"off"})
+	model, _ = app.Update(runtimeReadyMsg{rt: rt})
+	app = model.(App)
+	if app.conversation.vim.enabled {
+		t.Fatal("rebuilding the same session undid its /vim off")
+	}
+}
+
 func TestVimCommandStillTogglesWithTheDefaultOn(t *testing.T) {
 	m, _ := startedConversation(t, &fakeTurnRunner{}, false)
 	m.startVim(true)
