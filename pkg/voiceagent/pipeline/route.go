@@ -120,9 +120,9 @@ var phraseRoutes = []phraseEntry{
 type typedDuringTurnKey struct{}
 
 // WithTypedDuringTurn marks a typed message that arrived while a turn was
-// running. It goes to the model even when it is a job phrase such as
-// "cancel" or "status": what to do about the work running is the model's
-// call.
+// running. It goes to the model even when it matches a phrase or intent
+// shortcut such as "cancel", "skip" or "look up": what to do about the work
+// running is the model's call.
 func WithTypedDuringTurn(ctx context.Context) context.Context {
 	return context.WithValue(ctx, typedDuringTurnKey{}, true)
 }
@@ -133,11 +133,6 @@ func TypedDuringTurn(ctx context.Context) bool { return typedDuringTurn(ctx) }
 func typedDuringTurn(ctx context.Context) bool {
 	typed, _ := ctx.Value(typedDuringTurnKey{}).(bool)
 	return typed
-}
-
-// controlsRunningWork reports a phrase route that acts on running jobs.
-func controlsRunningWork(kind RouteKind) bool {
-	return kind == RouteJobAbort || kind == RouteJobStatus
 }
 
 // classifyTurn handles conversation controls and background-work shortcuts before

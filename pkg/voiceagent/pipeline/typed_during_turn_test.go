@@ -31,6 +31,34 @@ func TestJobPhraseTypedDuringATurnGoesToTheModel(t *testing.T) {
 	}
 }
 
+// No shortcut takes typed input during a turn: a spawn intent and every
+// narration control go to the model too.
+func TestEveryShortcutTypedDuringATurnGoesToTheModel(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		kind RouteKind
+	}{
+		{"search the web for lighthouses", RouteSpawn},
+		{"tell me a long story", RouteNarrate},
+		{"that's enough", RouteNarrateStop},
+		{"wait", RouteNarratePause},
+		{"keep going", RouteNarrateResume},
+		{"skip", RouteNarrateSkip},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			h := newPersonaControlHarness(t)
+			h.p.NarrationActive = func() bool { return true }
+			if kind, _, ok := h.p.classifyUserTurn(tc.line); !ok || kind != tc.kind || !routeKindSkipsBrain(kind) {
+				t.Fatalf("between turns %q routes as %q, ok %v", tc.line, kind, ok)
+			}
+			r := h.turnCtx(WithTypedDuringTurn(t.Context()), false, tc.line, replies(answer("All right.")))
+			if r.err != nil || r.chats != 1 {
+				t.Fatalf("err = %v, model requests = %d", r.err, r.chats)
+			}
+		})
+	}
+}
+
 // The model can act on the phrase: its cancel ends the job.
 func TestCancelTypedDuringATurnIsCarriedOutByTheModel(t *testing.T) {
 	h := newPersonaControlHarness(t)
