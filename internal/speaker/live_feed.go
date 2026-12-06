@@ -103,10 +103,11 @@ func (f *LiveFeed) run(ctx context.Context) {
 						start = 0
 					}
 					_ = f.adapter.Submit(ctx, Segment{
-						ID:        fmtSegmentID(id),
-						Start:     start,
-						End:       end,
-						StartedAt: now.Add(-audio.SamplesDuration(len(window))),
+						ID:    fmtSegmentID(id),
+						Start: start,
+						End:   end,
+						// buf[:window] is its oldest audio; newer samples follow it.
+						StartedAt: now.Add(-audio.SamplesDuration(len(buf))),
 						Samples:   window,
 						Source:    SourceLocalMic,
 					})
