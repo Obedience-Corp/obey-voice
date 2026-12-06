@@ -165,8 +165,11 @@ func (a *Agency) plannedWorkerRun(brief string, cfg *config.Config, plan *config
 				return "", err
 			}
 		}
-		ctx, cancel := context.WithTimeout(ctx, time.Duration(plan.Limits.RuntimeSeconds)*time.Second)
-		defer cancel()
+		if plan.Limits.RuntimeSeconds > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, time.Duration(plan.Limits.RuntimeSeconds)*time.Second)
+			defer cancel()
+		}
 		limits := brain.BudgetLimits{StrictTools: plan.Policy.ChargePolicy == "strict", MaxRequests: plan.Limits.ModelRequests, MaxToolCalls: plan.Limits.ToolCalls, MaxRetries: plan.Limits.TransportRetries, MaxRuntime: time.Duration(plan.Limits.RuntimeSeconds) * time.Second}
 		if plan.Limits.OutputTokens != nil {
 			limits.MaxOutputTokens = *plan.Limits.OutputTokens

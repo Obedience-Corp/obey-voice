@@ -240,7 +240,7 @@ func (m conversationModel) renderWorkActivity() string {
 			if raw.Key.JobID == j.Key.JobID {
 				var plan config.WorkerPlan
 				if json.Unmarshal([]byte(raw.Config["worker_plan"]), &plan) == nil {
-					fmt.Fprintf(&out, "Limits: %d requests · %d tools · %ds runtime · policy %s\n", plan.Limits.ModelRequests, plan.Limits.ToolCalls, plan.Limits.RuntimeSeconds, plan.Policy.ChargePolicy)
+					out.WriteString(workPlanLimitsLine(plan))
 				}
 			}
 		}
@@ -324,4 +324,13 @@ func (m conversationModel) readableWorkResults() []string {
 		}
 	}
 	return results
+}
+
+// workPlanLimitsLine is the limits a job's pinned plan ran under; a local tier
+// has none.
+func workPlanLimitsLine(plan config.WorkerPlan) string {
+	if !plan.Limits.Bounded() {
+		return fmt.Sprintf("Limits: none · policy %s\n", plan.Policy.ChargePolicy)
+	}
+	return fmt.Sprintf("Limits: %d requests · %d tools · %ds runtime · policy %s\n", plan.Limits.ModelRequests, plan.Limits.ToolCalls, plan.Limits.RuntimeSeconds, plan.Policy.ChargePolicy)
 }

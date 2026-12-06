@@ -20,7 +20,7 @@ func TestPersonaWorkerTierInheritanceAndClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Assignment.Model != "persona-model" || plan.Limits != base.Tiers.Simple.Limits {
+	if plan.Assignment.Model != "persona-model" || plan.Limits != base.Tiers.Simple.Limits.Unbounded() {
 		t.Fatalf("merge: %+v", plan)
 	}
 	if _, err := ResolveWorkerPlan(cfg, WorkerTierMedium, &testWorkerCaps{}); err == nil {

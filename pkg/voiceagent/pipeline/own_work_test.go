@@ -343,7 +343,16 @@ func TestOwnWorkInTieredModeIsHeldToTheRoutedTier(t *testing.T) {
 			})
 		}
 	})
-	t.Run("a local own job gets the tier's allowances and the strict allowlist", func(t *testing.T) {
+	t.Run("a local own job keeps the job budget, not the tier's runtime", func(t *testing.T) {
+		h := newOwnHarness(t, tieredPersona("ollama", config.WorkOwn, true), nil, job.WithBudget(time.Hour))
+		start := time.Now()
+		h.spawn("tidy the notes", config.WorkerTierSimple)
+		h.awaitFinished(t)
+		if _, deadline := h.ownCall(t); deadline.Sub(start) < 59*time.Minute {
+			t.Fatalf("local own job deadline in %s, want the hour of the job budget", deadline.Sub(start))
+		}
+	})
+	t.Run("a local own job gets the strict allowlist and no tier limits", func(t *testing.T) {
 		h := newOwnHarness(t, strictPolicy(tieredPersona("ollama", config.WorkOwn, true)), nil, job.WithBudget(time.Hour))
 		h.spawn("tidy the notes", config.WorkerTierSimple)
 		h.awaitFinished(t)
@@ -352,7 +361,7 @@ func TestOwnWorkInTieredModeIsHeldToTheRoutedTier(t *testing.T) {
 			t.Fatal("a local own job ran without the tier's budget")
 		}
 		limits := opts.WorkerBudget.Snapshot().Limits
-		if !limits.StrictTools || limits.MaxRequests != 3 || limits.MaxToolCalls != 4 || limits.MaxRetries != 0 || limits.MaxRuntime != 45*time.Second {
+		if !limits.StrictTools || limits.MaxRequests != 0 || limits.MaxToolCalls != 0 || limits.MaxRetries != 0 || limits.MaxRuntime != 0 {
 			t.Fatalf("budget limits = %+v", limits)
 		}
 		if err := opts.WorkerBudget.AllowTool("run_command"); err == nil {

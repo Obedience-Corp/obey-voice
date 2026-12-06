@@ -216,6 +216,53 @@ func TestTieredPlannedWorkerRunsWithToolsWhenConversationToolsDisabled(t *testin
 	}
 }
 
+// localRunWorker records whether its run had a deadline and the budget it was
+// held to.
+type localRunWorker struct {
+	tierToolOptionsWorker
+	ran chan localRun
+}
+
+type localRun struct {
+	deadline bool
+	limits   brain.BudgetLimits
+}
+
+func (w *localRunWorker) ThinkFull(ctx context.Context, _ string, opts brain.StreamOptions) (string, error) {
+	_, has := ctx.Deadline()
+	run := localRun{deadline: has}
+	if opts.WorkerBudget != nil {
+		run.limits = opts.WorkerBudget.Snapshot().Limits
+	}
+	w.ran <- run
+	return "done", nil
+}
+
+func TestTieredLocalWorkerRunsWithoutTheSavedTierLimits(t *testing.T) {
+	cfg := tierTestConfig()
+	cfg.VoiceWorkers.Tiers.Simple.Limits = config.WorkerLimits{RuntimeSeconds: 120, ModelRequests: 10, ToolCalls: 20, TransportRetries: 1}
+	jobs := job.NewTable(context.Background())
+	defer jobs.Close()
+	a := NewAgency(nil, jobs, nil, cfg, nil)
+	worker := &localRunWorker{ran: make(chan localRun, 1)}
+	a.planFactory = func(context.Context, *config.Config, *config.WorkerPlan) (brain.Provider, error) { return worker, nil }
+	_, admitted, plan, err := a.admitWorker(config.WorkerTierSimple)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.plannedWorkerRun("render the clips", admitted, plan)(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case run := <-worker.ran:
+		if run.deadline || run.limits.MaxRequests != 0 || run.limits.MaxToolCalls != 0 || run.limits.MaxRuntime != 0 || run.limits.MaxRetries != 1 {
+			t.Fatalf("local worker run = %+v, want no deadline or limits and the saved retries", run)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("planned worker did not execute")
+	}
+}
+
 func TestTieredManagedAdmissionGuardRejectsUntieredTask(t *testing.T) {
 	cfg := tierTestConfig()
 	scope := work.WorkScope{SessionID: "session", RuntimeEpoch: "runtime", ConversationEpoch: "conversation"}
@@ -229,5 +276,63 @@ func TestTieredManagedAdmissionGuardRejectsUntieredTask(t *testing.T) {
 	}
 	if got := coordinator.Snapshot(scope); len(got.Jobs) != 0 {
 		t.Fatalf("guard registered managed task: %+v", got.Jobs)
+	}
+}
+
+// sleepWorker works for a while unless its job is stopped first, and reports
+// which happened.
+type sleepWorker struct {
+	tierToolOptionsWorker
+	work time.Duration
+	done chan error
+}
+
+func (w *sleepWorker) ThinkFull(ctx context.Context, _ string, _ brain.StreamOptions) (string, error) {
+	select {
+	case <-time.After(w.work):
+		w.done <- nil
+		return "finished", nil
+	case <-ctx.Done():
+		w.done <- ctx.Err()
+		return "", ctx.Err()
+	}
+}
+
+// A spawned local tier job outlives the tier's saved runtime, and the job
+// budget still stops it when one is set.
+func TestTieredLocalSpawnKeepsOnlyTheJobBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		budget  time.Duration
+		stopped bool
+	}{
+		{"no job budget", 0, false},
+		{"a job budget", 300 * time.Millisecond, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := tierTestConfig()
+			cfg.VoiceWorkers.Tiers.Simple.Limits.RuntimeSeconds = 1
+			var opts []job.Option
+			if tc.budget > 0 {
+				opts = append(opts, job.WithBudget(tc.budget))
+			}
+			jobs := job.NewTable(context.Background(), opts...)
+			defer jobs.Close()
+			p := &Pipeline{Events: events.NewBus()}
+			a := NewAgency(p, jobs, nil, cfg, nil)
+			a.Wire()
+			worker := &sleepWorker{work: 1500 * time.Millisecond, done: make(chan error, 1)}
+			a.planFactory = func(context.Context, *config.Config, *config.WorkerPlan) (brain.Provider, error) { return worker, nil }
+			metrics := newTurnMetrics()
+			a.HandleRoute(context.Background(), p.newTurnConductor(metrics), metrics, RouteDecision{Kind: RouteSpawn, Tier: config.WorkerTierSimple, Transcript: "render the clips"})
+			select {
+			case err := <-worker.done:
+				if stopped := err != nil; stopped != tc.stopped {
+					t.Fatalf("worker ended with %v, want stopped=%v", err, tc.stopped)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the job never ended")
+			}
+		})
 	}
 }
