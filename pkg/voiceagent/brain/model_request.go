@@ -87,9 +87,17 @@ func (o *OllamaBrain) clientChat(ctx context.Context, req *api.ChatRequest, fn a
 var errRequestPanicked = errors.New("model request callback panicked")
 
 // observedChat sends one chat request, reporting it to the observer when one
-// is bound. The finish is deferred so a panicking callback still ends the
-// observation.
+// is bound, and to the context's ModelActivity when it carries one. The
+// finish is deferred so a panicking callback still ends the observation.
 func observedChat(ctx context.Context, observer *atomic.Pointer[ModelRequestObserver], client *api.Client, req *api.ChatRequest, fn api.ChatResponseFunc) (err error) {
+	if activity := modelActivityFrom(ctx).sent(); activity != nil {
+		defer activity.end()
+		inner := fn
+		fn = func(resp api.ChatResponse) error {
+			activity.output()
+			return inner(resp)
+		}
+	}
 	var observe *ModelRequestObserver
 	if observer != nil {
 		observe = observer.Load()

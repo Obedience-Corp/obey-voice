@@ -29,16 +29,10 @@ func TestMovedRequestCountsAsAJobRequest(t *testing.T) {
 
 // Time a moved request's round spends waiting for a live request to free the
 // model is not silence: the idle limit counts again from when it has a slot.
-func TestIdleWatchPausesWhileWaitingForASlot(t *testing.T) {
+func TestIdleClockPausesWhileWaitingForASlot(t *testing.T) {
 	limit := 100 * time.Millisecond
 	fired := make(chan struct{})
-	w := &idleWatch{limit: limit}
-	w.timer = time.AfterFunc(limit, func() {
-		w.mu.Lock()
-		w.fired = true
-		w.mu.Unlock()
-		close(fired)
-	})
+	w := newIdleClock(limit, func() { close(fired) })
 	w.slotWait(true)
 	w.touch()
 	select {
@@ -57,13 +51,8 @@ func TestIdleWatchPausesWhileWaitingForASlot(t *testing.T) {
 	}
 }
 
-func TestIdleWatchStoppedIgnoresSlotWaits(t *testing.T) {
-	w := &idleWatch{limit: 20 * time.Millisecond}
-	w.timer = time.AfterFunc(w.limit, func() {
-		w.mu.Lock()
-		w.fired = true
-		w.mu.Unlock()
-	})
+func TestIdleClockStoppedIgnoresSlotWaits(t *testing.T) {
+	w := newIdleClock(20*time.Millisecond, func() {})
 	w.stop()
 	w.slotWait(true)
 	w.slotWait(false)
