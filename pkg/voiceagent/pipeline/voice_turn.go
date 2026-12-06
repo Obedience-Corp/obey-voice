@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -291,7 +292,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 	if ordinary != nil {
 		streamOpts.WorkResults = append([]brain.CompletionResult(nil), ordinary.request.Results...)
 	}
-	p.freezeControlTurn(ctx, metrics, streamOpts)
+	p.freezeControlTurn(ctx, metrics, streamOpts, cmp.Or(admission.Command, text), original)
 
 	metrics.modelRequest = time.Now()
 	p.traceSpan(metrics.trace, traceID(metrics.trace, "model"), "model", "start", "running", metrics.modelRequest, time.Time{}, nil, nil)
@@ -470,6 +471,9 @@ func (p *Pipeline) transcribeTurn(ctx context.Context, metrics *turnMetrics, tur
 				metrics.sttFinal = time.Now()
 				metrics.acousticName = te.AcousticName
 				metrics.acousticNameBy = te.AcousticNameBy
+				if fin, ok := event.(stt.FinalTranscript); ok {
+					metrics.recognized = fin.Recognized
+				}
 				return te.Text, nil
 			case stt.KindYieldedForCompletion:
 				if event, ok := event.(stt.YieldedForCompletion); ok {

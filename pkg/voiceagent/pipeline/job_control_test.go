@@ -19,6 +19,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/stt"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
 
 // fixtureJobWorker is a background job with no model behind it: it reports
@@ -730,19 +731,91 @@ func TestPersonaControlInATurnMovedToTheBackground(t *testing.T) {
 	}
 }
 
-// "stop" is not vetoed by the host: whether it ends a job is the model's
-// call, and a cancel it makes for one is carried out.
-func TestBareStopLeavesTheJobToTheModel(t *testing.T) {
-	for _, utterance := range []string{"Stop.", "stop", "STOP!", "Stop the download."} {
+func TestBareStopNeverControlsAJob(t *testing.T) {
+	for _, utterance := range []string{"Stop.", "stop", "STOP!", "  Stop?  "} {
 		t.Run(utterance, func(t *testing.T) {
 			h := newPersonaControlHarness(t)
 			id := h.spawn("Download the release archive")
 			r := h.turn(true, utterance, replies(batch(controlCall("cancel", id))))
-			r.settled(t, 1, "", "Stopped.")
-			if h.state(id) != job.StateAborted {
-				t.Fatalf("job is %s", h.state(id))
+			r.settled(t, 1, "", "")
+			r.refused(t, refusedBareStop)
+			if !slices.Contains(r.notices, bareStopNotice) || h.state(id) != job.StateRunning {
+				t.Fatalf("notices = %q, job = %s", r.notices, h.state(id))
 			}
 		})
+	}
+	h := newPersonaControlHarness(t)
+	id := h.spawn("Download the release archive")
+	r := h.turn(true, "Stop the download.", replies(batch(controlCall("cancel", id))))
+	r.settled(t, 1, "", "Stopped.")
+	if h.state(id) != job.StateAborted {
+		t.Fatalf("job is %s", h.state(id))
+	}
+}
+
+// Typed while a turn was running, a bare "stop" is the model's to read: its
+// cancel is carried out.
+func TestBareStopTypedDuringATurnIsTheModelsCall(t *testing.T) {
+	h := newPersonaControlHarness(t)
+	id := h.spawn("Download the release archive")
+	r := h.turnCtx(WithTypedDuringTurn(t.Context()), false, "stop", replies(batch(controlCall("cancel", id))))
+	r.settled(t, 1, "", "Stopped.")
+	if h.state(id) != job.StateAborted {
+		t.Fatalf("job is %s", h.state(id))
+	}
+}
+
+// roster admission sets the turn's request as the persona runtime does: the
+// remainder of a recognized address.
+func rosterAdmission(t *testing.T) func(context.Context, string, bool) (ResponseAdmission, error) {
+	roster, err := summon.NewRoster([]summon.Identity{{ID: "robin", DisplayName: "Robin Fairweather", Aliases: []string{"Bird"}}, {ID: "sage", DisplayName: "Sage"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, text string, _ bool) (ResponseAdmission, error) {
+		admitted := ResponseAdmission{Request: text}
+		if exact := roster.ResolveForegroundControl(text); exact.Kind == summon.ExactControlValid {
+			admitted.Request, admitted.Command = exact.Address.Remainder, exact.Address.Command
+		}
+		return admitted, nil
+	}
+}
+
+func TestAddressedBareStopNeverControlsAJob(t *testing.T) {
+	for _, utterance := range []string{"Robin, stop.", "Bird, stop.", "Robin Fairweather, stop!", "Hello Robin, stop.", "hey Robin, stop", "@robin stop", "Stop…", "Stop !", "STOP!!", "Stop, Robin."} {
+		t.Run(utterance, func(t *testing.T) {
+			h := newPersonaControlHarness(t)
+			h.p.AdmitInput = rosterAdmission(t)
+			id := h.spawn("Download the release archive")
+			r := h.turn(false, utterance, replies(batch(controlCall("cancel", id))))
+			if len(r.outcomes) != 1 || r.outcomes[0].Refusal != refusedBareStop || r.controls != 0 || len(r.spoken) != 0 || h.state(id) != job.StateRunning {
+				t.Fatalf("outcomes = %+v, ControlWork = %d, spoken = %q, job = %s", r.outcomes, r.controls, r.spoken, h.state(id))
+			}
+		})
+	}
+	for _, utterance := range []string{"Robin, stop hi", "Robin, stop the 4.3 one", "stop the download"} {
+		t.Run(utterance, func(t *testing.T) {
+			h := newPersonaControlHarness(t)
+			h.p.AdmitInput = rosterAdmission(t)
+			id := h.spawn("Download the release archive")
+			r := h.turn(false, utterance, replies(batch(controlCall("cancel", id))))
+			r.settled(t, 1, "", "Stopped.")
+		})
+	}
+}
+
+type rewriteCorrector struct{ to string }
+
+func (c rewriteCorrector) Correct(context.Context, string) (string, error) { return c.to, nil }
+
+// What the recognizer heard counts, not only what a correction made of it.
+func TestBareStopHeardBeforeCorrection(t *testing.T) {
+	h := newPersonaControlHarness(t)
+	h.stt = stt.WithCorrection(&fakeSTT{text: "stop"}, rewriteCorrector{to: "stop the download"}, nil)
+	id := h.spawn("Download the release archive")
+	r := h.turn(true, "stop the download", replies(batch(controlCall("cancel", id))))
+	if len(r.outcomes) != 1 || r.outcomes[0].Refusal != refusedBareStop || r.controls != 0 || h.state(id) != job.StateRunning {
+		t.Fatalf("outcomes = %+v, ControlWork = %d, job = %s", r.outcomes, r.controls, h.state(id))
 	}
 }
 
@@ -1084,7 +1157,7 @@ func TestFreezeGrantsOnlyAnEligibleTurn(t *testing.T) {
 		opts := live
 		tc.opts(&opts)
 		metrics := newTurnMetrics()
-		h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts)
+		h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts, "", "")
 		if got := metrics.controlTurn.token != 0; got != tc.want {
 			t.Errorf("%s: granted = %t", name, got)
 		}
@@ -1294,7 +1367,7 @@ func TestGrantIgnoresTheJobControlSetting(t *testing.T) {
 			h.a.ReplaceWorker(h.worker, host, nil)
 			metrics := newTurnMetrics()
 			opts := brain.StreamOptions{JobControl: true, ToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsDirect}
-			h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts)
+			h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts, "", "")
 			if metrics.controlTurn.token == 0 {
 				t.Fatal("not granted")
 			}

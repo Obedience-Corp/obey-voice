@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -228,7 +229,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	if ordinary != nil {
 		streamOpts.WorkResults = append([]brain.CompletionResult(nil), ordinary.request.Results...)
 	}
-	p.freezeControlTurn(ctx, metrics, streamOpts)
+	p.freezeControlTurn(ctx, metrics, streamOpts, cmp.Or(admission.Command, input), original)
 	metrics.modelRequest = time.Now()
 	p.traceSpan(metrics.trace, traceID(metrics.trace, "model"), "model", "start", "running", metrics.modelRequest, time.Time{}, nil, nil)
 	stream, recording, err := p.startRecordedStream(brainCtx, input, streamOpts)

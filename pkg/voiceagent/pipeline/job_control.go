@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
@@ -25,6 +26,7 @@ type controlTurn struct {
 	persona    string
 	scope      work.WorkScope
 	listed     []string
+	bareStop   bool
 }
 
 // freezeControlTurn records a live turn's authority before its model request.
@@ -32,12 +34,21 @@ type controlTurn struct {
 // control on, the same setting that offered the tool, and it answers a person
 // on the direct router with tools. listed is computed from the same facts and by the same
 // pass that render them into the prompt.
-func (p *Pipeline) freezeControlTurn(ctx context.Context, metrics *turnMetrics, opts brain.StreamOptions) {
+// command is the user's request with a recognized address taken off. A bare
+// "stop" is speech's word and never ends a job, except typed while a turn
+// was running, when the model decides.
+func (p *Pipeline) freezeControlTurn(ctx context.Context, metrics *turnMetrics, opts brain.StreamOptions, command, original string) {
 	if metrics == nil || p.Agency == nil {
 		return
 	}
+	cfg := p.Agency.currentConfig()
 	persona, ok := p.livePersona()
-	frozen := &controlTurn{scope: p.ConversationScope()}
+	names := []string{persona, metrics.response.DisplayName}
+	if cfg != nil {
+		names = append(names, cfg.AgentName)
+	}
+	frozen := &controlTurn{scope: p.ConversationScope(),
+		bareStop: !typedDuringTurn(ctx) && (bareStop(command, names) || bareStop(original, names) || bareStop(metrics.recognized, names))}
 	frozen.foreground, _ = ctx.Value(foregroundKey{}).(uint64)
 	if frozen.foreground == 0 || frozen.foreground != p.foreground.Load() {
 		ok = false
@@ -91,6 +102,7 @@ func (p *Pipeline) enterForeground(ctx context.Context) context.Context {
 
 // Lines the host says, or shows, for a persona's job control.
 const (
+	bareStopNotice     = `A bare "stop" only silences speech; say "cancel" to end a job.`
 	notLiveNotice      = "A job control arrived after its turn stopped, so no job was changed."
 	controlFailedLine  = "I couldn't do that."
 	notOwnLine         = "I can only do that for my own jobs."
@@ -117,6 +129,7 @@ type controlOutcome struct {
 
 // Host refusals, after the brain's own.
 const (
+	refusedBareStop = "bare_stop"
 	refusedNotLive  = "not_live"
 	refusedNoJobs   = "no_jobs"
 	refusedUnlisted = "unlisted"
@@ -132,7 +145,7 @@ func (a *Agency) handleJobControl(ctx context.Context, turn *turnConductor, metr
 	control := metrics.jobControl
 	out := a.decideJobControl(ctx, metrics, control)
 	if spoken := strings.TrimSpace(brain.CleanForVoice(controlSpoken(control))); spoken != "" {
-		if !metrics.controlSpoken && out.Refusal != refusedNotLive {
+		if !metrics.controlSpoken && out.Refusal != refusedBareStop && out.Refusal != refusedNotLive {
 			p.speakUnrecorded(ctx, turn, metrics, speakableFromResponse(p.gateForSpeech(spoken, metrics), responseMentionName(ctx)))
 		}
 		if metrics.routedSpeech != nil {
@@ -190,6 +203,9 @@ func (a *Agency) decideJobControl(ctx context.Context, metrics *turnMetrics, con
 	refuse := func(reason, line, notice string) controlOutcome {
 		out.Refusal, out.Line, out.Notice = reason, line, notice
 		return out
+	}
+	if frozen != nil && frozen.bareStop {
+		return refuse(refusedBareStop, "", bareStopNotice)
 	}
 	if ctx.Err() != nil || metrics.interrupted || metrics.speechStopped() {
 		return refuse(refusedNotLive, "", notLiveNotice)
@@ -265,6 +281,26 @@ func (a *Agency) controlTurnLive(metrics *turnMetrics, frozen *controlTurn) bool
 	}
 	persona, ok := p.livePersona()
 	return ok && persona == frozen.persona
+}
+
+// bareStop reports an utterance that is only "stop", case, punctuation and
+// spacing aside, or "stop" followed by one of the persona's own names.
+func bareStop(utterance string, names []string) bool {
+	words := spokenWords(utterance)
+	if len(words) > 1 {
+		for _, name := range names {
+			if name := spokenWords(name); len(name) > 0 && len(words) == len(name)+1 && slices.Equal(words[1:], name) {
+				words = words[:1]
+				break
+			}
+		}
+	}
+	return slices.Equal(words, []string{"stop"})
+}
+
+// spokenWords are the words of s in lower case, without punctuation.
+func spokenWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // personaOwns reports whether persona started job id in the current
