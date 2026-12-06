@@ -292,6 +292,9 @@ func TestTUIMouseDefaultsOnAndCanBeDisabled(t *testing.T) {
 	if cfg.TUIMouseEnabled {
 		t.Error("TUIMouseEnabled = true, want false by default")
 	}
+	if cfg.TUIVimEnabled {
+		t.Error("TUIVimEnabled = true, want false by default")
+	}
 
 	t.Setenv("TUI_MOUSE_ENABLED", "true")
 	cfg, err = Load()

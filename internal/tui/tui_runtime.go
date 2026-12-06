@@ -260,6 +260,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		ctx:                 a.runCtx,
 		wg:                  a.wg,
 	})
+	a.conversation.startVim(a.cfg != nil && a.cfg.TUIVimEnabled)
 	msg.rt.Pipeline.StartTimers()
 	a.conversation.handleEvent(events.TimersChanged{Timers: msg.rt.Pipeline.TimerViews(), Stopwatches: msg.rt.Pipeline.StopwatchViews()})
 	// Seed the visible projection from durable/live coordinator state. This

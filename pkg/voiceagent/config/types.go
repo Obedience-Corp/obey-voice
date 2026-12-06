@@ -210,6 +210,10 @@ type Config struct {
 	// off to get unmodified click-drag selection back and scroll with PgUp/PgDn.
 	TUIMouseEnabled bool `mapstructure:"tui_mouse_enabled"`
 
+	// TUIVimEnabled starts each new TUI conversation with modal Vim editing on.
+	// /vim still toggles it for the session.
+	TUIVimEnabled bool `mapstructure:"tui_vim_enabled"`
+
 	// Brain
 	// PersonaRoutingTimeout bounds addressee inference, including model startup, in seconds.
 	PersonaRoutingTimeout     int    `mapstructure:"persona_routing_timeout"`

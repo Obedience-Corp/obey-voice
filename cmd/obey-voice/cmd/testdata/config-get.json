@@ -678,6 +678,10 @@
       "value": false,
       "source": "default"
     },
+    "tui_vim_enabled": {
+      "value": false,
+      "source": "default"
+    },
     "user_display_name": {
       "value": "",
       "source": "default"

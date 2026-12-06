@@ -354,7 +354,7 @@ func (m conversationModel) View() string {
 	if m.journalIncomplete {
 		footerLeft += " " + chipMutedStyle.Render("Diagnostic history incomplete")
 	}
-	if hint := m.talkHint(); hint != "" && !m.vim.enabled {
+	if hint := m.talkHint(); hint != "" {
 		footerLeft += " " + dimStyle.Render(hint)
 	}
 	workers := m.jobStatus
@@ -388,27 +388,16 @@ func (m conversationModel) View() string {
 	if activeViewport.TotalLineCount() > activeViewport.VisibleLineCount() {
 		footerLeft += " " + chipMutedStyle.Render(fmt.Sprintf("%d%%", int(activeViewport.ScrollPercent()*100)))
 	}
-	footerHelp := m.vimFooterHelp()
-	if !m.vim.enabled {
-		footerHelp = strings.ReplaceAll(footerHelp, "/menu back  ", "")
-	}
+	// Help goes after the chips so truncation drops help first.
+	footerHelp, compactHelp, minimalHelp := m.footerHelpTiers()
 	footerText := footerLeft
 	switch {
-	case m.vim.enabled:
-		// Modal controls are the primary interaction contract. Keep them visible
-		// at medium widths, then include device state when the terminal has room.
-		compactHelp := "  " + m.vimCompactFooterHelp()
-		footerText = compactHelp
-		if m.width >= lipgloss.Width(compactHelp)+lipgloss.Width(footerLeft)+4 {
-			footerText += strings.Repeat(" ", m.width-lipgloss.Width(compactHelp)-lipgloss.Width(footerLeft)) + footerLeft
-		}
 	case m.width >= lipgloss.Width(footerLeft)+lipgloss.Width(footerHelp)+4:
 		footerText += strings.Repeat(" ", m.width-lipgloss.Width(footerLeft)-lipgloss.Width(footerHelp)) + dimStyle.Render(footerHelp)
 	case m.width >= 60:
-		compact := "  ·  ^G mic  ^O audio  ^T switch  ^K think  ^R rec"
-		footerText += dimStyle.Render(compact)
+		footerText += dimStyle.Render("  " + compactHelp)
 	default:
-		footerText += dimStyle.Render("  ^G  ^O  ^T  ^K")
+		footerText += dimStyle.Render("  " + minimalHelp)
 	}
 	footer := ansi.Truncate(footerText, w, "…")
 	if m.pictures.open {
@@ -421,10 +410,7 @@ func (m conversationModel) View() string {
 	}
 
 	inputLabel := "Your message"
-	escHint := ""
-	if m.escStopsTurn() {
-		escHint = ", esc to stop"
-	}
+	escHint := m.escStopHint()
 	switch {
 	case m.voiceMode == anim.ModeHearing:
 		inputLabel = hearingStyle.Render("● Hearing you — type to interrupt")

@@ -311,35 +311,64 @@ func (m *conversationModel) cutSelection() {
 	m.commandNotice(fmt.Sprintf("Cut %d characters", runeLen(text)))
 }
 
-func (m conversationModel) vimFooterHelp() string {
+// Ctrl+R is redo in vim mode, so the vim footer does not offer recording.
+const (
+	footerGlobalHelp        = "^G mic  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll"
+	footerGlobalCompact     = "^G mic  ^O audio  ^T switch  ^K think  ^R rec"
+	footerGlobalMinimal     = "^G  ^O  ^T  ^K"
+	vimFooterGlobalHelp     = "^G mic  ^O audio  ^T switch  ^K think  wheel/PgUp/PgDn scroll"
+	vimFooterGlobalCompact  = "^G mic  ^O audio  ^T switch  ^K think"
+	nonVimFooterEditingHelp = "enter send  ^J newline"
+)
+
+// footerHelpTiers is the shortcut help at full, compact and minimal width.
+// In vim mode the editing hints follow the mode; the global keys stay.
+func (m conversationModel) footerHelpTiers() (full, compact, minimal string) {
 	if !m.vim.enabled {
-		return "enter send  /menu back  ^J newline  ^G mic  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll"
+		return nonVimFooterEditingHelp + "  " + footerGlobalHelp, "·  " + footerGlobalCompact, footerGlobalMinimal
 	}
-	if m.vim.mode == vimInsert {
-		return "INSERT  esc normal  enter send  ^J newline  tab complete"
-	}
-	if m.vim.mode == vimVisual {
-		return "VISUAL  hjkl move  y yank  d delete  c change  o swap  esc normal"
+	switch m.vim.mode {
+	case vimInsert:
+		return "esc normal  enter send  ^J newline  tab complete  " + vimFooterGlobalHelp,
+			"·  esc normal  enter send  tab complete  " + vimFooterGlobalCompact,
+			"esc normal  " + footerGlobalMinimal
+	case vimVisual:
+		return "hjkl move  y yank  d delete  c change  o swap  esc normal  " + vimFooterGlobalHelp,
+			"·  hjkl move  y yank  d delete  esc normal  " + vimFooterGlobalCompact,
+			"esc normal  " + footerGlobalMinimal
 	}
 	pending := ""
 	if label := m.vim.pendingLabel(); label != "" {
-		pending = "  pending " + label
+		pending = "pending " + label + "  "
 	}
-	return "NORMAL" + pending + "  i/a insert  0/$/w/b move  v/V select  y/p copy/paste  x/dd delete  u undo  / commands"
+	return pending + "i/a insert  0/$/w/b move  v/V select  y/p copy/paste  x/dd delete  u undo  / commands  " + vimFooterGlobalHelp,
+		"·  " + pending + "i/a insert  hjkl move  v select  x/dd delete  " + vimFooterGlobalCompact,
+		pending + "i insert  " + footerGlobalMinimal
 }
 
-func (m conversationModel) vimCompactFooterHelp() string {
-	if m.vim.mode == vimInsert {
-		return "INSERT  esc normal  enter send  tab complete"
+// escStopHint names the keys that stop a running turn from the current mode.
+func (m conversationModel) escStopHint() string {
+	if m.escStopsTurn() {
+		return ", esc to stop"
 	}
-	if m.vim.mode == vimVisual {
-		return "VISUAL  hjkl move  y yank  d delete  c change  esc normal"
+	if !m.vim.enabled {
+		return ""
 	}
-	pending := ""
-	if label := m.vim.pendingLabel(); label != "" {
-		pending = " " + label
+	normal := m
+	normal.vim.mode = vimNormal
+	normal.vim.clearPending()
+	if normal.escStopsTurn() {
+		return ", esc esc to stop"
 	}
-	return "NORMAL" + pending + "  i/a insert  hjkl move  v select  y/p copy/paste  x/dd delete"
+	return ""
+}
+
+// startVim sets a new conversation's input mode from the saved default.
+func (m *conversationModel) startVim(enabled bool) {
+	m.vim = vimState{enabled: enabled}
+	if enabled {
+		m.vim.mode = vimNormal
+	}
 }
 
 func (m conversationModel) vimInputLabel(label string) string {

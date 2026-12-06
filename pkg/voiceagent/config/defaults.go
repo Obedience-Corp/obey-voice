@@ -160,6 +160,7 @@ func setDefaults(v *viper.Viper) {
 	// claimed the mouse, and an empty composer scrolls the transcript with
 	// them. Page Up / Page Down are unconditional.
 	v.SetDefault("tui_mouse_enabled", false)
+	v.SetDefault("tui_vim_enabled", false)
 
 	// Local-first: the default brain is the local Ollama server. A fresh install
 	// with no ollama_model fails with an actionable message from NewOllama rather
