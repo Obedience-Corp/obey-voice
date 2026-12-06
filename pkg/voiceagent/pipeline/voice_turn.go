@@ -79,6 +79,10 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		turn.finish(TurnYielded)
 		return "", nil
 	}
+	// The first voice listen after an interruption consumes its mark, with or
+	// without words, so a later echo is not blamed on that interruption. A
+	// yielded listen resumes later and keeps it.
+	afterBargeIn := !isContinuation && p.bargedIn.Swap(false)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			turn.finish(TurnInterrupted)
@@ -92,7 +96,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	// Voice only: typed input and continuations never reach this check.
-	if !isContinuation && text != "" && p.dropEchoTranscript(text, time.Now()) {
+	if !isContinuation && text != "" && p.dropEchoTranscript(text, time.Now(), afterBargeIn) {
 		turn.finish(TurnTimedOut)
 		return "", nil
 	}

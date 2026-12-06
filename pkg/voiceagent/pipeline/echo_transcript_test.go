@@ -12,7 +12,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 )
 
-const spokenReply = "I found it. The problem is in chaining. Let me test the fix before I change anything else."
+const spokenReply = "I found it. The problem is in chaining. Let me test the fix before I change anything else. Do you want me to run the tests?"
 
 func TestEchoMatch(t *testing.T) {
 	spoken := normalizeWords(spokenReply)
@@ -28,6 +28,7 @@ func TestEchoMatch(t *testing.T) {
 		{"short reply", "yes", false},
 		{"short words from the reply", "test the fix", false},
 		{"new words", "can you also check the logs from yesterday", false},
+		{"four-word answer sharing three words", "yes run the tests", false},
 	}
 	for _, tc := range cases {
 		if _, echo := echoMatch(normalizeWords(tc.transcript), spoken); echo != tc.echo {
@@ -40,11 +41,11 @@ func TestDropEchoTranscriptOnlyWithinWindow(t *testing.T) {
 	now := time.Now()
 	p := &Pipeline{}
 	p.noteSpoken(spokenReply, now.Add(-echoWindow-time.Second))
-	if p.dropEchoTranscript("the problem is in chaining", now) {
+	if p.dropEchoTranscript("the problem is in chaining", now, false) {
 		t.Fatal("speech older than the window matched as echo")
 	}
 	p.noteSpoken(spokenReply, now.Add(-30*time.Second))
-	if !p.dropEchoTranscript("the problem is in chaining", now) {
+	if !p.dropEchoTranscript("the problem is in chaining", now, false) {
 		t.Fatal("recent speech did not match as echo")
 	}
 }
@@ -58,8 +59,7 @@ func TestEchoAfterBargeInSaysTheReplyStoppedItself(t *testing.T) {
 	events.Subscribe(bus, func(e events.Info) { infos = append(infos, e.Message) })
 	p := &Pipeline{Events: bus}
 	p.noteSpoken(spokenReply, time.Now())
-	p.bargedIn.Store(true)
-	if !p.dropEchoTranscript("The problem is in chaining.", time.Now()) {
+	if !p.dropEchoTranscript("The problem is in chaining.", time.Now(), true) {
 		t.Fatal("echo was not dropped")
 	}
 	if len(infos) != 1 || !strings.Contains(infos[0], "stopped by its own echo") {
@@ -72,8 +72,30 @@ func TestEchoAfterBargeInSaysTheReplyStoppedItself(t *testing.T) {
 	if strings.Contains(logged, "chaining") {
 		t.Fatal("echo log carried transcript text")
 	}
+}
+
+// The listen after an interruption consumes its mark even when it heard
+// nothing, so a later echo is not reported as that interruption's cause.
+func TestEmptyListenAfterBargeInConsumesTheMark(t *testing.T) {
+	var infos []string
+	bus := events.NewBus()
+	events.Subscribe(bus, func(e events.Info) { infos = append(infos, e.Message) })
+	stt := &fakeSTT{}
+	p := &Pipeline{STT: stt, Brain: &countingBrain{}, VAD: &fakeVAD{}, Capture: newFakeCapture(), Events: bus}
+	p.noteSpoken(spokenReply, time.Now())
+	p.bargedIn.Store(true)
+	if text, err := p.RunTurn(context.Background()); err != nil || text != "" {
+		t.Fatalf("empty listen = %q, %v", text, err)
+	}
 	if p.bargedIn.Load() {
-		t.Fatal("barge-in mark survived the transcript that judged it")
+		t.Fatal("an empty listen left the barge-in mark set")
+	}
+	stt.text = "the problem is in chaining"
+	if _, err := p.RunTurn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(infos) != 1 || strings.Contains(infos[0], "stopped by its own echo") {
+		t.Fatalf("Info = %v, want the plain echo notice", infos)
 	}
 }
 

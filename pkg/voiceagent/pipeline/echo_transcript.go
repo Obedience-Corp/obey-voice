@@ -16,7 +16,8 @@ import (
 // Matching is on normalized words (case, punctuation and apostrophes
 // dropped): a transcript of at least echoMinWords words is echo when runs of
 // at least echoMinRun words, each found word for word in the persona's
-// recent speech, cover echoCoverage of it. A user quoting a few of the persona's
+// recent speech, cover echoCoverage of it and at least echoMinWords words.
+// A user quoting a few of the persona's
 // words inside a new sentence stays below that share; a user repeating four
 // or more of its words and nothing else is taken as echo.
 const (
@@ -118,7 +119,7 @@ func echoMatch(transcript, spoken []string) (covered int, echo bool) {
 		i++
 	}
 	covered = min(covered, n)
-	return covered, float64(covered) >= echoCoverage*float64(n)
+	return covered, covered >= echoMinWords && float64(covered) >= echoCoverage*float64(n)
 }
 
 func (p *Pipeline) noteSpoken(text string, at time.Time) {
@@ -129,10 +130,9 @@ func (p *Pipeline) noteSpoken(text string, at time.Time) {
 }
 
 // dropEchoTranscript reports whether a voice transcript is the persona's own
-// recent speech. It consumes the mark left by a voice interruption, so the
-// first transcript after one says whether that interruption was echo.
-func (p *Pipeline) dropEchoTranscript(text string, now time.Time) bool {
-	afterBargeIn := p.bargedIn.Swap(false)
+// recent speech. afterBargeIn is the mark a voice interruption left for the
+// listen that produced this transcript.
+func (p *Pipeline) dropEchoTranscript(text string, now time.Time, afterBargeIn bool) bool {
 	words := normalizeWords(text)
 	spoken := p.spoken.since(now.Add(-echoWindow))
 	covered, echo := echoMatch(words, spoken)

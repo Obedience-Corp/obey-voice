@@ -168,7 +168,7 @@ A voice transcript that repeats what the persona said aloud in the last 60 s is
 treated as its own echo and is not taken as your words. Words are compared
 without case or punctuation; a transcript of four or more words is echo when
 runs of three or more words found word for word in that speech cover two thirds
-of it. Short replies such as "yes" or "ok" never match, and quoting a few of the
+of it and at least four words. Short replies such as "yes" or "ok" never match, and quoting a few of the
 persona's words inside a new sentence is kept, but saying back four or more of
 its words and nothing else is dropped. Typed input is never checked. The log
 line `echo_transcript_dropped` carries word counts only and `after_barge_in`;
