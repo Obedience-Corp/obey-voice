@@ -552,6 +552,7 @@ func TestTurnIsNotMovedUnlessItCanBe(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- p.RunTurnTextMode(ctx, "check the build") }()
 		<-waiting.started
+		waitForMoveOffer(t, p)
 		if err := p.OfferTurnMove("Hey Obey, what time is it?"); !errors.Is(err, errMoveUnsupported) {
 			t.Fatalf("a request on a provider without shared history: %v", err)
 		}
@@ -560,6 +561,26 @@ func TestTurnIsNotMovedUnlessItCanBe(t *testing.T) {
 			t.Fatal("the stopped turn reported success")
 		}
 	})
+}
+
+// waitForMoveOffer waits until the running turn has published its move
+// offer. The turn publishes it after its provider's stream opens, so a brain
+// signalling from inside ThinkStream is not enough.
+func waitForMoveOffer(t *testing.T, p *Pipeline) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		p.moves.mu.Lock()
+		offered := p.moves.offer != nil
+		p.moves.mu.Unlock()
+		if offered {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the turn never offered a move")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // waitingBrain keeps no shared history; its reply starts and then waits until
