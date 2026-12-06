@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
@@ -171,6 +172,27 @@ func assignedSpawnBrief(history []brain.Turn, transcript, assigned, personaID st
 	b.WriteString(" outside this request — a task not stated above is not your task.\n")
 	b.WriteString("\nYour final response is spoken directly to the user and saved in the conversation. ")
 	b.WriteString("Return the answer in your own voice, with no instructions for another assistant to rewrite or deliver it.\n")
+	return b.String()
+}
+
+// ranSpawnBriefLines bounds how many earlier calls a brief lists.
+const ranSpawnBriefLines = 40
+
+// ranSpawnBrief tells a worker what the persona already ran in the turn it
+// handed off, so the worker continues the work instead of repeating it.
+func ranSpawnBrief(ran []string) string {
+	if len(ran) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nBefore handing this task to you, the assistant already ran these tool calls in this turn; their results are not included here. Do not run them again unless the task says to; one marked failed did not work.\n")
+	if len(ran) > ranSpawnBriefLines {
+		fmt.Fprintf(&b, "- (%d earlier calls not listed)\n", len(ran)-ranSpawnBriefLines)
+		ran = ran[len(ran)-ranSpawnBriefLines:]
+	}
+	for _, line := range ran {
+		b.WriteString("- " + line + "\n")
+	}
 	return b.String()
 }
 

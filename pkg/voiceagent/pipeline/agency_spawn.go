@@ -94,7 +94,7 @@ func (a *Agency) handleSpawn(ctx context.Context, turn *turnConductor, metrics *
 			return
 		}
 	}
-	run, runtimeBudget := a.spawnRun(ctx, metrics, d.Transcript, d.Task, task, history, a.pipeline.Brain, w)
+	run, runtimeBudget := a.spawnRun(ctx, metrics, d, task, history, a.pipeline.Brain, w)
 	spawned := run
 	run = func(jobCtx context.Context) (string, error) { return spawned(withJobSteer(jobCtx, steer)) }
 	origin := workerOrigin{Scope: a.pipeline.ConversationScope(), Trace: events.TraceFromContext(ctx), admission: admission}
@@ -236,12 +236,12 @@ func (w spawnWork) admission() map[string]string {
 
 // spawnRun is a spawned job's run function, briefed from history, and the
 // runtime limit it is admitted with; zero leaves the job table's.
-func (a *Agency) spawnRun(ctx context.Context, metrics *turnMetrics, transcript, assigned, task string, history []brain.Turn, live brain.Provider, w spawnWork) (func(context.Context) (string, error), time.Duration) {
+func (a *Agency) spawnRun(ctx context.Context, metrics *turnMetrics, d RouteDecision, task string, history []brain.Turn, live brain.Provider, w spawnWork) (func(context.Context) (string, error), time.Duration) {
 	user := ""
 	if w.cfg != nil {
 		user = w.cfg.UserDisplayName
 	}
-	brief := assignedSpawnBrief(history, transcript, assigned, briefPersonaID(metrics, w.cfg), a.pipeline.SpeakerNames, user)
+	brief := assignedSpawnBrief(history, d.Transcript, d.Task, briefPersonaID(metrics, w.cfg), a.pipeline.SpeakerNames, user) + ranSpawnBrief(d.Ran)
 	imageTask := requestsChatImage(task, history)
 	if imageTask {
 		instruction, err := prompts.RenderSystem(config.PromptsDirFrom(w.cfg), "worker-image-delivery", nil)

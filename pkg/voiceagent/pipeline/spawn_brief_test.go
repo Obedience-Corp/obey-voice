@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -335,5 +336,25 @@ func TestAssignedSpawnBriefGivesTheWorkerThePersonasTask(t *testing.T) {
 	}
 	if spawnBrief(nil, "Do it", "", nil, "") != assignedSpawnBrief(nil, "Do it", "", "", nil, "") {
 		t.Fatal("a brief with no assigned task changed")
+	}
+}
+
+func TestRanSpawnBriefListsWhatTheTurnAlreadyRan(t *testing.T) {
+	if got := ranSpawnBrief(nil); got != "" {
+		t.Fatalf("no calls: %q", got)
+	}
+	got := ranSpawnBrief([]string{"run_command ssh host true", "read_file notes.txt"})
+	for _, want := range []string{"Do not run them again", "- run_command ssh host true\n", "- read_file notes.txt\n"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("brief %q lacks %q", got, want)
+		}
+	}
+	many := make([]string, ranSpawnBriefLines+5)
+	for i := range many {
+		many[i] = fmt.Sprintf("run_command step %d", i)
+	}
+	got = ranSpawnBrief(many)
+	if !strings.Contains(got, "(5 earlier calls not listed)") || strings.Contains(got, "step 4\n") || !strings.Contains(got, fmt.Sprintf("step %d\n", len(many)-1)) {
+		t.Fatalf("long list: %q", got)
 	}
 }

@@ -212,6 +212,9 @@ type StreamResult struct {
 	// RouteTask is the worker task the persona wrote with a spawn; empty
 	// when it wrote none.
 	RouteTask string
+	// RouteRan lists the tool calls the turn ran before a late hand-off, one
+	// short redacted line each, so the worker does not repeat them.
+	RouteRan []string
 	// JobControl is set, with Route JobControlRoute, when the turn ended at a
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.
