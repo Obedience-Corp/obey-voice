@@ -674,6 +674,10 @@ func (p *Pipeline) hasMovedRequests() bool {
 // off it; nothing but its replacement may use it until then.
 func (p *Pipeline) liveBrainBusy() bool { return len(p.movedOn(p.Brain)) > 0 }
 
+// LiveBrainBusy is liveBrainBusy for the host's admission, which replaces a
+// busy live provider even when the persona does not change.
+func (p *Pipeline) LiveBrainBusy() bool { return p.liveBrainBusy() }
+
 // reclaimMovedBrain is called before the live provider serves a request,
 // history change or read of its own. A request moved off it means the turn
 // that followed did not install another provider, so the moved request is
