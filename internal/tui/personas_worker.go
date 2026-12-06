@@ -183,11 +183,3 @@ func (m personasModel) workRowValue() string {
 	}
 	return strings.Join(parts, "  ")
 }
-
-func cloneBool(v *bool) *bool {
-	if v == nil {
-		return nil
-	}
-	c := *v
-	return &c
-}
