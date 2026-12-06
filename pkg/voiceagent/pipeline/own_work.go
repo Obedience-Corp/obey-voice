@@ -128,14 +128,15 @@ func personaLabel(cfg *config.Config) string {
 
 // ownRuntimeBudget is how long an own job may run: voice_worker_job_budget
 // when it is set, else the hosted default on a hosted backend unless the
-// budget was set to unlimited, and never longer than the routed tier allows.
-// Zero leaves the job table's budget in force, which a local own job keeps.
+// budget was set to unlimited. A job on a hosted backend never runs longer
+// than the routed tier allows; a local one has no tier limit. Zero leaves the
+// job table's budget in force, which a local own job keeps.
 func (a *Agency) ownRuntimeBudget(d workDecision, tier *config.OwnTier) time.Duration {
 	limit := a.jobs.Budget()
 	if limit == 0 && brain.IsHosted(providerName(d.own)) && (d.bound == nil || d.bound.VoiceWorkerJobBudget != config.UnlimitedJobBudget) {
 		limit = a.ownJobDefault
 	}
-	if tier != nil {
+	if tier != nil && providerName(d.own) != "ollama" {
 		if t := time.Duration(tier.Limits.RuntimeSeconds) * time.Second; limit == 0 || t < limit {
 			limit = t
 		}
@@ -180,16 +181,17 @@ func (a *Agency) noteOwnWorkDefault(d workDecision) {
 	}
 }
 
-// ownTierBudget holds a local own job to the routed tier's request, tool,
-// retry and output limits and to the strict allowlist, as a local tier worker
-// is held. A hosted backend runs its own tools and requests, which the host
-// cannot count, so like a hosted tier worker it gets the runtime limit only;
-// under the strict policy resolveWork refuses it instead.
+// ownTierBudget holds a local own job to the routed tier's retry and output
+// limits and to the strict allowlist, as a local tier worker is held; like a
+// local worker it has no request, tool-call or runtime limit. A hosted
+// backend runs its own tools and requests, which the host cannot count, so
+// like a hosted tier worker it gets the runtime limit only; under the strict
+// policy resolveWork refuses it instead.
 func ownTierBudget(cfg *config.Config, tier *config.OwnTier) *brain.WorkerBudget {
 	if tier == nil || providerName(cfg) != "ollama" {
 		return nil
 	}
-	l := tier.Limits
+	l := tier.Limits.Unbounded()
 	limits := brain.BudgetLimits{StrictTools: tier.Strict, MaxRequests: l.ModelRequests, MaxToolCalls: l.ToolCalls, MaxRetries: l.TransportRetries, MaxRuntime: time.Duration(l.RuntimeSeconds) * time.Second}
 	if l.OutputTokens != nil {
 		limits.MaxOutputTokens = *l.OutputTokens

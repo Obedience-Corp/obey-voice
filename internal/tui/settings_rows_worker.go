@@ -131,14 +131,9 @@ func (m settingsModel) tierWorkerRows() []settingRow {
 				return m.beginWorkerReferenceEdit(name, "account reference", workerRef(t.Assignment, false))
 			}},
 			settingRow{key: "worker_" + string(name) + "_capabilities", name: rowName + " enforcing scope", kind: rowInfo, value: scope, detail: scopeDetail},
-			settingRow{key: "worker_" + string(name) + "_limits", name: rowName + " limits", kind: rowInfo, value: fmt.Sprintf("%ds · %d requests · %d tools", t.Limits.RuntimeSeconds, t.Limits.ModelRequests, t.Limits.ToolCalls)},
-			settingRow{key: "worker_" + string(name) + "_runtime", name: rowName + " runtime seconds", kind: rowAction, value: fmt.Sprint(t.Limits.RuntimeSeconds), run: func(m *settingsModel) tea.Cmd {
-				return m.beginWorkerLimitEdit(name, "runtime_seconds", t.Limits.RuntimeSeconds)
-			}},
-			settingRow{key: "worker_" + string(name) + "_requests", name: rowName + " model requests", kind: rowAction, value: fmt.Sprint(t.Limits.ModelRequests), run: func(m *settingsModel) tea.Cmd {
-				return m.beginWorkerLimitEdit(name, "model_requests", t.Limits.ModelRequests)
-			}},
-			settingRow{key: "worker_" + string(name) + "_tools", name: rowName + " tool calls", kind: rowAction, value: fmt.Sprint(t.Limits.ToolCalls), run: func(m *settingsModel) tea.Cmd { return m.beginWorkerLimitEdit(name, "tool_calls", t.Limits.ToolCalls) }},
+		)
+		rows = append(rows, workerLimitRows(name, rowName, t)...)
+		rows = append(rows,
 			settingRow{key: "worker_" + string(name) + "_retries", name: rowName + " transport retries", kind: rowAction, value: fmt.Sprint(t.Limits.TransportRetries), run: func(m *settingsModel) tea.Cmd {
 				return m.beginWorkerLimitEdit(name, "transport_retries", t.Limits.TransportRetries)
 			}},
@@ -196,7 +191,7 @@ func (m settingsModel) tierWorkerRows() []settingRow {
 		value: m.workerAllowanceValue(), detail: "Enter to inspect; unknown charges remain unknown",
 		run: func(m *settingsModel) tea.Cmd { return m.inspectWorkerAllowance() }})
 	rows = append(rows, settingRow{key: "worker_current_bounds", name: "Current configured bounds", kind: rowInfo,
-		value:  fmt.Sprintf("tiered: %d concurrent · %d queued · per-tier runtime", d.Policy.ConcurrentWorkers, d.Policy.QueuedWorkers),
+		value:  fmt.Sprintf("tiered: %d concurrent · %d queued · paid tiers keep their limits", d.Policy.ConcurrentWorkers, d.Policy.QueuedWorkers),
 		detail: "tiered draft; Save applies these limits",
 		help:   "Tiered mode replaces legacy singleton controls. Admitted jobs retain their tier limits; remote termination may remain unknown."})
 	if m.workerEditingTier == "" {
@@ -282,4 +277,22 @@ func workerIntPtr(v *int) string {
 		return "uncapped"
 	}
 	return fmt.Sprint(*v)
+}
+
+// workerLimitRows are a tier's runtime, request and tool-call rows. A local
+// tier has none: local work costs nothing and runs until it is done.
+func workerLimitRows(name config.WorkerTierName, rowName string, t config.WorkerTier) []settingRow {
+	if t.Assignment != nil && t.Assignment.Billing == config.WorkerBillingLocal {
+		return []settingRow{{key: "worker_" + string(name) + "_limits", name: rowName + " limits", kind: rowInfo, value: "none", detail: "local work runs until it is done"}}
+	}
+	return []settingRow{
+		{key: "worker_" + string(name) + "_limits", name: rowName + " limits", kind: rowInfo, value: fmt.Sprintf("%ds · %d requests · %d tools", t.Limits.RuntimeSeconds, t.Limits.ModelRequests, t.Limits.ToolCalls)},
+		{key: "worker_" + string(name) + "_runtime", name: rowName + " runtime seconds", kind: rowAction, value: fmt.Sprint(t.Limits.RuntimeSeconds), run: func(m *settingsModel) tea.Cmd {
+			return m.beginWorkerLimitEdit(name, "runtime_seconds", t.Limits.RuntimeSeconds)
+		}},
+		{key: "worker_" + string(name) + "_requests", name: rowName + " model requests", kind: rowAction, value: fmt.Sprint(t.Limits.ModelRequests), run: func(m *settingsModel) tea.Cmd {
+			return m.beginWorkerLimitEdit(name, "model_requests", t.Limits.ModelRequests)
+		}},
+		{key: "worker_" + string(name) + "_tools", name: rowName + " tool calls", kind: rowAction, value: fmt.Sprint(t.Limits.ToolCalls), run: func(m *settingsModel) tea.Cmd { return m.beginWorkerLimitEdit(name, "tool_calls", t.Limits.ToolCalls) }},
+	}
 }

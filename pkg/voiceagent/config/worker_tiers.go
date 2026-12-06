@@ -53,6 +53,19 @@ type WorkerLimits struct {
 	ChargeMicroUSD   *int64 `mapstructure:"charge_micro_usd" yaml:"charge_micro_usd" json:"charge_micro_usd"`
 }
 
+// Unbounded is l without its runtime, model-request and tool-call limits,
+// where zero means none. Local work costs nothing, so a local job runs until
+// its work is done whatever the saved tier holds.
+func (l WorkerLimits) Unbounded() WorkerLimits {
+	l.RuntimeSeconds, l.ModelRequests, l.ToolCalls = 0, 0, 0
+	return l
+}
+
+// Bounded reports whether l carries runtime, request and tool-call limits.
+func (l WorkerLimits) Bounded() bool {
+	return l.RuntimeSeconds > 0 || l.ModelRequests > 0 || l.ToolCalls > 0
+}
+
 type WorkerTier struct {
 	Enabled       bool              `mapstructure:"enabled" yaml:"enabled" json:"enabled"`
 	Revision      int64             `mapstructure:"revision" yaml:"revision" json:"revision"`
@@ -354,7 +367,9 @@ func ResolveWorkerPlan(cfg *Config, name WorkerTierName, capabilities WorkerCapa
 	if reporter, ok := capabilities.(WorkerCapabilityReporter); ok {
 		p.Capabilities = reporter.WorkerCapabilities(p.Assignment)
 	}
-	if t.Assignment.Billing != WorkerBillingLocal {
+	if t.Assignment.Billing == WorkerBillingLocal {
+		p.Limits = p.Limits.Unbounded()
+	} else {
 		if workers.Policy.ChargePolicy == "strict" {
 			return nil, errors.New("strict charge cap unavailable: adapter cannot bound all billable requests and tools")
 		}

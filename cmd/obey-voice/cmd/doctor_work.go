@@ -103,7 +103,8 @@ func ownCapLabel(cfg *config.Config, hosted bool) string {
 	case hosted && cfg.VoiceWorkerJobBudget != config.UnlimitedJobBudget:
 		label = fmt.Sprintf(" for up to %d minutes", config.DefaultHostedOwnJobBudget/60)
 	}
-	if tieredWork(cfg) {
+	// A local own job has no tier limit; a hosted one keeps the tier's runtime.
+	if tieredWork(cfg) && hosted {
 		if label == "" {
 			return " within its tier's runtime"
 		}

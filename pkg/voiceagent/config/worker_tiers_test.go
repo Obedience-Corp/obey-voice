@@ -82,6 +82,35 @@ func TestWorkerPlanPaidRequiresExplicitOptInAndAccount(t *testing.T) {
 	}
 }
 
+// Local work costs nothing: a local tier's plan carries no runtime, request
+// or tool-call limit whatever the saved tier holds, while a paid tier keeps
+// its own.
+func TestWorkerPlanLimitsOnlyBindPaidTiers(t *testing.T) {
+	w := validTierWorkers()
+	saved := WorkerLimits{RuntimeSeconds: 120, ModelRequests: 10, ToolCalls: 20, TransportRetries: 1}
+	w.Tiers.Simple.Limits = saved
+	local, err := ResolveWorkerPlan(&Config{VoiceWorkers: w}, WorkerTierSimple, &testWorkerCaps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if local.Limits.Bounded() || local.Limits.TransportRetries != 1 {
+		t.Fatalf("local plan limits = %+v, want none and the saved retries", local.Limits)
+	}
+	if w.Tiers.Simple.Limits != saved {
+		t.Fatal("resolving a plan rewrote the saved tier")
+	}
+	a := "default"
+	w.Tiers.Simple.Assignment = &WorkerAssignment{Provider: "claude", Model: "sonnet", Billing: WorkerBillingSubscription, AccountRef: &a}
+	w.Policy.PaidEnabled, w.Tiers.Simple.AllowUncapped = true, true
+	paid, err := ResolveWorkerPlan(&Config{VoiceWorkers: w}, WorkerTierSimple, &testWorkerCaps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid.Limits != saved {
+		t.Fatalf("paid plan limits = %+v, want %+v", paid.Limits, saved)
+	}
+}
+
 func TestWorkerPlanStrictRejectsUnboundedPaidAdapter(t *testing.T) {
 	w := validTierWorkers()
 	a := "default"

@@ -96,3 +96,53 @@ func TestTierWorkerRowsShowDisabledUnconfiguredAssignments(t *testing.T) {
 		}
 	}
 }
+
+// A local tier has no runtime, request or tool-call limit to edit; a paid tier
+// keeps its rows.
+func TestLocalTierShowsNoLimitRows(t *testing.T) {
+	cfg := tieredSettingsFixture()
+	account := "default"
+	cfg.VoiceWorkers.Tiers.Medium.Assignment = &config.WorkerAssignment{Provider: "claude", Model: "sonnet", Billing: config.WorkerBillingSubscription, AccountRef: &account}
+	tierRows := func(tier config.WorkerTierName) map[string]settingRow {
+		m := newSettings(cfg, nil)
+		m.section = sectionWorker
+		m.workerEditingTier = tier
+		rows := map[string]settingRow{}
+		for _, row := range m.workerRows() {
+			rows[row.key] = row
+		}
+		return rows
+	}
+	local := tierRows(config.WorkerTierSimple)
+	if got := local["worker_simple_limits"].value; got != "none" {
+		t.Fatalf("local tier limits row = %q, want none", got)
+	}
+	for _, key := range []string{"worker_simple_runtime", "worker_simple_requests", "worker_simple_tools"} {
+		if _, ok := local[key]; ok {
+			t.Fatalf("local tier shows %s", key)
+		}
+	}
+	for _, key := range []string{"worker_simple_retries", "worker_simple_output"} {
+		if _, ok := local[key]; !ok {
+			t.Fatalf("local tier lost %s", key)
+		}
+	}
+	paid := tierRows(config.WorkerTierMedium)
+	for _, key := range []string{"worker_medium_runtime", "worker_medium_requests", "worker_medium_tools"} {
+		if _, ok := paid[key]; !ok {
+			t.Fatalf("paid tier lost %s", key)
+		}
+	}
+}
+
+func TestWorkPlanLimitsLineShowsNoneForLocalPlans(t *testing.T) {
+	local := config.WorkerPlan{Policy: config.WorkerPolicy{ChargePolicy: "advisory"}}
+	if got := workPlanLimitsLine(local); got != "Limits: none · policy advisory\n" {
+		t.Fatalf("local = %q", got)
+	}
+	paid := local
+	paid.Limits = config.WorkerLimits{RuntimeSeconds: 120, ModelRequests: 10, ToolCalls: 20}
+	if got := workPlanLimitsLine(paid); got != "Limits: 10 requests · 20 tools · 120s runtime · policy advisory\n" {
+		t.Fatalf("paid = %q", got)
+	}
+}

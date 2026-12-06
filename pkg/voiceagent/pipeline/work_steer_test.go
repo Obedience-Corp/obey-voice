@@ -57,9 +57,9 @@ type steerJobHarness struct {
 
 // steerSetup selects how the harness admits jobs.
 type steerSetup struct {
-	// tieredRequests > 0 runs tiered workers on the local Ollama worker,
-	// each job allowed that many model requests.
-	tieredRequests int
+	// tiered runs tiered workers on the local Ollama worker, which has no
+	// request, tool-call or runtime limit.
+	tiered bool
 	// inbox turns the work inbox on.
 	inbox bool
 	// budget is the job table's runtime budget; zero is none.
@@ -136,13 +136,12 @@ func newSteerJobHarnessWith(t *testing.T, setup steerSetup, reply func(n int, re
 	if setup.skillsDir != "" {
 		cfg.SkillsEnabled, cfg.SkillsDir = true, setup.skillsDir
 	}
-	if setup.tieredRequests > 0 {
+	if setup.tiered {
 		w := config.DefaultVoiceWorkers()
 		w.Mode, w.Revision = config.WorkerModeTiered, 1
 		host := server.URL
 		w.Tiers.Simple.Enabled, w.Tiers.Simple.Revision = true, 1
 		w.Tiers.Simple.Assignment = &config.WorkerAssignment{Provider: "ollama", Model: "fixture", EndpointRef: &host, Billing: config.WorkerBillingLocal}
-		w.Tiers.Simple.Limits.ModelRequests = setup.tieredRequests
 		cfg.VoiceWorkers = w
 	}
 	h.workCfg = cfg.Clone()
@@ -737,40 +736,40 @@ func (h *steerJobHarness) directSteerRun(ctx context.Context, brief string, budg
 // Four requests: three identical tool rounds trip the repeat guard, and a
 // correction arrives while the forced answer is written. No request is left
 // for it, so that answer is delivered cut short rather than discarded.
-func TestRepeatForcedAnswerStandsWhenACorrectionHasNoRequest(t *testing.T) {
+// A local tier has no request limit, so a correction that arrives while a
+// repeat forces the answer still gets a request and runs.
+func TestCorrectionDuringARepeatForcedAnswerRunsOnALocalTier(t *testing.T) {
 	for _, inbox := range []bool{false, true} {
 		t.Run(map[bool]string{false: "legacy", true: "inbox"}[inbox], func(t *testing.T) {
 			var h *steerJobHarness
 			var receipt WorkReceipt
-			h = newSteerJobHarnessWith(t, steerSetup{tieredRequests: 4, inbox: inbox}, func(n int, req api.ChatRequest) (api.ChatResponse, int) {
+			h = newSteerJobHarnessWith(t, steerSetup{tiered: true, inbox: inbox}, func(n int, req api.ChatRequest) (api.ChatResponse, int) {
 				if n <= 3 {
 					return readCall("notes.txt"), 0
 				}
-				receipt = h.p.TellWork(h.lastAccepted(), steerText)
+				if n == 4 {
+					receipt = h.p.TellWork(h.lastAccepted(), steerText)
+				}
 				return textReply("notes.txt kept returning the same lines."), 0
 			})
 			id := h.spawn("Read notes.txt in the fixture folder")
 			h.setAccepted(id)
 			if inbox {
-				outcome := h.awaitOutcome(id)
-				if outcome.Status != work.OutcomePartial || outcome.Limitations != "cut short: repeated the same tool call" || outcome.Text != "notes.txt kept returning the same lines." {
+				if outcome := h.awaitOutcome(id); outcome.Status != work.OutcomeSucceeded {
 					t.Fatalf("outcome=%+v", outcome)
 				}
-			} else {
-				finished := h.awaitFinished(id)
-				if !finished.CutShort || finished.CutShortReason != string(brain.ForcedByRepeat) || finished.Summary != "notes.txt kept returning the same lines." {
-					t.Fatalf("delivered %+v", finished)
-				}
+			} else if finished := h.awaitFinished(id); finished.CutShort {
+				t.Fatalf("delivered %+v", finished)
 			}
 			if len(receipt.Jobs) != 1 || receipt.Jobs[0].Outcome != ControlAccepted {
 				t.Fatalf("receipt=%+v", receipt)
 			}
-			if n := len(h.requests()); n != 4 {
-				t.Fatalf("requests=%d", n)
+			reqs := h.requests()
+			if len(reqs) != 5 || userCount(reqs[4], steerText) != 1 {
+				t.Fatalf("requests=%d; the correction must reach the fifth", len(reqs))
 			}
-			got := h.events()
-			if last := got[len(got)-1]; last.State != "not_applied" || last.Reason != brain.NotAppliedLimit {
-				t.Fatalf("correction events=%+v", got)
+			if got := h.states(); !slices.Equal(got, []string{"pending", "included"}) {
+				t.Fatalf("correction states=%v", got)
 			}
 		})
 	}
@@ -875,7 +874,7 @@ func TestOwnJobAndTieredWorkerTakeCorrections(t *testing.T) {
 	t.Run("tiered local worker", func(t *testing.T) {
 		var h *steerJobHarness
 		var receipt WorkReceipt
-		h = newSteerJobHarnessWith(t, steerSetup{tieredRequests: 10, workerProvider: "claude"}, func(n int, req api.ChatRequest) (api.ChatResponse, int) {
+		h = newSteerJobHarnessWith(t, steerSetup{tiered: true, workerProvider: "claude"}, func(n int, req api.ChatRequest) (api.ChatResponse, int) {
 			if n == 1 {
 				receipt = h.p.TellWork(h.lastAccepted(), steerText)
 				return textReply("Read notes.txt."), 0

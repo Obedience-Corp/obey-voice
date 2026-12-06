@@ -203,7 +203,8 @@ An own job on a hosted backend (Claude, Codex, Cursor, Grok, Muse Spark,
 Obey) is stopped after 15 minutes while `voice_worker_job_budget` is `0`, its
 default, in legacy and tiered mode alike. A budget you set wins, longer or
 shorter. `voice_worker_job_budget: -1` removes this limit and the worker's
-on purpose; in tiered mode the routed tier's `runtime_seconds` still applies.
+on purpose; in tiered mode the routed tier's `runtime_seconds` still applies
+to a hosted own job.
 In legacy mode `obey-voice doctor` warns about each persona that then does
 its own hosted work with no limit. An own job on Ollama keeps the worker's
 limit, which `0` leaves unset.
@@ -217,10 +218,12 @@ In tiered mode an own job is held to the tier its spawn was routed to, with
 the persona's `worker_tiers` overrides applied, as a worker job is; only the
 backend and model differ:
 
-- The tier's `runtime_seconds` stops it, or the own-job time limit above when
-  that is shorter.
-- On Ollama, the tier's `model_requests`, `tool_calls`, `transport_retries`
-  and `output_tokens` are counted and enforced, as for a local tier worker.
+- On Ollama the job is local work, as on a local tier: no `runtime_seconds`,
+  `model_requests` or `tool_calls` limit applies, and `voice_worker_job_budget`
+  is its only time limit. The tier's `transport_retries` and `output_tokens`
+  are counted and enforced.
+- On a hosted backend the tier's `runtime_seconds` stops it, or the own-job
+  time limit above when that is shorter.
 - On Claude, Codex, Cursor, Grok, Muse Spark and Obey the backend runs its own
   tools and requests, which the host cannot count, so, as for a tier worker on
   those backends, only the runtime limit is enforced.
@@ -878,8 +881,17 @@ A persona that works inline is unchanged: it hands nothing off.
 Workers Settings can save separate Simple, Medium and Complex assignments.
 Queued jobs retain the assignment and limits they were admitted with. Tiered
 mode uses the shared concurrency and queue limits in `voice_workers.policy`
-(defaults: four running, 32 queued) and each tier's runtime limit (120 seconds by
-default), instead of the legacy singleton limits above. Jobs on the same local
+(defaults: four running, 32 queued) instead of the legacy singleton limits
+above.
+
+A tier assigned to local work (`billing: local`) has no runtime, model-request
+or tool-call limit: local work costs nothing, so a job runs until its work is
+done. Settings shows no limit rows for a local tier, and saved
+`runtime_seconds`, `model_requests` and `tool_calls` values are ignored for it
+(they stay in the file). `voice_worker_job_budget` still bounds every job when
+you set it, and a runaway job is shown in `/workers`, where you can stop it.
+A paid tier keeps its limits (120 seconds, 10 requests and 20 tool calls by
+default). Jobs on the same local
 model still run one at a time, and a local job can wait for memory; see
 [Which jobs run together](#which-jobs-run-together). A saved
 `concurrent_workers` value is kept as written: a policy saved with `1` still
@@ -888,8 +900,8 @@ mode does not silently migrate or reinterpret the legacy singleton keys; use
 the explicit migration preview in Settings if you want to copy the current
 worker into all three tiers.
 
-Local Ollama workers enforce request, tool, retry and optional output-token
-allowances across the job. Missing generated-token usage blocks another
+Local Ollama workers enforce retry and optional output-token allowances
+across the job. Missing generated-token usage blocks another
 output-bounded request. Strict policy excludes shell, network and delegation
 tools whose billable effects cannot be bounded. Runtime and concurrency limits
 cover local scheduling; cancellation does not prove remote or descendant exit.

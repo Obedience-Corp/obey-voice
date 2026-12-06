@@ -67,7 +67,7 @@ func TestDoctorSaysWhoDoesEachPersonasWork(t *testing.T) {
 		!strings.Contains(out, "persona edit mira --work worker") {
 		t.Errorf("strict mira = %q", got)
 	}
-	if got := doctorLine(t, out, "work persona kai"); got != "[OK  ] work persona kai: its own ollama (persona:14b) does it within its tier's runtime; brain.work is own" {
+	if got := doctorLine(t, out, "work persona kai"); got != "[OK  ] work persona kai: its own ollama (persona:14b) does it; brain.work is own" {
 		t.Errorf("strict kai = %q", got)
 	}
 	if got := doctorLine(t, out, "work persona ember"); got != "[OK  ] work persona ember: the worker tiers do it; default on ollama" {
@@ -81,7 +81,7 @@ func TestDoctorSaysWhoDoesEachPersonasWork(t *testing.T) {
 	tiered.Policy.ChargePolicy, tiered.Policy.DailyChargeMicroUSD = "advisory", nil
 	tiered.Tiers.Simple.Enabled = false
 	out, _ = runDoctorCmd(t, cfg, t.TempDir(), okLookPath, nil, false)
-	if got := doctorLine(t, out, "work persona kai"); got != "[WARN] work persona kai: its own ollama (persona:14b) does it within its tier's runtime; brain.work is own; refused: worker tiers are on and none is enabled" {
+	if got := doctorLine(t, out, "work persona kai"); got != "[WARN] work persona kai: its own ollama (persona:14b) does it; brain.work is own; refused: worker tiers are on and none is enabled" {
 		t.Errorf("closed tiers kai = %q", got)
 	}
 	cfg.VoiceWorkerJobBudget = config.UnlimitedJobBudget
