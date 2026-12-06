@@ -337,7 +337,7 @@ func TestNamesOtherPersonaUsesOnlyTheExactRules(t *testing.T) {
 
 // A persona on a hosted provider is stopped as before when the user types;
 // its request is not moved, and the caller is told why.
-func TestTurnOnAProviderKeepingItsOwnSessionIsNotMoved(t *testing.T) {
+func TestTurnOnAHostedProviderIsNotMoved(t *testing.T) {
 	c := newLocalConversation(t, 20, "ember", "mira=codex")
 	// Without tools the fixture CLI answers without a route request first.
 	c.p.VoiceToolsEnabled = false
@@ -359,8 +359,8 @@ func TestTurnOnAProviderKeepingItsOwnSessionIsNotMoved(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Mira's reply never started")
 	}
-	if !c.selector.NamesOtherPersona("Hey Ember, what is the vault code?") {
-		t.Fatal("the line does not name Ember")
+	if !brain.HostedSharedHistory(c.p.Brain) {
+		t.Fatal("Mira's provider is not a hosted one")
 	}
 	if err := c.p.OfferTurnMove("Hey Ember, what is the vault code?"); err == nil || !strings.Contains(err.Error(), "provider can't keep a reply going") {
 		t.Fatalf("a request on a hosted provider: %v", err)

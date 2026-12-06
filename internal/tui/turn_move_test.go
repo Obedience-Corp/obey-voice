@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -130,6 +131,7 @@ type twoPersonaChat struct {
 	views        chan string
 	replies      chan events.ResponseReady
 	jobsFinished chan events.JobFinished
+	jobs         *job.Table
 }
 
 func newTwoPersonaChat(t *testing.T) *twoPersonaChat {
@@ -143,6 +145,7 @@ func newTwoPersonaChat(t *testing.T) *twoPersonaChat {
 		t.Fatal(err)
 	}
 	jobs := job.NewTable(ctx)
+	c.jobs = jobs
 	pipeline.NewAgency(c.p, jobs, nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil).Wire()
 	c.p.MovesTurns = true
 	c.p.AdmitInput = func(_ context.Context, input string, _ bool) (pipeline.ResponseAdmission, error) {
@@ -342,6 +345,29 @@ func TestTypedMessageToTheWorkingPersonaMovesHerTurn(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Anika's moved reply never arrived")
+	}
+}
+
+// With workers off, a message typed during a turn stops it, the screen says
+// why, and the message is answered.
+func TestScreenShowsWhyATurnWasStopped(t *testing.T) {
+	c := newTwoPersonaChat(t)
+	c.send("Anika, HOLD and check the build")
+	select {
+	case <-c.anika.held:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Anika's turn never started")
+	}
+	c.jobs.SetEnabled(false)
+	c.send("Anika, how is it going?")
+	c.waitScreen(func(view string) bool {
+		return strings.Contains(ansi.Strip(view), "The reply was stopped: background workers are off")
+	})
+	if reply := c.reply("anika"); reply.Response != "Noted." {
+		t.Fatalf("Anika replied %q to the next message", reply.Response)
+	}
+	if c.anika.holdErr() == nil {
+		t.Fatal("the turn that could not move was not stopped")
 	}
 }
 

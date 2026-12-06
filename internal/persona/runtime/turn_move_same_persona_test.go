@@ -244,3 +244,20 @@ func TestMovedReplyRestIsRecordedAfterTheFollowUp(t *testing.T) {
 		t.Fatalf("the rest of the moved reply is attributed to %q", turns[rest].PersonaID)
 	}
 }
+
+// A bare address to the persona whose turn was moved is answered locally,
+// and the moved request keeps running.
+func TestBareAddressAfterAMoveLeavesTheMovedRequestRunning(t *testing.T) {
+	c, busy := newSamePersonaMove(t)
+	c.holdAndMove(followUp)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := c.p.RunTurnTextMode(ctx, "Anika"); err != nil {
+		t.Fatal(err)
+	}
+	c.requireHeldRunning(busy)
+	close(c.release)
+	if finished := c.awaitMovedFinished(); !strings.Contains(finished.Summary, ollamaReleased) {
+		t.Fatalf("job finished = %+v", finished)
+	}
+}
