@@ -371,6 +371,37 @@ func TestScreenShowsWhyATurnWasStopped(t *testing.T) {
 	}
 }
 
+// A message typed during a turn that is then dropped leaves no mark: the
+// same words sent later between turns take the phrase path.
+func TestDroppedTypedMessageLeavesNoMark(t *testing.T) {
+	for name, drop := range map[string]func(*conversationModel){
+		"screen recovery": func(m *conversationModel) { m.recoverTurnState() },
+		"compact first": func(m *conversationModel) {
+			m.pendingCompact = true
+			m.handleTextTurnDone(textTurnDoneMsg{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner := &typedRunner{typed: map[string]bool{}}
+			m := sizedConversation(t, 100, 40)
+			m.deps = conversationDeps{runner: runner, ctx: t.Context()}
+			m.turnState, m.turnCancel = turnTextRunning, func() {}
+			m.beginTextBargeIn("cancel", true)
+			drop(&m)
+			if _, sent := runner.typed["cancel"]; sent {
+				t.Fatal("the dropped message was sent")
+			}
+			m.turnState = turnIdle
+			if cmd := m.submitText("cancel"); cmd != nil {
+				cmd()
+			}
+			if typed, ok := runner.typed["cancel"]; !ok || typed {
+				t.Fatalf("the message sent between turns was marked: %v", runner.typed)
+			}
+		})
+	}
+}
+
 // moveRunner answers a move with err.
 type moveRunner struct {
 	capturingRunner

@@ -227,6 +227,7 @@ func (m *conversationModel) keystrokeBargeIn(msg tea.KeyMsg) {
 // draft was echoed and is never going to be answered.
 func (m *conversationModel) discardDraft(text string) {
 	m.restorePendingMedia()
+	m.typedDuringTurn = ""
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return
