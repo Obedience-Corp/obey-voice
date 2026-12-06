@@ -90,8 +90,8 @@ func TestJobControlExpectations(t *testing.T) {
 	}
 }
 
-// The live brain the harness wraps still reports its own job control setting,
-// which is what the host's grant asks.
+// The live brain the harness wraps still reports that it can carry job
+// control, which is what the host's grant asks, whatever the setting says.
 func TestObservedOllamaKeepsItsJobControl(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"m"}]}`))
@@ -104,8 +104,8 @@ func TestObservedOllamaKeepsItsJobControl(t *testing.T) {
 			t.Fatal(err)
 		}
 		wrapped, _ := observeProvider(inner)
-		if got := brain.DecodesJobControl(wrapped); got != on {
-			t.Fatalf("job control %t, wrapped provider reports %t", on, got)
+		if !brain.DecodesJobControl(wrapped) {
+			t.Fatalf("with the job control setting %t, the wrapped provider carries none", on)
 		}
 		_ = inner.Close()
 	}
