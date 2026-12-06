@@ -278,7 +278,7 @@ type droppingFrameCapture struct {
 }
 
 func (c *droppingFrameCapture) SubscribeFrames(int) (int, <-chan audio.Frame) { return 1, c.frames }
-func (c *droppingFrameCapture) Unsubscribe(int)                              {}
+func (c *droppingFrameCapture) Unsubscribe(int)                               {}
 
 // Frames the watcher's subscription dropped are still in the ring; the onset
 // span counts them.
