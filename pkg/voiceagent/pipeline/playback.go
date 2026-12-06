@@ -147,6 +147,7 @@ func (p *Pipeline) applyPlaybackEvent(event playbackEvent, metrics *turnMetrics,
 			Index:    event.index,
 			Fallback: event.fallback,
 		})
+		p.noteSpoken(event.sentence, now)
 		started := events.SpeakingStarted{Text: event.sentence, AudibleSink: metrics.audibleSink}
 		if !metrics.ttfa.IsZero() {
 			started.Elapsed = metrics.elapsedFromEOU(metrics.ttfa)
@@ -239,6 +240,7 @@ func (p *Pipeline) handlePlaybackLifecycle(sentence string, fallback bool, obser
 			Index:    index,
 			Fallback: fallback,
 		})
+		p.noteSpoken(sentence, startedAt)
 		started := events.SpeakingStarted{Text: sentence, AudibleSink: metrics.audibleSink}
 		if !metrics.ttfa.IsZero() {
 			started.Elapsed = metrics.elapsedFromEOU(metrics.ttfa)

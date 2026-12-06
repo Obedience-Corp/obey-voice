@@ -336,7 +336,12 @@ type Pipeline struct {
 	// keepCapture preserves the capture buffer into the next turn after a
 	// barge-in — or a near-miss, speech heard during a playback pause that
 	// never tripped — where the buffered audio is the user mid-utterance.
-	keepCapture     atomic.Bool
+	keepCapture atomic.Bool
+	// bargedIn marks a voice interruption until the next voice transcript,
+	// which reports it as echo when that transcript repeats the reply.
+	bargedIn atomic.Bool
+	// spoken is what the persona recently said aloud, for echo matching.
+	spoken          spokenLog
 	preparedCapture atomic.Bool
 	startup         atomic.Pointer[startupAdmission]
 	// CapturePreRoll bounds audio retained across a successful response

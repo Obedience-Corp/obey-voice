@@ -91,6 +91,11 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		turn.finish(TurnTimedOut)
 		return "", nil
 	}
+	// Voice only: typed input and continuations never reach this check.
+	if !isContinuation && text != "" && p.dropEchoTranscript(text, time.Now()) {
+		turn.finish(TurnTimedOut)
+		return "", nil
+	}
 	// Listening does not reserve an output generation: recovery while idle
 	// must still admit the next freshly captured utterance. Inherited
 	// continuation bindings remain fenced by BindPlaybackContext.

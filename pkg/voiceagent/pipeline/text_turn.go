@@ -38,6 +38,9 @@ func (p *Pipeline) completeTextTurn(turn *turnConductor, metrics *turnMetrics, r
 func (p *Pipeline) RunTurnTextMode(ctx context.Context, input string) error {
 	ctx = p.enterForeground(ctx)
 	p.discardInputRetry()
+	// The user typed after a voice interruption; that interruption is not
+	// judged by a later voice transcript.
+	p.bargedIn.Store(false)
 	if err := p.prepareNativeForeground(ctx); err != nil {
 		return err
 	}
