@@ -167,16 +167,29 @@ fallback that allowed interruptions without a fresh speaker match. These records
 contain no audio, transcript, model output or tool output.
 They describe the detector's evidence, not a verified acoustic source.
 
-A voice transcript that repeats what the persona said aloud in the last 60 s is
-treated as its own echo and is not taken as your words. Words are compared
-without case or punctuation; a transcript of four or more words is echo when
-runs of three or more words found word for word in that speech cover two thirds
-of it and at least four words. Short replies such as "yes" or "ok" never match, and quoting a few of the
-persona's words inside a new sentence is kept, but saying back four or more of
-its words and nothing else is dropped. Typed input is never checked. The log
-line `echo_transcript_dropped` carries word counts only and `after_barge_in`;
-when the echo followed a voice interruption, the screen says the reply was
-stopped by its own echo.
+A voice transcript may start with the persona's own words: the persona's
+sentences that played in the last 60 s are compared with it, without case or
+punctuation, with number words up to twenty and the tens matched to digits
+("ten" and "10"; "twenty five" and "25" do not match). Only a sentence's played
+part counts when playback was cut off. Echo is a leading run of the transcript
+with at least four matched words, made of runs of three or more words found
+word for word in that speech (one misheard word between matches is allowed).
+
+- When echo audio can be in the buffer (after a voice interruption, near-miss
+  pause speech, or speech that stopped a handoff), the echo is removed. Two or
+  more words after it are admitted as your words; otherwise the transcript is
+  dropped.
+- On an ordinary listen after the reply finished, a read-back such as "delete
+  the feature branch" is admitted. The transcript is dropped only when it is
+  entirely echo, has at least eight matched words, and covers at least two
+  thirds of one spoken sentence.
+
+Short replies never match, and quoting the persona inside a new sentence is
+kept. Typed input is never checked. The log line `echo_transcript_dropped`
+carries word counts only, `after_barge_in` and `kept_capture`; when the echo
+followed a voice interruption and nothing else was said, the screen says the
+reply was stopped by its own echo. A new or cleared conversation forgets the
+spoken sentences.
 
 Older binaries do not write these trace records; installing an update cannot
 reconstruct an earlier interruption. For a suspected feedback loop, headphones

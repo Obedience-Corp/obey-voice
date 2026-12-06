@@ -28,6 +28,7 @@ func (p *Pipeline) BeginConversationIdentity(sessionID string) error {
 	p.traceOrigin = time.Now()
 	p.identityRetired = false
 	p.identityMu.Unlock()
+	p.forgetSpoken()
 	return nil
 }
 
@@ -119,6 +120,7 @@ func (p *Pipeline) ClearConversation() error {
 		p.EndDiscussion("superseded")
 	}
 	p.closeCompletionCapture()
+	p.forgetSpoken()
 	var err error
 	if p.Agency != nil && p.WorkSnapshot().Scope.Valid() {
 		err = p.Agency.ClearConversation()

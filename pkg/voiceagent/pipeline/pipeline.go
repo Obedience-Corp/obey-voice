@@ -337,9 +337,9 @@ type Pipeline struct {
 	// barge-in — or a near-miss, speech heard during a playback pause that
 	// never tripped — where the buffered audio is the user mid-utterance.
 	keepCapture atomic.Bool
-	// bargedIn marks a voice interruption until the next voice transcript,
-	// which reports it as echo when that transcript repeats the reply.
-	bargedIn atomic.Bool
+	// echoRisk says why the next voice listen may hold reply audio (a voice
+	// interruption or a kept capture); that listen consumes it.
+	echoRisk atomic.Uint32
 	// spoken is what the persona recently said aloud, for echo matching.
 	spoken          spokenLog
 	preparedCapture atomic.Bool

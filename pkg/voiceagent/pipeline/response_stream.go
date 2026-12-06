@@ -148,7 +148,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		metrics.interrupted = true
 		req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
 		metrics.markBargeIn(req.At)
-		p.bargedIn.Store(true)
+		p.markEchoRisk(echoRiskBargeIn)
 		turn.to(TurnInterrupted)
 		if metrics.delivery != nil {
 			if c := p.WorkCoordinator(); c != nil {

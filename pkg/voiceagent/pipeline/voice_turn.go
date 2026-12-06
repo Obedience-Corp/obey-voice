@@ -79,10 +79,13 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		turn.finish(TurnYielded)
 		return "", nil
 	}
-	// The first voice listen after an interruption consumes its mark, with or
-	// without words, so a later echo is not blamed on that interruption. A
+	// The first voice listen after an interruption or kept capture consumes
+	// its mark, with or without words, so a later listen counts as fresh. A
 	// yielded listen resumes later and keeps it.
-	afterBargeIn := !isContinuation && p.bargedIn.Swap(false)
+	echoRisk := echoRiskNone
+	if !isContinuation {
+		echoRisk = p.echoRisk.Swap(echoRiskNone)
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			turn.finish(TurnInterrupted)
@@ -96,9 +99,11 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	// Voice only: typed input and continuations never reach this check.
-	if !isContinuation && text != "" && p.dropEchoTranscript(text, time.Now(), afterBargeIn) {
-		turn.finish(TurnTimedOut)
-		return "", nil
+	if !isContinuation && text != "" {
+		if text = p.filterEchoTranscript(text, time.Now(), echoRisk); text == "" {
+			turn.finish(TurnTimedOut)
+			return "", nil
+		}
 	}
 	// Listening does not reserve an output generation: recovery while idle
 	// must still admit the next freshly captured utterance. Inherited

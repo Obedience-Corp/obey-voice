@@ -224,6 +224,7 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 		case <-watch.requests:
 			interrupted = true
 			p.keepCapture.Store(true)
+			p.markEchoRisk(echoRiskKept)
 			p.clearPreparedCapture()
 			cancelClassify()
 			result = <-resultCh
@@ -249,6 +250,7 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 			case <-watch.requests:
 				interrupted = true
 				p.keepCapture.Store(true)
+				p.markEchoRisk(echoRiskKept)
 				p.clearPreparedCapture()
 			default:
 			}
