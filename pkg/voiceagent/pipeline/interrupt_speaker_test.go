@@ -14,6 +14,7 @@ func newVerdictController(capture CaptureMonitor, vad VoiceDetector, playback pl
 	c := newTestController(capture, vad, playback, minSpeech)
 	c.speakerVerdict = verdict
 	c.verdictMaxAge = maxAge
+	c.notePlaybackStart(time.Now().Add(-time.Second))
 	return c
 }
 
@@ -35,9 +36,21 @@ func TestInterruptControllerSpeakerVerdictMatrix(t *testing.T) {
 		{
 			name: "healthy + owner: trips",
 			verdict: func() SpeakerVerdict {
-				return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now()}
+				return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now(), WindowStart: time.Now()}
 			},
 			wantTrip: true,
+		},
+		{
+			name: "fresh enrolled verdict from a window before playback: blocked",
+			verdict: func() SpeakerVerdict {
+				return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now(), WindowStart: time.Now().Add(-2 * time.Second)}
+			},
+		},
+		{
+			name: "enrolled verdict without a window start: blocked",
+			verdict: func() SpeakerVerdict {
+				return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now()}
+			},
 		},
 		{
 			name: "healthy + confident stranger: blocked",
@@ -130,7 +143,7 @@ func TestInterruptControllerSpeakerVerdictRecoversAfterBlock(t *testing.T) {
 
 	var enrolled atomic.Bool
 	verdict := func() SpeakerVerdict {
-		return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: enrolled.Load(), At: time.Now()}
+		return SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: enrolled.Load(), At: time.Now(), WindowStart: time.Now()}
 	}
 
 	c := newVerdictController(capture, vad, playing, 3, verdict, 500*time.Millisecond)
@@ -165,12 +178,16 @@ func TestInterruptControllerSpeakerVerdictRecoversAfterBlock(t *testing.T) {
 }
 
 func TestInterruptSpeakerPolicyAlsoGatesPauseRetention(t *testing.T) {
-	for _, state := range []string{"unknown", "stale", "unavailable", "enrolled"} {
+	for _, state := range []string{"unknown", "stale", "unavailable", "before_playback", "enrolled"} {
 		t.Run(state, func(t *testing.T) {
 			h := newAudibilityHarness(t, false)
+			played := time.Now().Add(-time.Second)
+			h.control.notePlaybackStart(played)
 			h.control.speakerVerdict = func() SpeakerVerdict {
-				v := SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now()}
+				v := SpeakerVerdict{Healthy: true, HasVerdict: true, Enrolled: true, At: time.Now(), WindowStart: played.Add(time.Millisecond)}
 				switch state {
+				case "before_playback":
+					v.WindowStart = played.Add(-time.Millisecond)
 				case "unknown":
 					v.Enrolled = false
 				case "stale":

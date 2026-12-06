@@ -21,28 +21,45 @@ type interruptDiagnostic struct {
 	// KeptMS is how much capture the next listen starts from; set at the
 	// interruption, after qualification. Zero when nothing was trimmed.
 	KeptMS int64 `json:"kept_ms"`
+	// VerdictWindowMS is where the speaker verdict's analysis window began,
+	// in ms after the reply's playback started (negative: before it). Only
+	// set when a verdict was consulted (enrolled_only).
+	VerdictWindowMS *int64 `json:"verdict_window_after_playback_ms,omitempty"`
 }
 
-// Enrolled-only requires a fresh positive match. Missing recognition must not
-// admit playback echo as a human interruption. A nil source is anyone mode.
-func (c *interruptController) speakerDecision() (bool, string) {
+// Enrolled-only requires a fresh positive match from a window that began after
+// the reply started playing: an earlier window heard the user's last question,
+// not the sound that tripped the detector. Missing recognition must not admit
+// playback echo as a human interruption. A nil source is anyone mode. The
+// returned offset is the verdict window's start relative to playback start.
+func (c *interruptController) speakerDecision() (bool, string, *int64) {
 	if c.speakerVerdict == nil {
-		return true, "not_configured"
+		return true, "not_configured", nil
 	}
 	v := c.speakerVerdict()
 	if !v.Healthy {
-		return false, "unhealthy"
+		return false, "unhealthy", nil
 	}
 	if !v.HasVerdict {
-		return false, "no_verdict"
+		return false, "no_verdict", nil
 	}
 	if v.At.IsZero() || (c.verdictMaxAge > 0 && time.Since(v.At) > c.verdictMaxAge) {
-		return false, "stale"
+		return false, "stale", nil
+	}
+	started := c.playbackStart.Load()
+	if started == 0 || v.WindowStart.IsZero() {
+		return false, "before_playback", nil
+	}
+	after := v.WindowStart.Sub(time.Unix(0, started))
+	ms := after.Milliseconds()
+	offset := &ms
+	if after < 0 {
+		return false, "before_playback", offset
 	}
 	if v.Enrolled {
-		return true, "enrolled"
+		return true, "enrolled", offset
 	}
-	return false, "not_enrolled"
+	return false, "not_enrolled", offset
 }
 
 func traceInterrupt(req interruptRequest, id events.ResponseEnvelope) {

@@ -60,6 +60,10 @@ type LiveStats struct {
 	// has been analyzed yet (cold start). The S3 barge-in gate uses this for
 	// its staleness check.
 	LastUpdated time.Time
+	// LastWindowStart is when the audio window behind LastLabel began, so a
+	// consumer can tell whether the verdict heard audio after some moment.
+	// Zero when unknown.
+	LastWindowStart time.Time
 }
 
 // ConfidentlyHealthy reports whether the adapter is running with enough
@@ -94,6 +98,7 @@ type LiveAdapter struct {
 	previousRev        string
 	previousConfidence float32
 	lastUpdated        time.Time
+	lastWindowStart    time.Time
 	wg                 sync.WaitGroup
 
 	dropped               atomic.Uint64
@@ -226,6 +231,7 @@ func (a *LiveAdapter) process(segment Segment) {
 		a.previousRev = obs.EnrollRev
 		a.previousConfidence = obs.Confidence
 		a.lastUpdated = time.Now()
+		a.lastWindowStart = segment.StartedAt
 	}
 	select {
 	case a.events <- ev:
@@ -274,6 +280,7 @@ func (a *LiveAdapter) Reset() error {
 	a.previousRev = ""
 	a.previousConfidence = 0
 	a.lastUpdated = time.Time{}
+	a.lastWindowStart = time.Time{}
 	return nil
 }
 
@@ -295,6 +302,7 @@ func (a *LiveAdapter) Stats() LiveStats {
 		LastEnrollRev:         a.previousRev,
 		LastConfidence:        a.previousConfidence,
 		LastUpdated:           a.lastUpdated,
+		LastWindowStart:       a.lastWindowStart,
 	}
 }
 

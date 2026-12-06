@@ -92,12 +92,13 @@ func bargeInSpeakerVerdict(stats func() speaker.LiveStats) func() pipeline.Speak
 	return func() pipeline.SpeakerVerdict {
 		st := stats()
 		return pipeline.SpeakerVerdict{
-			Healthy:    st.ConfidentlyHealthy(),
-			HasVerdict: st.LastLabel != "",
-			Enrolled:   st.LastEnrollRev != "",
-			Label:      st.LastLabel,
-			Confidence: st.LastConfidence,
-			At:         st.LastUpdated,
+			Healthy:     st.ConfidentlyHealthy(),
+			HasVerdict:  st.LastLabel != "",
+			Enrolled:    st.LastEnrollRev != "",
+			Label:       st.LastLabel,
+			Confidence:  st.LastConfidence,
+			At:          st.LastUpdated,
+			WindowStart: st.LastWindowStart,
 		}
 	}
 }

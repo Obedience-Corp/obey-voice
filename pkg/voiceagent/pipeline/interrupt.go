@@ -85,6 +85,10 @@ type SpeakerVerdict struct {
 	// At is when this verdict was produced, used for the staleness check
 	// (Pipeline.bargeInSpeakerVerdictMaxAge). A zero value is always stale.
 	At time.Time
+	// WindowStart is when the analyzed audio window began. A verdict whose
+	// window began before the reply's playback started is refused; zero is
+	// treated the same way.
+	WindowStart time.Time
 }
 
 // interruptRequest is the typed barge-in signal the interrupt controller reports
@@ -184,6 +188,9 @@ type interruptController struct {
 	// Set, it gates a trip through allowsInterrupt (D7).
 	speakerVerdict func() SpeakerVerdict
 	verdictMaxAge  time.Duration
+	// playbackStart is the UnixNano of the turn's first playback, zero until
+	// then; speaker verdicts must come from windows that began after it.
+	playbackStart atomic.Int64
 
 	// lastPauseSpeech is the UnixNano of the newest speech chunk heard while
 	// armed but not playing — the near-miss evidence sawPauseSpeechWithin
@@ -241,7 +248,7 @@ func (c *interruptController) enabled() bool {
 // verdict source is configured. Anyone mode leaves the source nil. The same
 // policy gates pause retention so rejected echo cannot seed the next turn.
 func (c *interruptController) allowsInterrupt() bool {
-	allowed, _ := c.speakerDecision()
+	allowed, _, _ := c.speakerDecision()
 	return allowed
 }
 
@@ -290,7 +297,7 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		onsetSamples, quietSamples := 0, 0
 		preRollRoom, preRollBounded := 0, false
 		emit := func(duringArm bool, frame audio.Frame) bool {
-			allowed, gate := c.speakerDecision()
+			allowed, gate, window := c.speakerDecision()
 			if !allowed {
 				return false
 			}
@@ -304,6 +311,7 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				SpeakerGate: gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
 				Audible: audibility.Audible(), StartupQualified: startupQualified,
 				NearEndDuringArm: nearEndDuringArm, Playing: c.playback.IsPlaying(),
+				VerdictWindowMS: window,
 			}}:
 			default:
 			}
@@ -453,6 +461,18 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 	}()
 
 	return interruptWatch{requests: out, done: done}
+}
+
+// notePlaybackStart records the turn's first playback start; later calls
+// keep the first, as the arm clock does.
+func (c *interruptController) notePlaybackStart(at time.Time) {
+	if c == nil {
+		return
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	c.playbackStart.CompareAndSwap(0, at.UnixNano())
 }
 
 // sawPauseSpeechWithin reports whether the watcher heard speech during a

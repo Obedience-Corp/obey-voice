@@ -825,6 +825,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			if event.kind != playbackStarted {
 				metrics.addSpeechInFlight(-1)
 			}
+			if event.kind == playbackStarted {
+				ctrl.notePlaybackStart(event.playStarted)
+			}
 			if p.applyPlaybackEvent(event, metrics, &armAt) {
 				pending--
 			}

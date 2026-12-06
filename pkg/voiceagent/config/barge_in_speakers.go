@@ -8,7 +8,8 @@ import (
 
 // Barge-in speaker policy (S3, D7): who is allowed to interrupt playback.
 // enrolled_only fuses the live speaker analyzer's most recent window verdict
-// into the interrupt controller and requires a fresh enrolled match; anyone never consults
+// into the interrupt controller and requires a fresh enrolled match from a
+// window that began after the reply started playing; anyone never consults
 // it. See pkg/voiceagent/pipeline/interrupt.go and
 // workflow/design/obey-voice-barge-in DECISIONS.md D7.
 const (

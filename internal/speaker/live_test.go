@@ -441,3 +441,29 @@ func awaitLiveEvent(t *testing.T, events <-chan Event) Event {
 		return Event{}
 	}
 }
+
+func TestLiveAdapterReportsTheVerdictWindowStart(t *testing.T) {
+	adapter := NewLiveAdapter(context.Background(), &liveFake{label: "speaker-1"}, 4)
+	defer adapter.Close()
+	began := time.Now().Add(-1500 * time.Millisecond)
+	if err := adapter.Submit(context.Background(), Segment{ID: "w", StartedAt: began, Samples: make([]float32, 160)}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	// Processed counts before the verdict is stored; wait on the verdict.
+	for adapter.Stats().LastUpdated.IsZero() {
+		if time.Now().After(deadline) {
+			t.Fatal("window was not analyzed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := adapter.Stats().LastWindowStart; !got.Equal(began) {
+		t.Fatalf("LastWindowStart = %v, want %v", got, began)
+	}
+	if err := adapter.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if got := adapter.Stats().LastWindowStart; !got.IsZero() {
+		t.Fatalf("LastWindowStart survived Reset: %v", got)
+	}
+}

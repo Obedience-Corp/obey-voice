@@ -151,7 +151,12 @@ the next listen keeps only the interrupting speech: from the detector's onset
 the pre-roll stops at the end of playback plus the tail guard. Audio buffered
 while the reply played or while tools ran is dropped. With `barge_in_speakers=enrolled_only`,
 automatic interruption and pause-audio retention require a healthy, fresh enrolled
-match. Disabled, unavailable, unknown or stale recognition cannot admit playback
+match from an analysis window that began after the reply started playing; a
+window that began earlier heard your question, not the interrupting sound, and is
+refused as `before_playback`. The cost: no voice interruption during at least the reply's
+first `speaker.live.window_ms` (1.5 s at the default). `barge_in_decision` logs
+`verdict_window_after_playback_ms`, where the admitting verdict's window began
+relative to the reply's playback start. Disabled, unavailable, unknown or stale recognition cannot admit playback
 as a new user turn through these paths. Enable live speakers and enroll your voice
 to use this policy; typed/manual interruption remains available. `anyone` retains
 its permissive behavior. Older logs showing `stale_fail_open` identify the previous
