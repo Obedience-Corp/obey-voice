@@ -127,6 +127,10 @@ type Pipeline struct {
 	// addressed to a known persona other than the one answering now. Nil names
 	// nobody.
 	NamesOtherPersona func(input string) bool
+	// MovesTurns is set by a host whose admission gives the live persona a
+	// fresh provider while its old one still runs a request moved off it, so
+	// typed input may move a running turn to a background job.
+	MovesTurns bool
 	// HostedNotice is asked, once the responding persona is known and before
 	// anything is sent to the live provider, whether the user must first be told
 	// that the persona's backend is hosted.

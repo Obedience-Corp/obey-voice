@@ -87,14 +87,20 @@ func (m *conversationModel) handleSubmit() tea.Cmd {
 }
 
 // beginTextBargeIn parks the draft, echoes it, and ends the in-flight voice or
-// text turn: a turn whose persona keeps working while the draft goes to
-// another persona is moved to the background, any other is cancelled.
-// handleVoiceTurnDone / handleTextTurnDone dispatch the text when the turn
-// returns.
+// text turn. A message typed while a reply is running moves that reply to the
+// background, where it keeps going; only a turn that cannot move is
+// cancelled, with the reason shown. handleVoiceTurnDone / handleTextTurnDone
+// dispatch the text when the turn returns.
 func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd {
-	moved := !isNonChatSubmit(text) && m.moveTurn(text)
-	if running && !isNonChatSubmit(text) {
+	chat := running && !isNonChatSubmit(text)
+	moved := false
+	if chat {
 		m.typedDuringTurn = text
+		err := m.moveTurn(text)
+		moved = err == nil
+		if err != nil && !errors.Is(err, pipeline.ErrNoTurnToMove) {
+			m.emit(events.Info{Message: "The reply was stopped: " + err.Error() + "."})
+		}
 	}
 	m.pendingInputRetry = false
 	m.pendingText = text
@@ -124,11 +130,14 @@ func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd 
 	return nil
 }
 
-// moveTurn asks the runner to move the running turn to the background because
-// text names another persona. The runner decides from the name alone.
-func (m *conversationModel) moveTurn(text string) bool {
-	mover, ok := m.deps.runner.(interface{ MoveTurnToBackground(string) bool })
-	return ok && mover.MoveTurnToBackground(text)
+// moveTurn asks the runner to move the running turn to the background for
+// text, and returns why it did not.
+func (m *conversationModel) moveTurn(text string) error {
+	mover, ok := m.deps.runner.(interface{ OfferTurnMove(string) error })
+	if !ok {
+		return pipeline.ErrNoTurnToMove
+	}
+	return mover.OfferTurnMove(text)
 }
 
 // cancelTurn cancels the running turn now; its done message decides what runs next.

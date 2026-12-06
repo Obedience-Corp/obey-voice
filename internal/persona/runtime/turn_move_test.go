@@ -57,7 +57,7 @@ func newMovingLocalConversation(t *testing.T) *movingLocalConversation {
 	jobs := job.NewTable(t.Context())
 	t.Cleanup(jobs.Close)
 	pipeline.NewAgency(c.p, jobs, nil, c.base, nil).Wire()
-	c.p.NamesOtherPersona = c.selector.NamesOtherPersona
+	c.p.MovesTurns = true
 	events.Subscribe(c.p.Events, func(e events.JobFinished) { c.finished <- e })
 	c.wrap = func(p brain.Provider) brain.Provider {
 		ollama, ok := p.(*brain.OllamaBrain)
@@ -335,8 +335,8 @@ func TestNamesOtherPersonaUsesOnlyTheExactRules(t *testing.T) {
 	}
 }
 
-// A persona whose provider keeps its own session is stopped as before when
-// another persona is addressed; its request is not moved.
+// A persona on a hosted provider is stopped as before when the user types;
+// its request is not moved, and the caller is told why.
 func TestTurnOnAProviderKeepingItsOwnSessionIsNotMoved(t *testing.T) {
 	c := newLocalConversation(t, 20, "ember", "mira=codex")
 	// Without tools the fixture CLI answers without a route request first.
@@ -344,7 +344,7 @@ func TestTurnOnAProviderKeepingItsOwnSessionIsNotMoved(t *testing.T) {
 	jobs := job.NewTable(t.Context())
 	t.Cleanup(jobs.Close)
 	pipeline.NewAgency(c.p, jobs, nil, c.base, nil).Wire()
-	c.p.NamesOtherPersona = c.selector.NamesOtherPersona
+	c.p.MovesTurns = true
 	c.say("Note that the vault code is cobalt.", "switch to Mira")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -362,8 +362,8 @@ func TestTurnOnAProviderKeepingItsOwnSessionIsNotMoved(t *testing.T) {
 	if !c.selector.NamesOtherPersona("Hey Ember, what is the vault code?") {
 		t.Fatal("the line does not name Ember")
 	}
-	if c.p.MoveTurnToBackground("Hey Ember, what is the vault code?") {
-		t.Fatal("a request on a provider keeping its own session was moved")
+	if err := c.p.OfferTurnMove("Hey Ember, what is the vault code?"); err == nil || !strings.Contains(err.Error(), "provider can't keep a reply going") {
+		t.Fatalf("a request on a hosted provider: %v", err)
 	}
 	cancel()
 	if err := <-turn; err == nil {

@@ -171,7 +171,7 @@ func TestLiveTypedMessageToAnotherPersonaWhileOneIsWriting(t *testing.T) {
 	t.Cleanup(jobs.Close)
 	pipeline.NewAgency(p, jobs, nil, base, nil).Wire()
 	p.AdmitInput = selector.Route
-	p.NamesOtherPersona = selector.NamesOtherPersona
+	p.MovesTurns = true
 
 	var mu sync.Mutex
 	var aStart, bFirst, bDone, aEnd time.Time

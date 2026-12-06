@@ -26,6 +26,22 @@ var errTurnMoved = errors.New("turn moved to the background")
 // persona's provider in place.
 var errNotTakenOver = errors.New("the persona it was moved for could not take over")
 
+// ErrNoTurnToMove is OfferTurnMove's answer when no turn was reading a model
+// reply: none was running, or its model had already finished. It is not a
+// refusal; stopping the turn stops only what it still says.
+var ErrNoTurnToMove = errors.New("no reply is being written")
+
+// Why a running reply could not be moved to the background.
+var (
+	errMoveUnsupported = errors.New("this persona's provider can't keep a reply going in the background")
+	errMoveNotHere     = errors.New("this conversation can't keep a reply going in the background")
+	errMoveWorkInbox   = errors.New("replies can't move to the background while the work inbox is on")
+	errMoveNativeAudio = errors.New("a native audio reply can't move to the background")
+	errMoveKind        = errors.New("this kind of reply can't move to the background")
+	errMoveBusy        = errors.New("the reply was busy and could not be moved in time")
+	errMoveNoProvider  = errors.New("the reply's provider is not tracked, so it can't move to the background")
+)
+
 // movableRequest is what a request its turn may hand to a background job
 // keeps: the request itself, and the conversation as its provider held it
 // before the request, which the host reads instead of the provider's own
@@ -63,18 +79,19 @@ type movableRequest struct {
 }
 
 // moveRequest is typed input offered to a running turn. The turn answers on
-// answer whether it moved.
+// answer nil when it moved, or why it did not.
 type moveRequest struct {
 	input  string
-	answer chan bool
+	answer chan error
 }
 
 // turnMove is a running turn's offer to be moved. The turn takes requests
-// only in its stream loop, so whether input names another persona is decided
-// on the goroutine that owns the persona selector during the turn.
+// only in its stream loop. A turn whose request cannot be moved offers its
+// refusal instead, for as long as its model is writing.
 type turnMove struct {
 	requests  chan moveRequest
 	withdrawn chan struct{}
+	refusal   error
 }
 
 type turnMoves struct {
@@ -87,6 +104,9 @@ type turnMoves struct {
 	jobs map[string]*transcriptRecording
 	// recording joins the records of moved replies that did not finish.
 	recording sync.WaitGroup
+	// accepted, when set by a test, runs on the turn's goroutine as it
+	// accepts a move.
+	accepted func()
 }
 
 // moveOfferWait bounds how long MoveTurnToBackground waits for a turn that is
@@ -94,39 +114,51 @@ type turnMoves struct {
 // the turn can no longer be moved, so this is a safety net.
 const moveOfferWait = 200 * time.Millisecond
 
-// MoveTurnToBackground asks the running turn to hand its model request to a
-// background job instead of ending it, because input names another persona.
-// It reports whether the turn accepted; when it did not, the caller stops the
-// turn as before. A turn accepts only while it reads its model's reply on a
-// provider whose request can be moved.
-func (p *Pipeline) MoveTurnToBackground(input string) bool {
+// OfferTurnMove asks the running turn to hand its model request to a
+// background job instead of ending it, because the user typed a message. It
+// returns nil when the turn moved. Otherwise the caller stops the turn as
+// before; the error says why it could not move, or is ErrNoTurnToMove when no
+// reply was being written. A turn moves only while it reads its model's reply
+// on a provider whose request can be moved.
+func (p *Pipeline) OfferTurnMove(input string) error {
 	p.moves.mu.Lock()
 	offer := p.moves.offer
 	p.moves.mu.Unlock()
 	if offer == nil {
-		return false
+		return ErrNoTurnToMove
 	}
-	req := moveRequest{input: input, answer: make(chan bool, 1)}
+	if offer.refusal != nil {
+		return offer.refusal
+	}
+	req := moveRequest{input: input, answer: make(chan error, 1)}
 	wait := time.NewTimer(moveOfferWait)
 	defer wait.Stop()
 	select {
 	case offer.requests <- req:
 		return <-req.answer
 	case <-offer.withdrawn:
-		return false
+		return ErrNoTurnToMove
 	case <-wait.C:
-		return false
+		return errMoveBusy
 	}
 }
 
-// offerMove lets MoveTurnToBackground reach a turn while it reads rec's
-// stream. The returned func withdraws the offer; metrics keeps it so the
-// stream loop withdraws it the moment it stops taking requests.
+// MoveTurnToBackground is OfferTurnMove reporting only whether the turn moved.
+func (p *Pipeline) MoveTurnToBackground(input string) bool { return p.OfferTurnMove(input) == nil }
+
+// offerMove lets OfferTurnMove reach a turn while it reads rec's stream. The
+// returned func withdraws the offer; metrics keeps it so the stream loop
+// withdraws it the moment it stops taking requests.
 func (p *Pipeline) offerMove(rec *transcriptRecording, metrics *turnMetrics) (<-chan moveRequest, func()) {
-	if rec == nil || rec.movable == nil {
-		return nil, func() {}
+	offer := &turnMove{withdrawn: make(chan struct{})}
+	switch {
+	case rec == nil:
+		offer.refusal = errMoveNoProvider
+	case rec.movable == nil:
+		offer.refusal = rec.unmovable
+	default:
+		offer.requests = make(chan moveRequest)
 	}
-	offer := &turnMove{requests: make(chan moveRequest), withdrawn: make(chan struct{})}
 	p.moves.mu.Lock()
 	p.moves.offer = offer
 	p.moves.mu.Unlock()
@@ -142,26 +174,37 @@ func (p *Pipeline) offerMove(rec *transcriptRecording, metrics *turnMetrics) (<-
 	return offer.requests, withdraw
 }
 
-// acceptMove answers req from the turn's stream loop.
+// acceptMove answers req from the turn's stream loop: the turn moves unless
+// background jobs cannot be started. Whatever the message says, what to do
+// about the moved reply is the model's call.
 func (p *Pipeline) acceptMove(req moveRequest) bool {
-	ok := p.NamesOtherPersona != nil && p.Agency != nil && p.Agency.jobs.CheckAdmission() == nil && p.NamesOtherPersona(req.input)
-	req.answer <- ok
-	return ok
+	err := p.Agency.jobs.CheckAdmission()
+	if err == nil && p.moves.accepted != nil {
+		p.moves.accepted()
+	}
+	req.answer <- err
+	return err == nil
 }
 
-// movesRequests reports whether a request with opts may be moved: an
-// ordinary user request on a provider keeping the shared history in this
-// process, in a conversation whose host moves turns and whose jobs use the
-// conversation's own delivery.
-func (p *Pipeline) movesRequests(opts brain.StreamOptions) bool {
-	if p.NamesOtherPersona == nil || p.Agency == nil || p.Agency.workEnabled() || p.Native != nil {
-		return false
+// moveRefusal says why a request with opts may not be moved, or is nil for
+// one that may: an ordinary user request on a provider keeping the shared
+// history in this process, in a conversation whose host moves turns and
+// whose jobs use the conversation's own delivery.
+func (p *Pipeline) moveRefusal(opts brain.StreamOptions) error {
+	switch {
+	case !p.MovesTurns || p.Agency == nil:
+		return errMoveNotHere
+	case p.Agency.workEnabled():
+		return errMoveWorkInbox
+	case p.Native != nil:
+		return errMoveNativeAudio
+	case opts.Background || opts.AgentContinuation || opts.RetryInput || opts.Discussion != nil || opts.TransientHistory:
+		return errMoveKind
 	}
-	if opts.Background || opts.AgentContinuation || opts.RetryInput || opts.Discussion != nil || opts.TransientHistory {
-		return false
+	if _, ok := p.Brain.(brain.ContinuityTransferProvider); !ok || brain.ParksSession(p.Brain) || brain.HostedSharedHistory(p.Brain) {
+		return errMoveUnsupported
 	}
-	_, ok := p.Brain.(brain.ContinuityTransferProvider)
-	return ok && !brain.ParksSession(p.Brain) && !brain.HostedSharedHistory(p.Brain)
+	return nil
 }
 
 // detachableRequest is the context of a movable request. The turn's context
@@ -329,7 +372,7 @@ func (p *Pipeline) moveToJob(ctx context.Context, metrics *turnMetrics, rec *tra
 	_, err := a.jobs.Start(ctx, spec)
 	if err != nil {
 		origin.releaseVoice()
-		p.emit(events.Error{Stage: "job", Message: err.Error()})
+		p.emit(events.Error{Stage: "job", Message: "the reply could not move to the background, so it was stopped: " + err.Error()})
 		return false
 	}
 	rec.announceOpenTools()

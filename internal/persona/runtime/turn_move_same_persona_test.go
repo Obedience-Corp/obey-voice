@@ -16,12 +16,10 @@ import (
 
 const followUp = "What is the vault code?"
 
-// newSamePersonaMove is a conversation with Anika answering, whose turns any
-// typed line moves.
+// newSamePersonaMove is a conversation with Anika answering.
 func newSamePersonaMove(t *testing.T) (*movingLocalConversation, *closeWatch) {
 	t.Helper()
 	c := newMovingLocalConversation(t)
-	c.p.NamesOtherPersona = func(string) bool { return true }
 	c.say("Note that the vault code is cobalt.", "switch to Anika")
 	return c, c.live()
 }
@@ -178,4 +176,71 @@ func TestMovedRequestFinishedBeforeTheFollowUpIsRecordedOnce(t *testing.T) {
 	}
 	c.say("Go on.")
 	requireMovedReplyOnce(t, c)
+}
+
+// A message typed while the reply that followed a move is running moves that
+// one too. Both run on their own providers until they end, each is recorded
+// once, and the next message runs on a third provider.
+func TestSecondMoveWhileTheFirstRuns(t *testing.T) {
+	c, first := newSamePersonaMove(t)
+	c.holdAndMove(followUp)
+	<-c.stalled
+	second := "Then " + anikaHeldLine
+	c.holdLineAndMove(second, "And the other one?")
+	c.say("And the other one?")
+	if c.p.Brain == brain.Provider(first) || c.selector.Snapshot().PersonaID != "anika" {
+		t.Fatal("the last message ran on the first moved request's provider")
+	}
+	c.requireHeldRunning(first)
+	if running := c.p.Workers(); len(running) != 2 || running[0].State != "running" || running[1].State != "running" {
+		t.Fatalf("workers = %+v", running)
+	}
+	close(c.release)
+	c.awaitMovedFinished()
+	c.awaitMovedFinished()
+	select {
+	case <-first.closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first moved request's provider was not closed after it ended")
+	}
+	c.say("Go on.")
+	for name, turns := range map[string][]brain.Turn{"transcript": c.selector.Transcript(), "saved": c.saved().Turns} {
+		replies := countTurns(turns, func(t brain.Turn) bool {
+			return t.Role == "assistant" && t.PersonaID == "anika" && strings.Contains(t.Content, ollamaReleased)
+		})
+		if replies != 2 {
+			t.Fatalf("%s holds %d replies of the moved requests: %+v", name, replies, turns)
+		}
+	}
+}
+
+// The rest of a moved reply is recorded when its job ends, as any job's
+// result is: after the exchange that followed the move, not spliced in after
+// the part kept, which the persona answering since has already read.
+func TestMovedReplyRestIsRecordedAfterTheFollowUp(t *testing.T) {
+	c, _ := newSamePersonaMove(t)
+	c.holdAndMove(followUp)
+	c.say(followUp)
+	close(c.release)
+	c.awaitMovedFinished()
+	c.say("Go on.")
+	turns := c.selector.Transcript()
+	at := func(match func(brain.Turn) bool) int {
+		for i, turn := range turns {
+			if match(turn) {
+				return i
+			}
+		}
+		return -1
+	}
+	held := at(func(t brain.Turn) bool { return t.Role == "user" && t.Content == anikaHeldLine })
+	kept := at(func(t brain.Turn) bool { return t.Role == "assistant" && t.Content == "I read the notes." })
+	asked := at(func(t brain.Turn) bool { return t.Role == "user" && t.Content == followUp })
+	rest := at(func(t brain.Turn) bool { return t.Role == "assistant" && strings.Contains(t.Content, ollamaReleased) })
+	if held < 0 || !(held < kept && kept < asked && asked+1 < rest) || turns[asked+1].Role != "assistant" {
+		t.Fatalf("held %d, kept %d, follow-up %d, rest %d: %+v", held, kept, asked, rest, turns)
+	}
+	if turns[rest].PersonaID != "anika" {
+		t.Fatalf("the rest of the moved reply is attributed to %q", turns[rest].PersonaID)
+	}
 }

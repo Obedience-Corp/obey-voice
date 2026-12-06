@@ -717,7 +717,7 @@ func TestPersonaControlInATurnStoppedBeforeTheCallLands(t *testing.T) {
 
 func TestPersonaControlInATurnMovedToTheBackground(t *testing.T) {
 	h := newPersonaControlHarness(t)
-	h.p.NamesOtherPersona = func(string) bool { return true }
+	h.p.MovesTurns = true
 	id := h.spawn("Summarize the quarterly notes")
 	moved := make(chan bool, 1)
 	h.before = func() { moved <- h.p.MoveTurnToBackground("Sage, are you there?") }

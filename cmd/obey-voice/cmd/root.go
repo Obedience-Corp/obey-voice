@@ -482,6 +482,9 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 		}
 		p.AdmitInput = selector.Route
 		p.NamesOtherPersona = selector.NamesOtherPersona
+		// Admission gives a persona a fresh provider while a reply moved off
+		// its old one still runs there.
+		p.MovesTurns = true
 		p.HostedNotice = selector.HostedNotice
 		p.LiveHostedNotice = selector.LiveHostedNotice
 		p.RouteHandoff = selector.RouteHandoff

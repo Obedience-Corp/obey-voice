@@ -276,7 +276,7 @@ func newMovingConversation(t *testing.T, opts ...job.Option) *movingConversation
 		t.Fatal(err)
 	}
 	c.p.AdmitInput = admitPersona("anika", "Anika")
-	c.p.NamesOtherPersona = func(input string) bool { return strings.HasPrefix(input, "Hey Obey") }
+	c.p.MovesTurns = true
 	c.jobs = job.NewTable(t.Context(), opts...)
 	t.Cleanup(c.jobs.Close)
 	t.Cleanup(c.anika.end)
@@ -530,20 +530,9 @@ func TestNextTurnOnTheSameProviderStopsTheMovedRequest(t *testing.T) {
 	}
 }
 
-// A turn is not moved for a line that names nobody else, nor on a provider
-// whose request cannot be moved; the caller stops it as before.
+// A turn is not moved on a provider whose request cannot be moved; the
+// caller is told why and stops it as before.
 func TestTurnIsNotMovedUnlessItCanBe(t *testing.T) {
-	t.Run("names nobody else", func(t *testing.T) {
-		c := newMovingConversation(t)
-		c.holdTurn()
-		if c.p.MoveTurnToBackground("Anika, stop that.") {
-			t.Fatal("a line naming the working persona moved her turn")
-		}
-		close(c.anika.release)
-		if err := <-c.turn; err != nil {
-			t.Fatal(err)
-		}
-	})
 	t.Run("provider keeps no shared history", func(t *testing.T) {
 		transcript := &recordedTranscript{}
 		waiting := &waitingBrain{started: make(chan struct{})}
@@ -552,7 +541,7 @@ func TestTurnIsNotMovedUnlessItCanBe(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.AdmitInput = admitPersona("anika", "Anika")
-		p.NamesOtherPersona = func(string) bool { return true }
+		p.MovesTurns = true
 		jobs := job.NewTable(t.Context())
 		defer jobs.Close()
 		NewAgency(p, jobs, nil, &config.Config{}, nil).Wire()
@@ -561,8 +550,8 @@ func TestTurnIsNotMovedUnlessItCanBe(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- p.RunTurnTextMode(ctx, "check the build") }()
 		<-waiting.started
-		if p.MoveTurnToBackground("Hey Obey, what time is it?") {
-			t.Fatal("a request on a provider without shared history was moved")
+		if err := p.OfferTurnMove("Hey Obey, what time is it?"); !errors.Is(err, errMoveUnsupported) {
+			t.Fatalf("a request on a provider without shared history: %v", err)
 		}
 		cancel()
 		if err := <-done; err == nil {
@@ -754,21 +743,17 @@ func TestMovedReplyWithAnImageLineAttachesTheImage(t *testing.T) {
 	}
 }
 
-// Whether a turn moves is decided on the turn's goroutine, which owns the
-// persona selector during the turn: the hook below shares unguarded state
-// with the turn's end. A move asked for while the turn streams, finishes or
-// has ended is answered promptly either way; a refused one leaves the turn
-// to finish.
+// Whether a turn moves is decided on the turn's goroutine: the hook below
+// shares unguarded state with the turn's end. A move asked for while the turn
+// streams, finishes or has ended is answered promptly either way, and one
+// asked for while it streams moves it.
 func TestMoveIsDecidedOnTheTurnsOwnGoroutine(t *testing.T) {
 	for i := range 20 {
 		c := newMovingConversation(t)
 		c.anika.steps, c.anika.gap = 5, time.Duration(i%4)*time.Millisecond
 		calls := 0
 		events.Subscribe(c.p.Events, func(events.ResponseReady) { calls++ })
-		c.p.NamesOtherPersona = func(input string) bool {
-			calls++
-			return strings.HasPrefix(input, "Hey Obey")
-		}
+		c.p.moves.accepted = func() { calls++ }
 		line := "Anika, keep going."
 		if i%2 == 1 {
 			line = "Hey Obey, what time is it?"
@@ -791,8 +776,8 @@ func TestMoveIsDecidedOnTheTurnsOwnGoroutine(t *testing.T) {
 				t.Fatalf("asking to move took %v", took)
 			}
 		}
-		if moved != (i%2 == 1) && !(i%2 == 1 && ended) {
-			t.Fatalf("line %q moved=%v", line, moved)
+		if !moved && !ended {
+			t.Fatalf("line %q neither moved the turn nor found it ended", line)
 		}
 		if moved {
 			if err := <-c.turn; err != nil {

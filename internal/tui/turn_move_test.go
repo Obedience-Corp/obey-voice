@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -119,7 +120,8 @@ func (b *workingPersona) holdErr() error {
 
 // twoPersonaChat is a real conversation screen over a pipeline whose Anika
 // persona works on held lines and whose Obey persona is selected by a line
-// starting "Hey Obey", as the persona selector does.
+// starting "Hey Obey". As the persona selector does, admission gives Anika a
+// fresh provider while her old one runs a moved request.
 type twoPersonaChat struct {
 	t            *testing.T
 	p            *pipeline.Pipeline
@@ -142,10 +144,15 @@ func newTwoPersonaChat(t *testing.T) *twoPersonaChat {
 	}
 	jobs := job.NewTable(ctx)
 	pipeline.NewAgency(c.p, jobs, nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil).Wire()
-	c.p.NamesOtherPersona = func(input string) bool { return strings.HasPrefix(input, "Hey Obey") }
+	c.p.MovesTurns = true
 	c.p.AdmitInput = func(_ context.Context, input string, _ bool) (pipeline.ResponseAdmission, error) {
-		if strings.HasPrefix(input, "Hey Obey") && c.p.Brain == brain.Provider(c.anika) {
+		switch {
+		case strings.HasPrefix(input, "Hey Obey") && c.p.Brain == brain.Provider(c.anika):
 			if err := c.p.ReplaceConversationBrain(c.obey, nil, &config.Config{AgentName: "Obey", ActivePersona: "obey"}, nil); err != nil {
+				return pipeline.ResponseAdmission{}, err
+			}
+		case c.p.LiveBrainBusy():
+			if err := c.p.ReplaceConversationBrain(newWorkingPersona(c.anika.reply), nil, &config.Config{AgentName: "Anika", ActivePersona: "anika"}, nil); err != nil {
 				return pipeline.ResponseAdmission{}, err
 			}
 		}
@@ -206,7 +213,7 @@ func (c *twoPersonaChat) reply(persona string) events.ResponseReady {
 	for {
 		select {
 		case e := <-c.replies:
-			if e.Envelope != nil && e.Envelope.PersonaID == persona && strings.TrimSpace(e.Response) != "" && !e.Interrupted {
+			if e.Envelope != nil && e.Envelope.PersonaID == persona && strings.TrimSpace(e.Response) != "" && !e.Interrupted && e.ContinuedAs == "" {
 				return e
 			}
 		case <-timeout:
@@ -309,9 +316,10 @@ func TestTypedMessageToAnotherPersonaLeavesTheWorkingTurnRunning(t *testing.T) {
 	c.waitView("Anika", "Found three files.")
 }
 
-// A message naming the persona who is working, or naming nobody, stops her
-// turn as before.
-func TestTypedMessageNotNamingAnotherPersonaStopsTheWorkingTurn(t *testing.T) {
+// A message to the persona who is working, even one telling her to stop,
+// moves her turn too: she answers it while her moved reply keeps going, and
+// what to do about that reply is her model's call.
+func TestTypedMessageToTheWorkingPersonaMovesHerTurn(t *testing.T) {
 	c := newTwoPersonaChat(t)
 	c.send("Anika, HOLD and check the build")
 	select {
@@ -320,20 +328,55 @@ func TestTypedMessageNotNamingAnotherPersonaStopsTheWorkingTurn(t *testing.T) {
 		t.Fatal("Anika's turn never started")
 	}
 	c.send("Anika, stop that.")
-	deadline := time.Now().Add(10 * time.Second)
-	for c.anika.holdErr() == nil {
-		if time.Now().After(deadline) {
-			t.Fatal("Anika's turn was not stopped")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 	if reply := c.reply("anika"); reply.Response != "Noted." {
 		t.Fatalf("Anika replied %q to the next message", reply.Response)
 	}
+	if err := c.anika.holdErr(); err != nil {
+		t.Fatalf("Anika's moved turn was stopped: %v", err)
+	}
+	close(c.anika.release)
 	select {
 	case finished := <-c.jobsFinished:
-		t.Fatalf("a job finished: %+v", finished)
-	default:
+		if finished.Envelope == nil || finished.Envelope.DisplayName != "Anika" || strings.TrimSpace(finished.Summary) != "Found three files." {
+			t.Fatalf("Anika's moved reply arrived as %+v", finished)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Anika's moved reply never arrived")
+	}
+}
+
+// moveRunner answers a move with err.
+type moveRunner struct {
+	capturingRunner
+	err error
+}
+
+func (r moveRunner) OfferTurnMove(string) error { return r.err }
+
+// A turn that cannot move is stopped, and the reason is shown; with no reply
+// being written there is nothing to explain.
+func TestTurnThatCannotMoveIsStoppedWithItsReason(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		notice string
+	}{
+		{job.ErrDisabled, "The reply was stopped: " + job.ErrDisabled.Error() + "."},
+		{pipeline.ErrNoTurnToMove, ""},
+	} {
+		bus := events.NewBus()
+		var notices []string
+		events.Subscribe(bus, func(e events.Info) { notices = append(notices, e.Message) })
+		m := sizedConversation(t, 100, 40)
+		m.deps = conversationDeps{runner: moveRunner{err: tc.err}, ctx: t.Context(), bus: bus}
+		stopped := false
+		m.turnState, m.turnCancel = turnTextRunning, func() { stopped = true }
+		m.beginTextBargeIn("Anika, how is it going?", true)
+		if !stopped || m.pendingMoved {
+			t.Fatalf("%v: stopped = %v, moved = %v", tc.err, stopped, m.pendingMoved)
+		}
+		if want := []string{tc.notice}; tc.notice == "" && len(notices) != 0 || tc.notice != "" && !slices.Equal(notices, want) {
+			t.Fatalf("%v: notices %q", tc.err, notices)
+		}
 	}
 }
 
