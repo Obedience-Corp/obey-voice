@@ -148,7 +148,11 @@ startup state, speaker-gate decision and `kept_ms`, how much microphone audio th
 next listen starts from. After a voice interruption outside the startup window
 the next listen keeps only the interrupting speech: from the detector's onset
 (at most 6 s back) plus `vad_pre_roll_ms`, and when the speech began in a pause
-the pre-roll stops at the end of playback plus the tail guard. With
+the pre-roll stops at the end of playback plus the tail guard (at least
+100 ms is kept so the first syllable survives). A gap of up to 400 ms between
+words does not move the onset. Speech heard in a pause that never tripped
+(near-miss) is kept the same way; without onset evidence it keeps what arrived
+after playback last stopped, less the tail guard. With
 `enrolled_only` the kept speech also starts no earlier than the speaker window
 that admitted the interruption, so reply echo that began the detector's run is
 not kept ahead of your words. Audio buffered before that, while the reply played

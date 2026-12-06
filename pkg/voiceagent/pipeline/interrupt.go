@@ -39,6 +39,9 @@ const (
 	bargeInStartupMinChunks = 3
 	// bargeInBufferSize is the capture subscription depth for the controller.
 	bargeInBufferSize = 8
+	// bargeInOnsetGapTolerance (in samples, 400 ms) lets a speech run that
+	// resumes after a short gap between words keep the earlier onset.
+	bargeInOnsetGapTolerance = audio.SampleRate * 4 / 10
 	// bargeInPauseTailGuardDefault skips capture chunks for a short window
 	// after playback stops, when Pipeline.BargeInTailGuard is unset (zero).
 	// Speaker echo keeps hitting the mic briefly after the player drains
@@ -200,6 +203,9 @@ type interruptController struct {
 	// armed but not playing — the near-miss evidence sawPauseSpeechWithin
 	// reports after the watcher goroutine has been joined.
 	lastPauseSpeech atomic.Int64
+	// pauseOnset is the onset evidence of the speech run behind the newest
+	// lastPauseSpeech, so near-miss retention can keep only that run.
+	pauseOnset atomic.Pointer[interruptRequest]
 }
 
 type interruptWatch struct {
@@ -299,6 +305,9 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		// samples heard after the tail guard of the current playback pause.
 		onsetSamples, quietSamples := 0, 0
 		preRollRoom, preRollBounded := 0, false
+		// Samples since the last speech frame: a run that restarts within
+		// bargeInOnsetGapTolerance keeps the earlier onset (a gap between words).
+		sinceSpeech := 0
 		emit := func(duringArm bool, frame audio.Frame) bool {
 			decision := c.speakerDecision()
 			if !decision.allowed {
@@ -337,8 +346,10 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			samples := frame.Samples
 			source.observe(frame, hasFrames)
 			if onsetSamples > 0 {
-				onsetSamples += len(samples)
+				// Frames this subscription dropped are still in the ring.
+				onsetSamples += len(samples) + int(frame.CaptureGap.SubscriptionDroppedSamples)
 			}
+			sinceSpeech += len(samples) + int(frame.CaptureGap.SubscriptionDroppedSamples)
 
 			// Thinking-phase barge-in is a separate product call (F3.4).
 			// Once the turn's first playback has armed the clock, collect
@@ -353,7 +364,7 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				collectedDuringArm = false
 				nearEndDuringArm = false
 				startupQualified = false
-				onsetSamples, quietSamples = 0, 0
+				onsetSamples, quietSamples, sinceSpeech = 0, 0, 0
 				c.vad.Clear()
 				continue
 			}
@@ -414,13 +425,22 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				} else if consecutiveSpeech > 0 || audibility.Audible() {
 					consecutiveSpeech++
 				}
-				if runStarting && consecutiveSpeech == 1 {
+				wordGap := onsetSamples > 0 && sinceSpeech-len(samples) <= bargeInOnsetGapTolerance
+				if runStarting && consecutiveSpeech == 1 && !wordGap {
 					onsetSamples = len(samples)
 					preRollBounded = !playing
 					preRollRoom = quietBefore
 				}
-				if audibility.Audible() && !gapStart.IsZero() && c.allowsInterrupt() {
-					c.lastPauseSpeech.Store(time.Now().UnixNano())
+				sinceSpeech = 0
+				if audibility.Audible() && !gapStart.IsZero() {
+					if decision := c.speakerDecision(); decision.allowed {
+						now := time.Now()
+						c.lastPauseSpeech.Store(now.UnixNano())
+						c.pauseOnset.Store(&interruptRequest{At: now, Source: interruptSourceEvidence{
+							OnsetSamples: onsetSamples, PreRollBounded: preRollBounded, PreRollRoom: preRollRoom,
+							VerdictWindowStart: decision.windowStart, CallbackSpans: slices.Clone(frame.CaptureSpans),
+						}})
+					}
 				}
 			}
 
@@ -477,6 +497,15 @@ func (c *interruptController) notePlaybackStart(at time.Time) {
 		at = time.Now()
 	}
 	c.playbackStart.CompareAndSwap(nil, &at)
+}
+
+// pauseSpeechOnset is the onset evidence for the newest near-miss pause
+// speech, nil when none was heard. Only meaningful after the watcher joined.
+func (c *interruptController) pauseSpeechOnset() *interruptRequest {
+	if c == nil {
+		return nil
+	}
+	return c.pauseOnset.Load()
 }
 
 // sawPauseSpeechWithin reports whether the watcher heard speech during a

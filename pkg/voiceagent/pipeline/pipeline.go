@@ -529,6 +529,10 @@ func (p *Pipeline) capturePreRoll() time.Duration {
 // windows), so a user whose first words waited on the gate keeps them.
 const bargeInOnsetMaxKeep = 6 * time.Second
 
+// bargeInMinPreRoll is kept before an onset even when the speech began right
+// at the end of the tail guard, so its first syllable is not cut.
+const bargeInMinPreRoll = 100 * time.Millisecond
+
 // retainInterruptedCapture keeps the interrupting speech for the next listen
 // and reports how much was kept (zero when the capture cannot be trimmed or a
 // yielded owner holds it). Outside the arm window nothing reads the mic while
@@ -577,7 +581,7 @@ func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) t
 		span = min(audio.SamplesDuration(req.Source.OnsetSamples), bargeInOnsetMaxKeep)
 	}
 	if req.Source.PreRollBounded {
-		preRoll = min(preRoll, audio.SamplesDuration(req.Source.PreRollRoom))
+		preRoll = min(preRoll, max(audio.SamplesDuration(req.Source.PreRollRoom), bargeInMinPreRoll))
 	}
 	anchor := req.At
 	if spans := req.Source.CallbackSpans; len(spans) > 0 && !spans[len(spans)-1].CallbackAt.IsZero() {
@@ -591,6 +595,30 @@ func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) t
 		lag = max(0, now.Sub(anchor))
 	}
 	return span + preRoll + lag
+}
+
+// retainPauseSpeech keeps near-miss pause speech for the next listen: speech
+// heard in a playback pause that never tripped. Like an interruption, only
+// that speech run is kept. Without onset evidence it keeps what arrived after
+// playback last stopped, less the tail guard. It reports the kept duration.
+func (p *Pipeline) retainPauseSpeech(ctrl *interruptController, metrics *turnMetrics, owned bool) time.Duration {
+	p.keepCapture.Store(true)
+	p.markEchoRisk(echoRiskKept)
+	retained, ok := p.Capture.(CaptureRetention)
+	if !ok || owned {
+		return 0
+	}
+	if onset := ctrl.pauseSpeechOnset(); onset != nil && onset.Source.OnsetSamples > 0 {
+		keep := interruptKeep(*onset, p.capturePreRoll(), time.Now())
+		retained.ResetKeeping(keep)
+		return keep
+	}
+	if metrics == nil || metrics.playbackComplete.IsZero() {
+		return 0
+	}
+	keep := time.Since(metrics.playbackComplete) - p.bargeInTailGuard()
+	retained.ResetKeeping(keep)
+	return max(keep, 0)
 }
 
 // dropReplySound trims the capture buffer to what arrived after a reply was
