@@ -89,18 +89,16 @@ func (m *conversationModel) handleSubmit() tea.Cmd {
 // beginTextBargeIn parks the draft, echoes it, and ends the in-flight voice or
 // text turn. A message typed while a reply is running moves that reply to the
 // background, where it keeps going; only a turn that cannot move is
-// cancelled, with the reason shown. handleVoiceTurnDone / handleTextTurnDone
-// dispatch the text when the turn returns.
+// cancelled, with the reason shown. The move is asked for off the update
+// loop, and moveAnsweredMsg settles it. handleVoiceTurnDone /
+// handleTextTurnDone dispatch the text when the turn returns.
 func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd {
 	chat := running && !isNonChatSubmit(text)
-	moved := false
+	var offer tea.Cmd
+	var answered *moveAnsweredMsg
 	if chat {
 		m.typedDuringTurn = text
-		err := m.moveTurn(text)
-		moved = err == nil
-		if err != nil && !errors.Is(err, pipeline.ErrNoTurnToMove) {
-			m.emit(events.Info{Message: "The reply was stopped: " + err.Error() + "."})
-		}
+		offer, answered = m.offerMove(text)
 	}
 	m.pendingInputRetry = false
 	m.pendingText = text
@@ -119,25 +117,70 @@ func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd 
 	if m.canCancelVoice != nil {
 		m.canCancelVoice.Store(false)
 	}
-	m.pendingMoved = moved
-	if moved {
-		return nil
+	m.pendingMoved = false
+	if offer != nil {
+		return offer
 	}
+	if answered != nil {
+		return m.handleMoveAnswered(*answered)
+	}
+	m.stopForBargeIn()
+	return nil
+}
+
+func (m *conversationModel) stopForBargeIn() {
 	if m.turnCancel != nil {
 		m.turnCancel()
 	}
 	m.stopRunnerPlayback(pipeline.StopSource{Name: "text_submit"})
-	return nil
 }
 
-// moveTurn asks the runner to move the running turn to the background for
-// text, and returns why it did not.
-func (m *conversationModel) moveTurn(text string) error {
+// moveAnsweredMsg is a running turn's answer to the move offered for typed
+// text: nil when it moved.
+type moveAnsweredMsg struct {
+	lifetime context.Context
+	offer    uint64
+	err      error
+}
+
+// offerMove asks the runner to move the running turn to the background for
+// text. When the turn would have to answer, it is asked off the update loop
+// and the returned command carries the answer; when the runner answers at
+// once, the answer is returned. A runner that cannot move turns returns
+// neither.
+func (m *conversationModel) offerMove(text string) (tea.Cmd, *moveAnsweredMsg) {
 	mover, ok := m.deps.runner.(interface{ OfferTurnMove(string) error })
 	if !ok {
-		return pipeline.ErrNoTurnToMove
+		return nil, nil
 	}
-	return mover.OfferTurnMove(text)
+	m.moveOffer++
+	m.moveAwaiting = true
+	offer, lifetime := m.moveOffer, m.deps.ctx
+	if waits, ok := m.deps.runner.(interface{ MoveOfferWaits() bool }); ok && !waits.MoveOfferWaits() {
+		return nil, &moveAnsweredMsg{lifetime: lifetime, offer: offer, err: mover.OfferTurnMove(text)}
+	}
+	return func() tea.Msg {
+		return moveAnsweredMsg{lifetime: lifetime, offer: offer, err: mover.OfferTurnMove(text)}
+	}, nil
+}
+
+// handleMoveAnswered settles a move offer still waiting: a moved turn keeps
+// running and returns by itself; any other is stopped, with the reason shown
+// when the move was refused.
+func (m *conversationModel) handleMoveAnswered(msg moveAnsweredMsg) tea.Cmd {
+	if msg.offer != m.moveOffer || !m.moveAwaiting || m.turnState != turnVoiceCanceling || m.pendingText == "" {
+		return nil
+	}
+	m.moveAwaiting = false
+	if msg.err == nil {
+		m.pendingMoved = true
+		return nil
+	}
+	if !errors.Is(msg.err, pipeline.ErrNoTurnToMove) {
+		m.emit(events.Info{Message: "The reply was stopped: " + msg.err.Error() + "."})
+	}
+	m.stopForBargeIn()
+	return nil
 }
 
 // cancelTurn cancels the running turn now; its done message decides what runs next.
@@ -366,8 +409,9 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 	m.turnState = turnIdle
 	// A message that moved the turn runs before captured speech, which would
 	// otherwise run on the moved reply's provider and stop it.
-	moved := m.pendingMoved
-	m.pendingMoved = false
+	// A move still unanswered may have been taken; the message runs first.
+	moved := m.pendingMoved || m.moveAwaiting
+	m.pendingMoved, m.moveAwaiting = false, false
 
 	if wasCanceling && m.pendingInputRetry {
 		m.pendingInputRetry = false
@@ -497,8 +541,9 @@ func (m *conversationModel) handleTextTurnDone(msg textTurnDoneMsg) tea.Cmd {
 	pending := m.pendingText
 	m.pendingText = ""
 	m.turnState = turnIdle
-	moved := m.pendingMoved
-	m.pendingMoved = false
+	// A move still unanswered may have been taken; the message runs first.
+	moved := m.pendingMoved || m.moveAwaiting
+	m.pendingMoved, m.moveAwaiting = false, false
 
 	if wasCanceling && m.pendingInputRetry {
 		m.pendingInputRetry = false

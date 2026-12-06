@@ -434,7 +434,7 @@ func (m *conversationModel) recoverTurnState() tea.Cmd {
 			m.turnCancel = nil
 		}
 		m.pendingText, m.typedDuringTurn = "", ""
-		m.pendingMoved = false
+		m.pendingMoved, m.moveAwaiting = false, false
 		m.pendingCompact = false
 		m.backgroundTurn, m.scheduledTurn = false, false
 		m.escStatus = ""

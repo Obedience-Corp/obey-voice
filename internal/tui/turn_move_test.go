@@ -402,16 +402,32 @@ func TestDroppedTypedMessageLeavesNoMark(t *testing.T) {
 	}
 }
 
-// moveRunner answers a move with err.
+// moveRunner answers a move with err once released, if it has a release.
 type moveRunner struct {
 	capturingRunner
-	err error
+	err     error
+	release chan struct{}
 }
 
-func (r moveRunner) OfferTurnMove(string) error { return r.err }
+func (r moveRunner) OfferTurnMove(string) error {
+	if r.release != nil {
+		<-r.release
+	}
+	return r.err
+}
+
+// settle runs the move offer cmd returns and hands its answer to m.
+func settle(m *conversationModel, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if msg, ok := cmd().(moveAnsweredMsg); ok {
+		m.handleMoveAnswered(msg)
+	}
+}
 
 // A turn that cannot move is stopped, and the reason is shown; with no reply
-// being written there is nothing to explain.
+// being written there is nothing to explain; one that moved keeps running.
 func TestTurnThatCannotMoveIsStoppedWithItsReason(t *testing.T) {
 	for _, tc := range []struct {
 		err    error
@@ -419,6 +435,7 @@ func TestTurnThatCannotMoveIsStoppedWithItsReason(t *testing.T) {
 	}{
 		{job.ErrDisabled, "The reply was stopped: " + job.ErrDisabled.Error() + "."},
 		{pipeline.ErrNoTurnToMove, ""},
+		{nil, ""},
 	} {
 		bus := events.NewBus()
 		var notices []string
@@ -427,13 +444,42 @@ func TestTurnThatCannotMoveIsStoppedWithItsReason(t *testing.T) {
 		m.deps = conversationDeps{runner: moveRunner{err: tc.err}, ctx: t.Context(), bus: bus}
 		stopped := false
 		m.turnState, m.turnCancel = turnTextRunning, func() { stopped = true }
-		m.beginTextBargeIn("Anika, how is it going?", true)
-		if !stopped || m.pendingMoved {
+		settle(&m, m.beginTextBargeIn("Anika, how is it going?", true))
+		if stopped != (tc.err != nil) || m.pendingMoved != (tc.err == nil) {
 			t.Fatalf("%v: stopped = %v, moved = %v", tc.err, stopped, m.pendingMoved)
 		}
 		if want := []string{tc.notice}; tc.notice == "" && len(notices) != 0 || tc.notice != "" && !slices.Equal(notices, want) {
 			t.Fatalf("%v: notices %q", tc.err, notices)
 		}
+	}
+}
+
+// Offering the move never holds up the screen: Enter returns at once while
+// the turn has yet to answer, and the turn is stopped only by the answer.
+// An answer that comes after the turn ended changes nothing.
+func TestMoveOfferDoesNotBlockTheScreen(t *testing.T) {
+	release := make(chan struct{})
+	m := sizedConversation(t, 100, 40)
+	m.deps = conversationDeps{runner: moveRunner{err: job.ErrDisabled, release: release}, ctx: t.Context(), bus: events.NewBus()}
+	stopped := 0
+	m.turnState, m.turnCancel = turnTextRunning, func() { stopped++ }
+	returned := make(chan tea.Cmd, 1)
+	go func() { returned <- m.beginTextBargeIn("Anika, how is it going?", true) }()
+	var cmd tea.Cmd
+	select {
+	case cmd = <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Enter waited for the turn to answer the move")
+	}
+	if stopped != 0 || cmd == nil {
+		t.Fatalf("stopped %d times before the answer", stopped)
+	}
+	close(release)
+	answer := cmd().(moveAnsweredMsg)
+	m.handleTextTurnDone(textTurnDoneMsg{})
+	m.handleMoveAnswered(answer)
+	if stopped != 0 {
+		t.Fatal("an answer after the turn ended stopped something")
 	}
 }
 

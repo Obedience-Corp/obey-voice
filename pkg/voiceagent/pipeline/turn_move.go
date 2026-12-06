@@ -143,6 +143,15 @@ func (p *Pipeline) OfferTurnMove(input string) error {
 	}
 }
 
+// MoveOfferWaits reports whether OfferTurnMove would wait for the running
+// turn to answer: a turn whose request can move is reading its model's reply.
+// Otherwise OfferTurnMove answers at once.
+func (p *Pipeline) MoveOfferWaits() bool {
+	p.moves.mu.Lock()
+	defer p.moves.mu.Unlock()
+	return p.moves.offer != nil && p.moves.offer.requests != nil
+}
+
 // MoveTurnToBackground is OfferTurnMove reporting only whether the turn moved.
 func (p *Pipeline) MoveTurnToBackground(input string) bool { return p.OfferTurnMove(input) == nil }
 
