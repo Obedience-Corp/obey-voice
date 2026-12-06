@@ -112,8 +112,12 @@ type interruptSourceEvidence struct {
 	// PreRollBounded is true when that run began while nothing was playing.
 	// Pre-roll before the onset then stops at playback end plus the tail
 	// guard: PreRollRoom samples were heard in between.
-	PreRollBounded      bool
-	PreRollRoom         int
+	PreRollBounded bool
+	PreRollRoom    int
+	// VerdictWindowStart is where the admitting speaker verdict's window
+	// began (enrolled_only). Speech before it was heard by windows the gate
+	// refused, so the kept onset span does not reach back past it.
+	VerdictWindowStart  time.Time
 	CallbackSequence    int64
 	CallbackSamples     int
 	CallbackSpans       []audio.CaptureSpan
@@ -248,8 +252,7 @@ func (c *interruptController) enabled() bool {
 // verdict source is configured. Anyone mode leaves the source nil. The same
 // policy gates pause retention so rejected echo cannot seed the next turn.
 func (c *interruptController) allowsInterrupt() bool {
-	allowed, _, _ := c.speakerDecision()
-	return allowed
+	return c.speakerDecision().allowed
 }
 
 // watch subscribes to capture and reports one barge-in request once sustained
@@ -297,21 +300,22 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		onsetSamples, quietSamples := 0, 0
 		preRollRoom, preRollBounded := 0, false
 		emit := func(duringArm bool, frame audio.Frame) bool {
-			allowed, gate, window := c.speakerDecision()
-			if !allowed {
+			decision := c.speakerDecision()
+			if !decision.allowed {
 				return false
 			}
 			source.DuringArm = duringArm
 			source.OnsetSamples = onsetSamples
 			source.PreRollBounded = preRollBounded
 			source.PreRollRoom = preRollRoom
+			source.VerdictWindowStart = decision.windowStart
 			source.CallbackSpans = slices.Clone(frame.CaptureSpans)
 			select {
 			case out <- interruptRequest{Reason: "barge_in", At: time.Now(), Source: source, Diagnostic: interruptDiagnostic{
-				SpeakerGate: gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
+				SpeakerGate: decision.gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
 				Audible: audibility.Audible(), StartupQualified: startupQualified,
 				NearEndDuringArm: nearEndDuringArm, Playing: c.playback.IsPlaying(),
-				VerdictWindowMS: window,
+				VerdictWindowMS: decision.windowMS,
 			}}:
 			default:
 			}

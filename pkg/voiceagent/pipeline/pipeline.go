@@ -567,8 +567,9 @@ func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback 
 	return keep
 }
 
-// interruptKeep is the onset span (bounded), the pre-roll before it and the
-// audio captured after the qualifying callback. Pre-roll that started in a
+// interruptKeep is the onset span (bounded, and in enrolled_only not older
+// than the admitting verdict's window), the pre-roll before it and the audio
+// captured after the qualifying callback. Pre-roll that started in a
 // playback pause never reaches back past playback end plus the tail guard.
 func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) time.Duration {
 	span := bargeInOnsetMaxKeep
@@ -581,6 +582,9 @@ func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) t
 	anchor := req.At
 	if spans := req.Source.CallbackSpans; len(spans) > 0 && !spans[len(spans)-1].CallbackAt.IsZero() {
 		anchor = spans[len(spans)-1].CallbackAt
+	}
+	if w := req.Source.VerdictWindowStart; !w.IsZero() && !anchor.IsZero() {
+		span = min(span, max(0, anchor.Sub(w)))
 	}
 	lag := time.Duration(0)
 	if !anchor.IsZero() {

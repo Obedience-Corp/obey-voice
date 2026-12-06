@@ -27,39 +27,49 @@ type interruptDiagnostic struct {
 	VerdictWindowMS *int64 `json:"verdict_window_after_playback_ms,omitempty"`
 }
 
+// speakerGate is one speaker-policy decision. windowStart and windowMS
+// describe the consulted verdict's analysis window when it had one.
+type speakerGate struct {
+	allowed     bool
+	gate        string
+	windowStart time.Time
+	windowMS    *int64
+}
+
 // Enrolled-only requires a fresh positive match from a window that began after
 // the reply started playing: an earlier window heard the user's last question,
 // not the sound that tripped the detector. Missing recognition must not admit
-// playback echo as a human interruption. A nil source is anyone mode. The
-// returned offset is the verdict window's start relative to playback start.
-func (c *interruptController) speakerDecision() (bool, string, *int64) {
+// playback echo as a human interruption. A nil source is anyone mode.
+func (c *interruptController) speakerDecision() speakerGate {
 	if c.speakerVerdict == nil {
-		return true, "not_configured", nil
+		return speakerGate{allowed: true, gate: "not_configured"}
 	}
 	v := c.speakerVerdict()
 	if !v.Healthy {
-		return false, "unhealthy", nil
+		return speakerGate{gate: "unhealthy"}
 	}
 	if !v.HasVerdict {
-		return false, "no_verdict", nil
+		return speakerGate{gate: "no_verdict"}
 	}
 	if v.At.IsZero() || (c.verdictMaxAge > 0 && time.Since(v.At) > c.verdictMaxAge) {
-		return false, "stale", nil
+		return speakerGate{gate: "stale"}
 	}
 	started := c.playbackStart.Load()
 	if started == 0 || v.WindowStart.IsZero() {
-		return false, "before_playback", nil
+		return speakerGate{gate: "before_playback"}
 	}
 	after := v.WindowStart.Sub(time.Unix(0, started))
 	ms := after.Milliseconds()
-	offset := &ms
-	if after < 0 {
-		return false, "before_playback", offset
+	result := speakerGate{windowStart: v.WindowStart, windowMS: &ms}
+	switch {
+	case after < 0:
+		result.gate = "before_playback"
+	case v.Enrolled:
+		result.allowed, result.gate = true, "enrolled"
+	default:
+		result.gate = "not_enrolled"
 	}
-	if v.Enrolled {
-		return true, "enrolled", offset
-	}
-	return false, "not_enrolled", offset
+	return result
 }
 
 func traceInterrupt(req interruptRequest, id events.ResponseEnvelope) {

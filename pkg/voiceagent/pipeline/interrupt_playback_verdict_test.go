@@ -35,17 +35,17 @@ func TestSpeakerDecisionRequiresWindowAfterPlaybackStart(t *testing.T) {
 		if !tc.start.IsZero() {
 			c.notePlaybackStart(tc.start)
 		}
-		allowed, gate, offset := c.speakerDecision()
-		if allowed != tc.allowed || gate != tc.gate {
-			t.Errorf("%s: decision = %v %q, want %v %q", tc.name, allowed, gate, tc.allowed, tc.gate)
+		d := c.speakerDecision()
+		if d.allowed != tc.allowed || d.gate != tc.gate {
+			t.Errorf("%s: decision = %v %q, want %v %q", tc.name, d.allowed, d.gate, tc.allowed, tc.gate)
 		}
-		if tc.offset != 0 && (offset == nil || *offset != tc.offset) {
-			t.Errorf("%s: offset = %v, want %d", tc.name, offset, tc.offset)
+		if tc.offset != 0 && (d.windowMS == nil || *d.windowMS != tc.offset || !d.windowStart.Equal(tc.window)) {
+			t.Errorf("%s: window = %v %v, want %d", tc.name, d.windowStart, d.windowMS, tc.offset)
 		}
 	}
 	anyone := &interruptController{}
-	if allowed, gate, offset := anyone.speakerDecision(); !allowed || gate != "not_configured" || offset != nil {
-		t.Fatalf("anyone mode decision = %v %q %v, want unchanged", allowed, gate, offset)
+	if d := anyone.speakerDecision(); !d.allowed || d.gate != "not_configured" || d.windowMS != nil || !d.windowStart.IsZero() {
+		t.Fatalf("anyone mode decision = %+v, want unchanged", d)
 	}
 }
 
@@ -185,5 +185,55 @@ func TestStartupQualifiedTripWaitsForAVerdictFromTheReply(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("startup speech never tripped once a verdict from the reply landed")
+	}
+}
+
+// enrolled_only: reply echo can start the detector's speech run while the
+// gate refuses every verdict, then the user's own window admits it. The kept
+// span starts at that window, not at the echo that began the run.
+func TestEnrolledOnlyKeepStartsAtTheAdmittingWindow(t *testing.T) {
+	capture := newFakeCapture()
+	playing := &alwaysPlaying{}
+	playing.playing.Store(true)
+	played := time.Now().Add(-time.Second)
+	var userWindow atomic.Int64
+	c := newTestController(capture, &fakeVAD{}, playing, bargeInMinSpeechChunks)
+	c.verdictMaxAge = time.Second
+	c.notePlaybackStart(played)
+	c.speakerVerdict = func() SpeakerVerdict {
+		v := SpeakerVerdict{Healthy: true, HasVerdict: true, At: time.Now(), WindowStart: time.Now()}
+		if at := userWindow.Load(); at != 0 {
+			v.Enrolled, v.WindowStart = true, time.Unix(0, at)
+		}
+		return v
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out := c.watch(ctx, armedNow())
+
+	const chunk = 1600
+	for range 20 { // 2 s of echo the detector calls speech
+		capture.Publish(filled(chunk, 0.9))
+		time.Sleep(3 * time.Millisecond)
+	}
+	select {
+	case <-out:
+		t.Fatal("refused verdicts let echo interrupt")
+	case <-time.After(50 * time.Millisecond):
+	}
+	userWindow.Store(time.Now().Add(-300 * time.Millisecond).UnixNano())
+	capture.Publish(filled(chunk, 0.9))
+	var req interruptRequest
+	select {
+	case req = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the user's enrolled window did not admit the interruption")
+	}
+	if req.Source.OnsetSamples < 20*chunk {
+		t.Fatalf("onset span %d samples; the run should have started in the echo", req.Source.OnsetSamples)
+	}
+	keep := interruptKeep(req, 0, req.At)
+	if keep < 300*time.Millisecond || keep > 450*time.Millisecond {
+		t.Fatalf("kept %v, want from the admitting window (about 300ms), not the 2s echo run", keep)
 	}
 }

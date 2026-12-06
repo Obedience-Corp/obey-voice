@@ -148,8 +148,11 @@ startup state, speaker-gate decision and `kept_ms`, how much microphone audio th
 next listen starts from. After a voice interruption outside the startup window
 the next listen keeps only the interrupting speech: from the detector's onset
 (at most 6 s back) plus `vad_pre_roll_ms`, and when the speech began in a pause
-the pre-roll stops at the end of playback plus the tail guard. Audio buffered
-while the reply played or while tools ran is dropped. With `barge_in_speakers=enrolled_only`,
+the pre-roll stops at the end of playback plus the tail guard. With
+`enrolled_only` the kept speech also starts no earlier than the speaker window
+that admitted the interruption, so reply echo that began the detector's run is
+not kept ahead of your words. Audio buffered before that, while the reply played
+or while tools ran, is dropped. With `barge_in_speakers=enrolled_only`,
 automatic interruption and pause-audio retention require a healthy, fresh enrolled
 match from an analysis window that began after the reply started playing; a
 window that began earlier heard your question, not the interrupting sound, and is
