@@ -2,6 +2,7 @@ package brain
 
 import (
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -115,13 +116,37 @@ func routerToolsForSession(policy RouterToolsPolicy, catalog []skills.Skill, tie
 
 const backgroundWorkTool = "start_background_work"
 
-// backgroundWorkClosed answers a background-work call made after the turn ran
-// a tool that may have changed something: a worker given the request would
-// run it again.
-const backgroundWorkClosed = "error: background work is not available for the rest of this turn, because this turn already ran a tool that may have changed something and a worker would repeat it. Finish the request here."
+// backgroundWorkClosed answers a background-work call with no task made after
+// the turn ran a tool that may have changed something: a worker given only the
+// request would run it again. A call with a task is handed off, and the worker
+// is told what already ran.
+const backgroundWorkClosed = "error: background work needs a task now, because this turn already ran a tool that may have changed something. Call start_background_work again with a task that says what is already done and what is left, or finish the request here."
 
-// The worker receives the original request and its conversation context. Offer
-// ownership while the task can still be run without repeating side effects.
+// ranCredential catches credentials redactToolText's word match misses inside
+// longer names, such as GITHUB_TOKEN=... or ?access_token=... in a command or
+// URL a worker brief repeats.
+var ranCredential = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_.-]*\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s&;,'"]+)`)
+
+// ranLine is one executed call as a worker's brief lists it, marked when it
+// failed. A read-only look (listing, reading, viewing) or a todo change is not
+// listed: the worker may need to look again, and its results are not passed on.
+func ranLine(call api.ToolCall, result string) string {
+	name := strings.TrimSpace(call.Function.Name)
+	if name == todoToolName || onlyLocalInspection([]api.ToolCall{call}) {
+		return ""
+	}
+	line := strings.TrimSpace(name + " " + ranCredential.ReplaceAllString(redactToolText(toolArgSummary(call), 0), `$1[redacted]`))
+	line = skills.TruncateRunes(line, 200)
+	if strings.HasPrefix(strings.TrimSpace(result), "error") {
+		line += " (failed)"
+	}
+	return line
+}
+
+// canHandOff reports whether this turn may hand work to a worker. Before the
+// turn runs a tool that may change something, any hand-off goes; after one,
+// only a start_background_work call with a written task, whose worker is told
+// what already ran.
 func (opts StreamOptions) canHandOff() bool {
 	return opts.BackgroundWorker && opts.ToolsEnabled && opts.RouterToolsPolicy == RouterToolsDirect &&
 		!opts.Background && !opts.AgentContinuation && opts.Discussion == nil && !opts.OmitTurnInstruction && !opts.TransientHistory && !opts.RetryInput
@@ -138,7 +163,7 @@ var tierCriteria = map[config.WorkerTierName]string{
 // withBackgroundWork offers the hand-off. With more than one worker tier
 // enabled the persona picks the tier; with one, that tier takes the work.
 func withBackgroundWork(tools api.Tools, tiers *WorkerTierAvailability) api.Tools {
-	description := "Start a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running commands, or an explicit request to work in the background. Use direct tools for quick local operations. Write the worker's task yourself; it also sees the user's words and the recent conversation."
+	description := "Start a background worker so the conversation can continue. Choose this for multi-step investigations, downloads, long-running or waiting commands, or an explicit request to work in the background. Use direct tools for quick local operations. Write the worker's task yourself; it also sees the user's words and the recent conversation. If you already ran tools in this turn, say in the task what is done and what is left."
 	properties := map[string]api.ToolProperty{
 		"task": {Type: api.PropertyType{"string"}, Description: "What the worker should do, written as an instruction to it, with the details it needs."},
 	}

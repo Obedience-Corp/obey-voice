@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -101,7 +102,7 @@ func TestHandleRouteNotifiesOnRouteOncePerCall(t *testing.T) {
 			if len(routed) != 1 {
 				t.Fatalf("OnRoute calls = %d, want 1: %+v", len(routed), routed)
 			}
-			if routed[0] != d {
+			if !reflect.DeepEqual(routed[0], d) {
 				t.Fatalf("OnRoute = %+v, want %+v", routed[0], d)
 			}
 		})

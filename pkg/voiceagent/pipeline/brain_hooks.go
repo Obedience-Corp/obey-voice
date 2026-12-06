@@ -238,7 +238,7 @@ func (p *Pipeline) routedSpeechContext(ctx context.Context, metrics *turnMetrics
 func (p *Pipeline) completeRoutedTurn(ctx context.Context, turn *turnConductor, metrics *turnMetrics, transcript string, kind RouteKind, source string) error {
 	decision := RouteDecision{Kind: kind, Transcript: transcript, Source: source}
 	if metrics != nil {
-		decision.Tier, decision.ReasonCode, decision.Task = metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task
+		decision.Tier, decision.ReasonCode, decision.Task, decision.Ran = metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task, metrics.route.Ran
 	}
 	metrics.recording.takeRoute()
 	var replyParts []string

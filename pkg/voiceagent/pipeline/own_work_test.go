@@ -1106,3 +1106,21 @@ func TestSpawnGivesTheWorkerTheTaskThePersonaWrote(t *testing.T) {
 		t.Fatalf("briefs = %q", briefs)
 	}
 }
+
+// A late hand-off's worker is told what the persona already ran.
+func TestLateSpawnTellsTheWorkerWhatAlreadyRan(t *testing.T) {
+	h := newOwnHarness(t, claudePersona(), nil)
+	metrics := newTurnMetrics()
+	metrics.response = events.ResponseEnvelope{ResponseID: "response-1", PersonaID: "mira", DisplayName: "Mira"}
+	h.a.HandleRoute(context.Background(), h.p.newTurnConductor(metrics), metrics, RouteDecision{Kind: RouteSpawn, Transcript: "Render the clips.", Task: "The models are downloaded. Render the four clips.", Ran: []string{"run_command download models"}, Source: "test"})
+	h.awaitFinished(t)
+	var briefs []string
+	for _, w := range []*recordingWorker{h.own, h.configured} {
+		w.mu.Lock()
+		briefs = append(briefs, w.briefs...)
+		w.mu.Unlock()
+	}
+	if len(briefs) != 1 || !strings.Contains(briefs[0], "- run_command download models\n") || !strings.Contains(briefs[0], "Do not run them again") {
+		t.Fatalf("briefs = %q", briefs)
+	}
+}

@@ -846,6 +846,15 @@ round after looking around, also goes to the lowest enabled tier. The job is
 admitted on that tier like any other: its assignment, its limits, and the tier
 shown in `/workers`.
 
+The persona can hand off at any point in a turn. Until it runs a tool that may
+change something (anything but listing, reading files or skills, and viewing a
+picture), any hand-off goes. After one, only a `start_background_work` call
+with a written `task` is taken: the worker's brief lists the calls the turn
+already ran and tells it not to run them again, and any other call made beside
+the hand-off is left to the worker. A call with no task is refused, and the
+persona can call again with one or finish the work itself. The tool stays
+offered for the whole turn, so the request prefix does not change.
+
 The optional work decision ([decision routing](decision-routing.md)) never
 hands a request to a worker before the persona reads it. On these turns it is
 not asked at all.

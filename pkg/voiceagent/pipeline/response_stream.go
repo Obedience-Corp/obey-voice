@@ -770,7 +770,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 				metrics.jobControl, metrics.controlSpoken = result.JobControl, repair == nil || !repair.spawn
 			}
 			if repair != nil && result.Route != "" {
-				metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task = result.RouteTier, result.RouteReasonCode, result.RouteTask
+				metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task, metrics.route.Ran = result.RouteTier, result.RouteReasonCode, result.RouteTask, result.RouteRan
 				repair.applyBrainRoute(result.Route)
 				// What the persona said before a job control was spoken as it
 				// streamed and finishes; the host's line follows it.
@@ -994,7 +994,7 @@ func (p *Pipeline) observeStreamText(ctx context.Context, stream *brain.Stream, 
 func (p *Pipeline) collectTextStream(ctx context.Context, cancel context.CancelFunc, stream *brain.Stream, metrics *turnMetrics) (string, string, error) {
 	if p.Native != nil {
 		reply, result, err := p.collectNativeReply(ctx, cancel, stream, metrics)
-		metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task = result.RouteTier, result.RouteReasonCode, result.RouteTask
+		metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task, metrics.route.Ran = result.RouteTier, result.RouteReasonCode, result.RouteTask, result.RouteRan
 		if err == nil && result.Err != nil {
 			metrics.degraded = true
 			p.emit(events.Error{Stage: "brain", Message: result.Err.Error()})
@@ -1033,7 +1033,7 @@ func (p *Pipeline) collectTextStream(ctx context.Context, cancel context.CancelF
 
 	select {
 	case res := <-stream.Done:
-		metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task = res.RouteTier, res.RouteReasonCode, res.RouteTask
+		metrics.route.Tier, metrics.route.ReasonCode, metrics.route.Task, metrics.route.Ran = res.RouteTier, res.RouteReasonCode, res.RouteTask, res.RouteRan
 		metrics.jobControl = res.JobControl
 		if err := ctx.Err(); err != nil {
 			// The turn stopped this request, so what it read was cut short

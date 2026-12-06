@@ -47,7 +47,10 @@ type RouteDecision struct {
 	Transcript string
 	// Task is the worker task the persona wrote; empty means the worker
 	// works from Transcript.
-	Task   string
+	Task string
+	// Ran lists the tool calls the persona ran in this turn before it handed
+	// the rest off.
+	Ran    []string
 	Source string // "phrase", "repair"
 }
 

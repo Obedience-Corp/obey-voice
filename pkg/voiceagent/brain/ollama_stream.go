@@ -125,6 +125,13 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 
 		rounds := newToolRounds(o.cfg, opts)
 		workerAvailable := opts.canHandOff()
+		// lateHandOff keeps a hand-off with a written task open after the
+		// turn ran a tool that may have changed something: the worker is
+		// told what already ran and continues from there.
+		lateHandOff := workerAvailable
+		// ran lists the calls this turn executed that may have changed
+		// something, for a late hand-off.
+		var ran []string
 		// With job control on, the call ends the turn wherever it appears;
 		// the host decides what it does.
 		var endAt []string
@@ -153,6 +160,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		for i := 0; ; i++ {
 			finalAnswer, finalInstruction := rounds.final(ctx, i)
 			handoff := workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
+			lateOpen := lateHandOff && !workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
 			var tools api.Tools
 			offer := false
 			if opts.ToolsEnabled && !routedChat && !finalAnswer {
@@ -485,8 +493,18 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 						kind = "spawn"
 					}
 				}
+				// Every other call in a late hand-off's round is left to the
+				// worker; none of them runs here.
+				late := kind == "" && lateOpen && workOffered && callsTool(work, backgroundWorkTool) && routeTask(work) != ""
+				if late {
+					kind = "spawn"
+				}
 				if kind != "" {
-					done <- o.finishStreamRoute(sess, toolCalls, kind, jsonRouting, exchanged)
+					result := o.finishStreamRoute(sess, toolCalls, kind, jsonRouting, exchanged)
+					if late {
+						result.RouteRan = ran
+					}
+					done <- result
 					return
 				}
 				if sess.routerPolicy == RouterToolsRouteOnly && hasRouteCall(toolCalls) {
@@ -527,6 +545,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					result := backgroundWorkClosed
 					if tc.Function.Name != backgroundWorkTool {
 						result = sess.execute(ctx, o.workDir, tc)
+						if line := ranLine(tc, result); line != "" {
+							ran = append(ran, line)
+						}
 					}
 					results = append(results, result)
 					if sess.limitErr != nil {

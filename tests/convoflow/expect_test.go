@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
@@ -187,7 +188,7 @@ func TestRouteExpectsAreScopedToTheTurn(t *testing.T) {
 	d := pipeline.RouteDecision{Kind: pipeline.RouteJobStatus, Source: "phrase"}
 	rec.route(d)
 	got, ok := rec.lastRouteSince(mark)
-	if !ok || got != d {
+	if !ok || !reflect.DeepEqual(got, d) {
 		t.Fatalf("lastRouteSince = %+v, %v", got, ok)
 	}
 	if err := evalExpect(Expectation{RouteKind: "job.status"}, rec, turnState{route: &got}); err != nil {
