@@ -55,10 +55,10 @@ func (c *interruptController) speakerDecision() speakerGate {
 		return speakerGate{gate: "stale"}
 	}
 	started := c.playbackStart.Load()
-	if started == 0 || v.WindowStart.IsZero() {
+	if started == nil || v.WindowStart.IsZero() {
 		return speakerGate{gate: "before_playback"}
 	}
-	after := v.WindowStart.Sub(time.Unix(0, started))
+	after := v.WindowStart.Sub(*started)
 	ms := after.Milliseconds()
 	result := speakerGate{windowStart: v.WindowStart, windowMS: &ms}
 	switch {

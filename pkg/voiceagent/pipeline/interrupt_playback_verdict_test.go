@@ -54,8 +54,8 @@ func TestNotePlaybackStartKeepsTheFirstPlayback(t *testing.T) {
 	first := time.Now().Add(-time.Minute)
 	c.notePlaybackStart(first)
 	c.notePlaybackStart(time.Now())
-	if got := c.playbackStart.Load(); got != first.UnixNano() {
-		t.Fatalf("playback start moved to a later sentence: %v", time.Unix(0, got))
+	if got := c.playbackStart.Load(); got == nil || !got.Equal(first) {
+		t.Fatalf("playback start moved to a later sentence: %v", got)
 	}
 	var nilController *interruptController
 	nilController.notePlaybackStart(time.Now())

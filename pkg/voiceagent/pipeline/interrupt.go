@@ -192,9 +192,9 @@ type interruptController struct {
 	// Set, it gates a trip through allowsInterrupt (D7).
 	speakerVerdict func() SpeakerVerdict
 	verdictMaxAge  time.Duration
-	// playbackStart is the UnixNano of the turn's first playback, zero until
+	// playbackStart is the turn's first playback start (monotonic), nil until
 	// then; speaker verdicts must come from windows that began after it.
-	playbackStart atomic.Int64
+	playbackStart atomic.Pointer[time.Time]
 
 	// lastPauseSpeech is the UnixNano of the newest speech chunk heard while
 	// armed but not playing — the near-miss evidence sawPauseSpeechWithin
@@ -476,7 +476,7 @@ func (c *interruptController) notePlaybackStart(at time.Time) {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	c.playbackStart.CompareAndSwap(0, at.UnixNano())
+	c.playbackStart.CompareAndSwap(nil, &at)
 }
 
 // sawPauseSpeechWithin reports whether the watcher heard speech during a
