@@ -60,6 +60,12 @@ func (m settingsModel) toolRows() []settingRow {
 			run:  toggle(toolRowMouse),
 		},
 		{
+			key: "tui_vim_enabled", name: "Vim input", kind: rowToggle,
+			value: onOff(cfg.TUIVimEnabled), applies: appliesNextConversation,
+			help: "Start each conversation with modal Vim editing. /vim still toggles it for one conversation.",
+			run:  func(m *settingsModel) tea.Cmd { return m.toggleVimInput() },
+		},
+		{
 			key: "talk_hotkey_enabled", name: "Talk key", kind: rowToggle,
 			value: onOff(cfg.TalkHotkeyEnabled), applies: appliesNextConversation,
 			help: "A system-wide key that opens the microphone.",
@@ -119,6 +125,17 @@ func (m *settingsModel) toggleTimers() tea.Cmd {
 	}
 	m.cfg.VoiceTimers = value
 	m.message = fmt.Sprintf("Timers and reminders %s; applies to the next conversation", enabledLabel(value))
+	return nil
+}
+
+func (m *settingsModel) toggleVimInput() tea.Cmd {
+	value := !m.cfg.TUIVimEnabled
+	if err := m.save("tui_vim_enabled", value); err != nil {
+		m.message = fmt.Sprintf("Failed to save Vim input: %v", err)
+		return nil
+	}
+	m.cfg.TUIVimEnabled = value
+	m.message = fmt.Sprintf("Vim input %s; applies to the next conversation", enabledLabel(value))
 	return nil
 }
 

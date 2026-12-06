@@ -50,7 +50,7 @@ func TestToolsTabListsTheTalkKey(t *testing.T) {
 func TestTalkKeyToggleSaves(t *testing.T) {
 	saved := map[string]any{}
 	m := talkSettings(t, &config.Config{TalkHotkeyEnabled: true}, saved)
-	m.cursor = toolRowTalkKey
+	toolRowNamed(t, &m, "Talk key")
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if saved["talk_hotkey_enabled"] != false || m.cfg.TalkHotkeyEnabled {
 		t.Fatalf("saved = %v, cfg = %v; want the key turned off", saved, m.cfg.TalkHotkeyEnabled)
@@ -63,7 +63,7 @@ func TestTalkKeyToggleSaves(t *testing.T) {
 func TestTalkKeyModeCyclesThroughEveryMode(t *testing.T) {
 	saved := map[string]any{}
 	m := talkSettings(t, &config.Config{TalkHotkeyEnabled: true, TalkHotkeyMode: "hold"}, saved)
-	m.cursor = toolRowTalkMode
+	toolRowNamed(t, &m, "Talk key mode")
 	for _, want := range []string{"toggle", "automatic", "hold"} {
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		if saved["talk_hotkey_mode"] != want || m.cfg.TalkHotkeyMode != want {
@@ -78,7 +78,7 @@ func TestTalkKeyModeCyclesThroughEveryMode(t *testing.T) {
 func TestTalkKeyComboEditorSavesTheCanonicalSpelling(t *testing.T) {
 	saved := map[string]any{}
 	m := talkSettings(t, &config.Config{TalkHotkeyEnabled: true}, saved)
-	m.cursor = toolRowTalkCombo
+	toolRowNamed(t, &m, "Talk key combo")
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.edit.kind != editTalkHotkey {
 		t.Fatalf("enter on the combo row opened %v, want the combo editor", m.edit.kind)
@@ -110,7 +110,7 @@ func TestTalkKeyComboEditorSavesTheCanonicalSpelling(t *testing.T) {
 func TestTalkKeyComboEditorRefusesWhatTheConversationWould(t *testing.T) {
 	saved := map[string]any{}
 	m := talkSettings(t, &config.Config{TalkHotkeyEnabled: true}, saved)
-	m.cursor = toolRowTalkCombo
+	toolRowNamed(t, &m, "Talk key combo")
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = typeTalkCombo(t, m, "shift+a")
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})

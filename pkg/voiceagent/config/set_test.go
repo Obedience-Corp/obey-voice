@@ -639,6 +639,7 @@ func TestSetKeyFileRefusesManagedKeysWithTheRightCommand(t *testing.T) {
 		{"persona", "ada", "`obey-voice persona use`"},
 		// The verb already names samantha; the message must not say it twice.
 		{"tui_mouse_enabled", "true", "`obey-voice TUI`"},
+		{"tui_vim_enabled", "true", "`obey-voice TUI`"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
@@ -671,12 +672,15 @@ func TestSetKeyFileValueWritesManagedKeysForTheirOwners(t *testing.T) {
 	if _, err := SetKeyFileValue("tui_mouse_enabled", true); err != nil {
 		t.Fatalf("the TUI cannot write its own key: %v", err)
 	}
+	if _, err := SetKeyFileValue("tui_vim_enabled", true); err != nil {
+		t.Fatalf("the TUI cannot write tui_vim_enabled: %v", err)
+	}
 	if _, err := SetKeyFileValue("active_persona", "ada"); err != nil {
 		t.Fatalf("persona use cannot write its own key: %v", err)
 	}
 
 	got := readConfig(t, path)
-	for _, want := range []string{"tui_mouse_enabled: true", "active_persona: ada"} {
+	for _, want := range []string{"tui_mouse_enabled: true", "tui_vim_enabled: true", "active_persona: ada"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
@@ -685,8 +689,8 @@ func TestSetKeyFileValueWritesManagedKeysForTheirOwners(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadRaw: %v", err)
 	}
-	if !cfg.TUIMouseEnabled || cfg.ActivePersona != "ada" {
-		t.Errorf("values did not round-trip: mouse=%v persona=%q", cfg.TUIMouseEnabled, cfg.ActivePersona)
+	if !cfg.TUIMouseEnabled || !cfg.TUIVimEnabled || cfg.ActivePersona != "ada" {
+		t.Errorf("values did not round-trip: mouse=%v vim=%v persona=%q", cfg.TUIMouseEnabled, cfg.TUIVimEnabled, cfg.ActivePersona)
 	}
 }
 

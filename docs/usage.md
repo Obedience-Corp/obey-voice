@@ -534,12 +534,18 @@ while drafting, at the cost of needing **option** (iTerm2), **fn**
 select — turn on **Settings → Tools → Mouse scroll** (or set
 `tui_mouse_enabled: true`).
 
-`/vim` enables modal composer editing (`/vim off` disables it). The input label
-and footer change with the active mode. In NORMAL mode, use `i`/`a`/`I`/`A` to
+`/vim` enables modal composer editing (`/vim off` disables it) for the current
+conversation. To start every new conversation in vim mode, turn on
+**Settings → Tools → Vim input** (or set `tui_vim_enabled: true`); new
+conversations then open in NORMAL. The input label shows the active mode, and
+the footer keeps the same status chips and `Ctrl` shortcuts as plain input,
+with the editing hints swapped for the mode's own (`Ctrl+R` is redo in vim mode,
+so the footer does not offer it for recording). In NORMAL mode, use `i`/`a`/`I`/`A` to
 enter INSERT, `h`/`j`/`k`/`l` and `w`/`b` to move, `x`/`D`/`dd` to delete,
 `o`/`O` to open lines, `u` to undo, and `Enter` to send. `Esc` returns from
 INSERT to NORMAL and clears a pending key such as `d`. In NORMAL with nothing
-pending, `Esc` stops a running reply.
+pending, `Esc` stops a running reply; from INSERT, VISUAL or a pending key it
+takes `Esc` twice, and the input label says `esc esc to stop`.
 
 The **Speakers** section holds chat speaker labels, your display name, and
 every enrolled voice — **Register your voice** for you, **Enroll another

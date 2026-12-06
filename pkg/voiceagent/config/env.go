@@ -123,6 +123,7 @@ var envBindings = map[string]string{
 	"voice_frontend":              "VOICE_FRONTEND",
 	"voice_frontend_ns_level":     "VOICE_FRONTEND_NS_LEVEL",
 	"tui_mouse_enabled":           "TUI_MOUSE_ENABLED",
+	"tui_vim_enabled":             "TUI_VIM_ENABLED",
 	"calibre_enabled":             "CALIBRE_ENABLED",
 	"calibre_library_path":        "CALIBRE_LIBRARY_PATH",
 	"calibredb_binary":            "CALIBREDB_BINARY",

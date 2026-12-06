@@ -300,6 +300,11 @@ func hiddenKeys() []KeySpec {
 			Help: "Set from the terminal app; it has no effect on this Mac app.", ManagedBy: "obey-voice TUI",
 		},
 		{
+			Key: "tui_vim_enabled", Type: TypeBool, Default: false,
+			Group: GroupHidden, Title: "TUI Vim input",
+			Help: "Set from the terminal app; it has no effect on this Mac app.", ManagedBy: "obey-voice TUI",
+		},
+		{
 			// Superseded by voice_frontend (D8), but still read: an unmigrated
 			// config.yaml's true/false here decides voice_frontend's effective
 			// value (nlms/off) whenever the new key is absent. Stays editable —

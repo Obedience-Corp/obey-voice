@@ -3145,6 +3145,21 @@
       "managed_by": "obey-voice TUI"
     },
     {
+      "key": "tui_vim_enabled",
+      "type": "bool",
+      "default": false,
+      "allows_empty": false,
+      "group": "hidden",
+      "title": "TUI Vim input",
+      "help": "Set from the terminal app; it has no effect on this Mac app.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "TUI_VIM_ENABLED",
+      "editable": false,
+      "managed_by": "obey-voice TUI"
+    },
+    {
       "key": "voice_frontend_enabled",
       "type": "bool",
       "default": false,

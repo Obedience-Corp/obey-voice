@@ -282,8 +282,8 @@ func TestComposerLabelNamesEscOnlyWhenItStops(t *testing.T) {
 		t.Fatalf("responding label lacks the Esc hint:\n%s", view)
 	}
 	m.vim.enabled, m.vim.mode = true, vimInsert
-	if view := stripANSI(m.View()); strings.Contains(view, hint) {
-		t.Fatalf("vim INSERT label offers Esc as stop:\n%s", view)
+	if view := stripANSI(m.View()); !strings.Contains(view, "interrupt, esc esc to stop") {
+		t.Fatalf("vim INSERT label does not say Esc twice stops:\n%s", view)
 	}
 	m.vim.enabled = false
 	m.turnState = turnVoiceListening
