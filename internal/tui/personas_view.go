@@ -266,7 +266,6 @@ func (m personasModel) stackLines() []string {
 		row(formRowWork, "Work", m.workRowValue()),
 		workerRow,
 		workerModelRow,
-		m.jobControlRow(row(formRowJobControl, "Job control", m.jobControlRowValue())),
 		row(formRowTTSProvider, "TTS", "‹ "+ttsProvider+" ›"),
 		row(formRowVoice, "Voice", voiceValue),
 		row(formRowVoiceLanguage, "Language", languageValue),

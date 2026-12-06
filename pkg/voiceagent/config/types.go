@@ -340,10 +340,8 @@ type Config struct {
 	// single_call select worker routing. Older configurations may spell direct
 	// as legacy. A persona's brain.router overrides it.
 	VoiceRouterTools string `mapstructure:"voice_router_tools"`
-	// VoiceJobControl offers the speaking Ollama persona the job_control tool
-	// on its direct live turns, so it can cancel, ask a report of, or correct
-	// one of its own background jobs. Off by default. A persona's
-	// brain.job_control overrides it.
+	// VoiceJobControl is no longer used: job_control is offered whenever
+	// background workers are on. It is read so configs that set it load.
 	VoiceJobControl bool `mapstructure:"voice_job_control"`
 	// VoiceTimers offers the speaking Ollama persona the timer tool on its
 	// direct live turns, for timers and reminders the host keeps and

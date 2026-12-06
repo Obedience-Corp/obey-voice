@@ -244,17 +244,6 @@ func SetInactive(cfg *config.Config, id string, inactive bool) (*Profile, error)
 // writes here. Empty fields clear back to inherit-global; a nil job control
 // keeps the saved one.
 func UpdateStack(id string, brain Brain, tts TTS) (*Profile, error) {
-	return updateStack(id, brain, tts, false)
-}
-
-// UpdateStackWithJobControl is UpdateStack for the persona form, which edits
-// job control too: brain.JobControl is saved as given, and nil clears it so
-// the persona inherits voice_job_control again. It is one write.
-func UpdateStackWithJobControl(id string, brain Brain, tts TTS) (*Profile, error) {
-	return updateStack(id, brain, tts, true)
-}
-
-func updateStack(id string, brain Brain, tts TTS, setJobControl bool) (*Profile, error) {
 	if err := ValidateID(id); err != nil {
 		return nil, err
 	}
@@ -267,15 +256,10 @@ func updateStack(id string, brain Brain, tts TTS, setJobControl bool) (*Profile,
 	if workerTiers == nil {
 		workerTiers = p.Brain.WorkerTiers
 	}
-	// The stack editors do not edit the router; only the persona form edits
-	// job control.
+	// The stack editors do not edit the router or the retired job control.
 	router := strings.TrimSpace(brain.Router)
 	if router == "" {
 		router = p.Brain.Router
-	}
-	jobControl := brain.JobControl
-	if jobControl == nil && !setJobControl {
-		jobControl = p.Brain.JobControl
 	}
 	p.Brain = Brain{
 		WorkerTiers:  workerTiers.Clone(),
@@ -289,7 +273,7 @@ func updateStack(id string, brain Brain, tts TTS, setJobControl bool) (*Profile,
 			OllamaHost: strings.TrimSpace(brain.Worker.OllamaHost),
 		},
 		Router:     router,
-		JobControl: jobControl,
+		JobControl: p.Brain.JobControl,
 	}
 	p.TTS = TTS{
 		Provider: strings.TrimSpace(tts.Provider),

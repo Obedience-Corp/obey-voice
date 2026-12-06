@@ -555,10 +555,11 @@ func toolKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
+			// Retired: job_control is offered whenever background workers
+			// are on. Kept so configs that set it still load.
 			Key: "voice_job_control", Type: TypeBool, Default: false,
-			Group: GroupTools, Title: "Persona job control",
-			Help:               "Lets the speaking Ollama persona cancel, ask a report of, or correct one of its own background jobs when you ask, on the direct router. Off by default: small local models have been measured cancelling on a bare \"stop\" or another persona's job. The host checks every call.",
-			PersonaOverridable: true,
+			Group: GroupHidden, Title: "Persona job control (retired)",
+			Help: "No longer used: a persona is offered job control whenever background workers are on.",
 		},
 		{
 			Key: "voice_timers", Type: TypeBool, Default: true,

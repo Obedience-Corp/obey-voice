@@ -16,7 +16,7 @@ import (
 )
 
 func TestJobControlScenariosLoad(t *testing.T) {
-	for name, want := range map[string]bool{"job-control-cancel": true, "job-control-off": false, "job-control-report": true, "job-control-steer": true} {
+	for name, want := range map[string]bool{"job-control-cancel": true, "job-control-report": true, "job-control-steer": true} {
 		scn, err := loadScenario(filepath.Join("scenarios", name+".yaml"))
 		if err != nil {
 			t.Fatal(err)
@@ -31,25 +31,21 @@ func TestJobControlScenariosLoad(t *testing.T) {
 	}
 }
 
-// The scenario decides the run's job control, whatever the operator's
-// configuration says.
-func TestResolveConfigTakesJobControlFromTheScenario(t *testing.T) {
-	for _, want := range []bool{true, false} {
-		body := "name: t\nrouter_tools: legacy\ntts: { provider: none }\n"
-		if want {
-			body += "brain: { job_control: true }\n"
-		}
-		scn, err := loadScenarioString("t", body)
+// A job-control scenario sets no config: the operator's retired
+// voice_job_control is left as it is, and the run uses the direct router.
+func TestResolveConfigLeavesTheRetiredJobControlAlone(t *testing.T) {
+	scn, err := loadScenarioString("t", "name: t\nrouter_tools: legacy\ntts: { provider: none }\nbrain: { job_control: true }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, operator := range []bool{true, false} {
+		base := &config.Config{BrainProvider: "ollama", OllamaModel: "m", VoiceJobControl: operator}
+		cfg, _, err := resolveConfig(base, scn, knobs{}, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
-		base := &config.Config{BrainProvider: "ollama", OllamaModel: "m", VoiceJobControl: !want}
-		cfg, prof, err := resolveConfig(base, scn, knobs{}, t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.VoiceJobControl != want || prof.JobControl != want || cfg.VoiceRouterTools != "legacy" {
-			t.Fatalf("want %t: config %t, profile %t, router %q", want, cfg.VoiceJobControl, prof.JobControl, cfg.VoiceRouterTools)
+		if cfg.VoiceJobControl != operator || cfg.VoiceRouterTools != "legacy" {
+			t.Fatalf("operator %t: config %t, router %q", operator, cfg.VoiceJobControl, cfg.VoiceRouterTools)
 		}
 	}
 }

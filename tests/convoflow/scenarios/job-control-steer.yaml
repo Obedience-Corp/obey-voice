@@ -1,5 +1,5 @@
 name: job-control-steer
-description: on the direct router with job control on, "tell that job" reaches the persona, whose job_control steer the host applies once to the job it handed off; the running job takes the correction at its next step and finishes with the corrected last file; no new job
+description: on the direct router, "tell that job" reaches the persona, whose job_control steer the host applies once to the job it handed off; the running job takes the correction at its next step and finishes with the corrected last file; no new job
 duration: 25m
 input: text
 router_tools: legacy
