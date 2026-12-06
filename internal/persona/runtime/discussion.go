@@ -167,6 +167,14 @@ func (s *Selector) routeAudience(ctx context.Context, input string) (pipeline.Re
 	if len(parts) == 0 {
 		return admitted, errors.New("no enabled conversation participants")
 	}
+	// A reply moved to the background still runs on the live provider. The
+	// group's turn gets a fresh one first, so the line is never written into
+	// that provider, whatever the group decides.
+	if s.opts.Pipeline.LiveBrainBusy() {
+		if _, err := s.Admit(ctx); err != nil {
+			return admitted, err
+		}
+	}
 	policy, err := s.discussionPolicy()
 	if err != nil {
 		return admitted, err
