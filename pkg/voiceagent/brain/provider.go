@@ -264,6 +264,9 @@ type WorkerFact struct {
 	// persona that started any other job, when the host knows it.
 	Own     bool
 	Starter string
+	// Moved marks a job that continues a live reply moved to the
+	// background.
+	Moved bool
 	// SameOutput is how many tool rounds in a row have returned the same
 	// output; zero when that is not worth mentioning.
 	SameOutput int

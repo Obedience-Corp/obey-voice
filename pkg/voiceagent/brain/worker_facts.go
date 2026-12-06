@@ -131,6 +131,9 @@ func workerFactLine(fact WorkerFact) string {
 	case starter != "":
 		fmt.Fprintf(&b, " started_by=%q", continuity.Clip(starter, workerFactStarterBytes))
 	}
+	if fact.Moved {
+		b.WriteString(` moved_reply="true"`)
+	}
 	if state == "running" && fact.Running > 0 {
 		fmt.Fprintf(&b, " running_for=%q", workerFactDuration(fact.Running))
 	}

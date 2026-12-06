@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"regexp"
 	"slices"
 	"strings"
@@ -114,6 +115,29 @@ var phraseRoutes = []phraseEntry{
 	{phrase: "try again", kind: RouteJobStatus, requireJob: true},
 	{phrase: "retry", kind: RouteJobStatus, requireJob: true},
 	{phrase: "do it now", kind: RouteJobStatus, requireJob: true},
+}
+
+type typedDuringTurnKey struct{}
+
+// WithTypedDuringTurn marks a typed message that arrived while a turn was
+// running. It goes to the model even when it is a job phrase such as
+// "cancel" or "status": what to do about the work running is the model's
+// call.
+func WithTypedDuringTurn(ctx context.Context) context.Context {
+	return context.WithValue(ctx, typedDuringTurnKey{}, true)
+}
+
+// TypedDuringTurn reports whether ctx carries WithTypedDuringTurn.
+func TypedDuringTurn(ctx context.Context) bool { return typedDuringTurn(ctx) }
+
+func typedDuringTurn(ctx context.Context) bool {
+	typed, _ := ctx.Value(typedDuringTurnKey{}).(bool)
+	return typed
+}
+
+// controlsRunningWork reports a phrase route that acts on running jobs.
+func controlsRunningWork(kind RouteKind) bool {
+	return kind == RouteJobAbort || kind == RouteJobStatus
 }
 
 // classifyTurn handles conversation controls and background-work shortcuts before

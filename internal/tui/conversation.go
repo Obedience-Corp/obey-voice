@@ -164,7 +164,10 @@ type conversationModel struct {
 	pendingText    string
 	// pendingMoved is set when the turn was moved for pendingText, which
 	// then runs before any captured speech.
-	pendingMoved      bool
+	pendingMoved bool
+	// typedDuringTurn is the message typed while a turn was running, sent
+	// on to the model as such when it is dispatched.
+	typedDuringTurn   string
 	pendingBackground bool
 	// backgroundTurn marks the running turn as a result delivery.
 	backgroundTurn bool

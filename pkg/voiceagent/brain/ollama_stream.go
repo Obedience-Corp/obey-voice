@@ -135,7 +135,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		// With job control on, the call ends the turn wherever it appears;
 		// the host decides what it does.
 		var endAt []string
-		if o.catchesJobControl() {
+		if catchesJobControl(opts) {
 			endAt = append(endAt, jobControlToolName)
 		}
 		inspectedLocally := false

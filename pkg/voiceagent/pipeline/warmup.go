@@ -21,7 +21,7 @@ func (p *Pipeline) StartWarmup(ctx context.Context) {
 			RouteJSON:         p.liveRouteJSON(),
 			BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 			InlineWork:        p.worksInline(),
-			JobControl:        p.Agency != nil,
+			JobControl:        p.personaHasOwnJob(),
 			Timers:            p.keepsTimers(),
 			Todos:             p.todoList(nil),
 		}

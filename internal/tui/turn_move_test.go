@@ -375,3 +375,40 @@ func TestTypedMessageThatMovedATurnRunsBeforeCapturedSpeech(t *testing.T) {
 		}
 	}
 }
+
+// typedRunner records whether each text turn was marked as typed during a
+// running turn.
+type typedRunner struct {
+	capturingRunner
+	typed map[string]bool
+}
+
+func (r *typedRunner) RunTurnTextMode(ctx context.Context, input string) error {
+	r.typed[input] = pipeline.TypedDuringTurn(ctx)
+	return nil
+}
+
+func (r *typedRunner) HasCapturedInput() bool { return false }
+
+// A message typed while a turn runs reaches the pipeline marked as such, so
+// a job phrase in it goes to the model; one typed between turns is not.
+func TestMessageTypedDuringATurnIsMarked(t *testing.T) {
+	runner := &typedRunner{typed: map[string]bool{}}
+	m := sizedConversation(t, 100, 40)
+	m.deps = conversationDeps{runner: runner, ctx: t.Context()}
+	m.turnState, m.turnCancel = turnTextRunning, func() {}
+	m.beginTextBargeIn("cancel", true)
+	if cmd := m.handleTextTurnDone(textTurnDoneMsg{}); cmd != nil {
+		cmd()
+	}
+	m.turnState = turnIdle
+	if cmd := m.submitText("status"); cmd != nil {
+		cmd()
+	}
+	if typed, ok := runner.typed["cancel"]; !ok || !typed {
+		t.Fatalf("the message typed during the turn was not marked: %v", runner.typed)
+	}
+	if typed, ok := runner.typed["status"]; !ok || typed {
+		t.Fatalf("a message typed between turns was marked: %v", runner.typed)
+	}
+}

@@ -244,3 +244,10 @@ func TestWorkerFactsPromptCountsJobsCutByTheByteCeiling(t *testing.T) {
 		}
 	}
 }
+
+func TestMovedReplyIsMarkedInTheJobList(t *testing.T) {
+	got := WorkerFactsPrompt(nil, []WorkerFact{{ID: "job-1", Tier: "legacy", State: "running", Task: "check the build", Own: true, Moved: true}})
+	if !strings.Contains(got, `job="job-1" tier="legacy" state="running" started_by="you" moved_reply="true" task="check the build"`) {
+		t.Fatalf("facts prompt %q", got)
+	}
+}

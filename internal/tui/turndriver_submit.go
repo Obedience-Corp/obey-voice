@@ -70,16 +70,16 @@ func (m *conversationModel) handleSubmit() tea.Cmd {
 			// Transcript already final; treat as responding barge-in if we
 			// still hold a turn cancel (brain/TTS may be in flight).
 			if m.turnCancel != nil {
-				return m.beginTextBargeIn(text)
+				return m.beginTextBargeIn(text, true)
 			}
 			return nil
 		}
-		return m.beginTextBargeIn(text)
+		return m.beginTextBargeIn(text, false)
 	case turnVoiceResponding, turnTextRunning:
 		// "Speaking — type to barge in" applies to both voice and text turns:
 		// the first barge-in runs as text, so the reply is turnTextRunning —
 		// Enter must cancel that turn too or barge-in only works once.
-		return m.beginTextBargeIn(text)
+		return m.beginTextBargeIn(text, true)
 	default:
 		// Already canceling a prior barge-in; leave the draft until drain.
 		return nil
@@ -91,8 +91,11 @@ func (m *conversationModel) handleSubmit() tea.Cmd {
 // another persona is moved to the background, any other is cancelled.
 // handleVoiceTurnDone / handleTextTurnDone dispatch the text when the turn
 // returns.
-func (m *conversationModel) beginTextBargeIn(text string) tea.Cmd {
+func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd {
 	moved := !isNonChatSubmit(text) && m.moveTurn(text)
+	if running && !isNonChatSubmit(text) {
+		m.typedDuringTurn = text
+	}
 	m.pendingInputRetry = false
 	m.pendingText = text
 	previous := m.input.Value()

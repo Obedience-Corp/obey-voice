@@ -210,50 +210,47 @@ func (c *controlConversation) handOff() {
 	}
 }
 
-// Turned on for one persona while the installation has it off, the tool is in
-// that persona's request and its cancel of the job it started ends the job.
-func TestPersonaJobControlOnWhileTheInstallationIsOff(t *testing.T) {
-	c := newControlConversation(t, false, map[string]*bool{"robin": new(true)}, "robin")
-	c.handOff()
-	if !c.lastOffered() {
-		t.Fatal("the persona's request did not offer job_control")
-	}
-	c.say(cancelJob)
-	if state := c.jobState("job-1"); state != "aborted" || !strings.Contains(c.lastReply(), "Stopped") {
-		t.Fatalf("job-1 is %q, reply %q", state, c.lastReply())
+// A persona is offered job_control once it has a job of its own, whatever
+// the installation's or its own setting, and its cancel ends that job. The
+// request that started the job, with none running yet, did not offer it.
+func TestPersonaWithAJobOfItsOwnIsOfferedControlWhateverTheSetting(t *testing.T) {
+	for name, tc := range map[string]struct {
+		global  bool
+		persona *bool
+	}{
+		"installation off, persona on": {false, new(true)},
+		"installation on, persona off": {true, new(false)},
+		"both off":                     {false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newControlConversation(t, tc.global, map[string]*bool{"robin": tc.persona}, "robin")
+			c.handOff()
+			if c.lastOffered() {
+				t.Fatal("job_control was offered before the persona had a job")
+			}
+			c.say(cancelJob)
+			if !c.lastOffered() {
+				t.Fatal("the persona's request did not offer job_control for its job")
+			}
+			if state := c.jobState("job-1"); state != "aborted" || !strings.Contains(c.lastReply(), "Stopped") {
+				t.Fatalf("job-1 is %q, reply %q", state, c.lastReply())
+			}
+		})
 	}
 }
 
-// Turned off for one persona while the installation has it on, the tool is
-// not in its request and a stray call changes nothing.
-func TestPersonaJobControlOffWhileTheInstallationIsOn(t *testing.T) {
-	c := newControlConversation(t, true, map[string]*bool{"robin": new(false)}, "robin")
-	c.handOff()
-	if c.lastOffered() {
-		t.Fatal("the persona's request offered job_control")
-	}
-	c.say(cancelJob)
-	if state := c.jobState("job-1"); state != "running" || c.lastReply() != "I couldn't do that." {
-		t.Fatalf("job-1 is %q, reply %q", state, c.lastReply())
-	}
-}
-
-// Switching between a persona with job control and one without changes the
-// offer and the grant together, and a persona cannot end another's job.
+// Only the persona that started a job is offered control of it, whatever
+// the settings, and another persona cannot end it.
 func TestJobControlFollowsTheSelectedPersona(t *testing.T) {
 	c := newControlConversation(t, false, map[string]*bool{"robin": new(true), "sage": new(true), "wren": nil}, "robin", "sage", "wren")
 	c.handOff()
 
-	c.say("switch to Wren")
-	c.say(cancelJob)
-	if c.lastOffered() || c.jobState("job-1") != "running" || c.lastReply() != "I couldn't do that." {
-		t.Fatalf("wren: offered %t, job-1 %q, reply %q", c.lastOffered(), c.jobState("job-1"), c.lastReply())
-	}
-
-	c.say("switch to Sage")
-	c.say(cancelJob)
-	if !c.lastOffered() || c.jobState("job-1") != "running" || c.lastReply() != "I can only do that for my own jobs." {
-		t.Fatalf("sage: offered %t, job-1 %q, reply %q", c.lastOffered(), c.jobState("job-1"), c.lastReply())
+	for _, other := range []string{"Wren", "Sage"} {
+		c.say("switch to " + other)
+		c.say(cancelJob)
+		if c.lastOffered() || c.jobState("job-1") != "running" || c.lastReply() != "I couldn't do that." {
+			t.Fatalf("%s: offered %t, job-1 %q, reply %q", other, c.lastOffered(), c.jobState("job-1"), c.lastReply())
+		}
 	}
 
 	c.say("switch to Robin")

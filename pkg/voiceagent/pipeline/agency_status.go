@@ -249,6 +249,7 @@ func (a *Agency) activeJobFacts() []brain.WorkerFact {
 			Running:  a.factRunning(info),
 			Progress: recentProgress(a.work.Summary(info.ID)),
 			Own:      a.pipeline.startedByLivePersona(origin.admission),
+			Moved:    origin.continued,
 		}
 		// A job left running by a cleared conversation no longer reports its
 		// count, so it is not shown here.

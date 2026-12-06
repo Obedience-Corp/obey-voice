@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -151,7 +150,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	thinkingStarted := metrics.tEOU()
 
 	if !isRetry && !background && !isContinuation && admission.Discussion == nil && len(chatmedia.Input(ctx)) == 0 {
-		if kind, source, ok := p.classifyUserTurn(input); ok && routeKindSkipsBrain(kind) {
+		if kind, source, ok := p.classifyUserTurn(input); ok && routeKindSkipsBrain(kind) && !(typedDuringTurn(ctx) && controlsRunningWork(kind)) {
 			return p.completeRoutedTurn(ctx, turn, metrics, input, kind, source)
 		}
 	}
@@ -206,7 +205,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		RouteJSON:         p.liveRouteJSON(),
 		BackgroundWorker:  p.liveRouterToolsPolicy() == brain.RouterToolsDirect && p.backgroundWorkerAvailable(),
 		InlineWork:        p.worksInline(),
-		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.Agency != nil,
+		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.personaHasOwnJob(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
@@ -227,7 +226,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	if ordinary != nil {
 		streamOpts.WorkResults = append([]brain.CompletionResult(nil), ordinary.request.Results...)
 	}
-	p.freezeControlTurn(ctx, metrics, streamOpts, cmp.Or(admission.Command, input), original)
+	p.freezeControlTurn(ctx, metrics, streamOpts)
 	metrics.modelRequest = time.Now()
 	p.traceSpan(metrics.trace, traceID(metrics.trace, "model"), "model", "start", "running", metrics.modelRequest, time.Time{}, nil, nil)
 	stream, recording, err := p.startRecordedStream(brainCtx, input, streamOpts)

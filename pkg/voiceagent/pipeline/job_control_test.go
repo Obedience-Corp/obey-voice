@@ -19,7 +19,6 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/stt"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
 
 // fixtureJobWorker is a background job with no model behind it: it reports
@@ -627,11 +626,17 @@ func TestPersonaControlSaysWhatItCouldNotDo(t *testing.T) {
 	}
 }
 
-func TestPersonaControlWithNoJobs(t *testing.T) {
+// A persona with no job of its own is not offered job_control, even with
+// another persona's job running; a stray call changes nothing.
+func TestPersonaControlWithNoJobsOfItsOwn(t *testing.T) {
 	h := newPersonaControlHarness(t)
-	r := h.turn(true, "Cancel the summary.", replies(batch(controlCall("cancel", "job-1"))))
-	r.settled(t, 1, "", nothingRunningLine)
-	r.refused(t, refusedNoJobs)
+	other := h.spawnAs("sage", "Render the demo video")
+	r := h.turn(true, "Cancel the video render.", replies(batch(controlCall("cancel", other))))
+	r.settled(t, 1, "", controlFailedLine)
+	r.refused(t, string(brain.JobControlNotOffered))
+	if slices.Contains(r.tools[0], "job_control") || h.state(other) == job.StateAborted {
+		t.Fatalf("tools = %v, other job = %s", r.tools[0], h.state(other))
+	}
 }
 
 // A job past the eighth is counted in the prompt, not named, so it cannot be
@@ -725,25 +730,19 @@ func TestPersonaControlInATurnMovedToTheBackground(t *testing.T) {
 	}
 }
 
-func TestBareStopNeverControlsAJob(t *testing.T) {
-	for _, utterance := range []string{"Stop.", "stop", "STOP!", "  Stop?  "} {
+// "stop" is not vetoed by the host: whether it ends a job is the model's
+// call, and a cancel it makes for one is carried out.
+func TestBareStopLeavesTheJobToTheModel(t *testing.T) {
+	for _, utterance := range []string{"Stop.", "stop", "STOP!", "Stop the download."} {
 		t.Run(utterance, func(t *testing.T) {
 			h := newPersonaControlHarness(t)
 			id := h.spawn("Download the release archive")
 			r := h.turn(true, utterance, replies(batch(controlCall("cancel", id))))
-			r.settled(t, 1, "", "")
-			r.refused(t, refusedBareStop)
-			if !slices.Contains(r.notices, bareStopNotice) || h.state(id) != job.StateRunning {
-				t.Fatalf("notices = %q, job = %s", r.notices, h.state(id))
+			r.settled(t, 1, "", "Stopped.")
+			if h.state(id) != job.StateAborted {
+				t.Fatalf("job is %s", h.state(id))
 			}
 		})
-	}
-	h := newPersonaControlHarness(t)
-	id := h.spawn("Download the release archive")
-	r := h.turn(true, "Stop the download.", replies(batch(controlCall("cancel", id))))
-	r.settled(t, 1, "", "Stopped.")
-	if h.state(id) != job.StateAborted {
-		t.Fatalf("job is %s", h.state(id))
 	}
 }
 
@@ -812,16 +811,18 @@ func TestPersonaControlWhereTheToolIsNotOffered(t *testing.T) {
 			t.Fatalf("tools = %v, job = %s", r.tools[0], h.state(id))
 		}
 	})
-	t.Run("option off", func(t *testing.T) {
-		h := newPersonaControlHarness(t, func(c *config.Config) { c.VoiceJobControl = false })
-		id := h.spawn("Summarize the quarterly notes")
-		r := h.turn(true, "Cancel the summary.", replies(batch(controlCall("cancel", id), toolCall("write_file", "path", "result", "content", "x"))))
-		r.settled(t, 1, "", controlFailedLine)
-		r.refused(t, string(brain.JobControlNotOffered))
-		if slices.Contains(r.tools[0], "job_control") || h.state(id) != job.StateRunning || r.live != 0 {
-			t.Fatalf("tools = %v, job = %s, live tools = %d", r.tools[0], h.state(id), r.live)
-		}
-	})
+}
+
+// A persona can always act on a job of its own: with the setting off, the
+// tool is offered while it has one, and its cancel is carried out.
+func TestPersonaControlWithTheSettingOffAndAJobOfItsOwn(t *testing.T) {
+	h := newPersonaControlHarness(t, func(c *config.Config) { c.VoiceJobControl = false })
+	id := h.spawn("Summarize the quarterly notes")
+	r := h.turn(true, "Cancel the summary.", replies(batch(controlCall("cancel", id), toolCall("write_file", "path", "result", "content", "x"))))
+	r.settled(t, 1, "", "Stopped.")
+	if !slices.Contains(r.tools[0], "job_control") || h.state(id) != job.StateAborted || r.live != 0 {
+		t.Fatalf("tools = %v, job = %s, live tools = %d", r.tools[0], h.state(id), r.live)
+	}
 }
 
 // A job the turn's list did not name is refused as unknown, before ownership
@@ -955,60 +956,6 @@ func TestNoGrantWithoutJobControlOn(t *testing.T) {
 	}
 }
 
-// roster admission sets the turn's request as the persona runtime does: the
-// remainder of a recognized address.
-func rosterAdmission(t *testing.T) func(context.Context, string, bool) (ResponseAdmission, error) {
-	roster, err := summon.NewRoster([]summon.Identity{{ID: "robin", DisplayName: "Robin Fairweather", Aliases: []string{"Bird"}}, {ID: "sage", DisplayName: "Sage"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return func(_ context.Context, text string, _ bool) (ResponseAdmission, error) {
-		admitted := ResponseAdmission{Request: text}
-		if exact := roster.ResolveForegroundControl(text); exact.Kind == summon.ExactControlValid {
-			admitted.Request, admitted.Command = exact.Address.Remainder, exact.Address.Command
-		}
-		return admitted, nil
-	}
-}
-
-func TestAddressedBareStopNeverControlsAJob(t *testing.T) {
-	for _, utterance := range []string{"Robin, stop.", "Bird, stop.", "Robin Fairweather, stop!", "Hello Robin, stop.", "hey Robin, stop", "@robin stop", "Stop…", "Stop !", "STOP!!", "Stop, Robin."} {
-		t.Run(utterance, func(t *testing.T) {
-			h := newPersonaControlHarness(t)
-			h.p.AdmitInput = rosterAdmission(t)
-			id := h.spawn("Download the release archive")
-			r := h.turn(false, utterance, replies(batch(controlCall("cancel", id))))
-			if len(r.outcomes) != 1 || r.outcomes[0].Refusal != refusedBareStop || r.controls != 0 || len(r.spoken) != 0 || h.state(id) != job.StateRunning {
-				t.Fatalf("outcomes = %+v, ControlWork = %d, spoken = %q, job = %s", r.outcomes, r.controls, r.spoken, h.state(id))
-			}
-		})
-	}
-	for _, utterance := range []string{"Robin, stop hi", "Robin, stop the 4.3 one", "stop the download"} {
-		t.Run(utterance, func(t *testing.T) {
-			h := newPersonaControlHarness(t)
-			h.p.AdmitInput = rosterAdmission(t)
-			id := h.spawn("Download the release archive")
-			r := h.turn(false, utterance, replies(batch(controlCall("cancel", id))))
-			r.settled(t, 1, "", "Stopped.")
-		})
-	}
-}
-
-type rewriteCorrector struct{ to string }
-
-func (c rewriteCorrector) Correct(context.Context, string) (string, error) { return c.to, nil }
-
-// What the recognizer heard counts, not only what a correction made of it.
-func TestBareStopHeardBeforeCorrection(t *testing.T) {
-	h := newPersonaControlHarness(t)
-	h.stt = stt.WithCorrection(&fakeSTT{text: "stop"}, rewriteCorrector{to: "stop the download"}, nil)
-	id := h.spawn("Download the release archive")
-	r := h.turn(true, "stop the download", replies(batch(controlCall("cancel", id))))
-	if len(r.outcomes) != 1 || r.outcomes[0].Refusal != refusedBareStop || r.controls != 0 || h.state(id) != job.StateRunning {
-		t.Fatalf("outcomes = %+v, ControlWork = %d, job = %s", r.outcomes, r.controls, h.state(id))
-	}
-}
-
 // signalingSTT says when a turn starts listening, then hears nothing.
 type signalingSTT struct {
 	fakeSTT
@@ -1114,13 +1061,6 @@ func TestStaleControlWritesNothingAfterAClear(t *testing.T) {
 
 func TestFreezeGrantsOnlyAnEligibleTurn(t *testing.T) {
 	h := newPersonaControlHarness(t)
-	offCfg := h.cfg.Clone()
-	offCfg.VoiceJobControl = false
-	off, err := brain.NewOllama(offCfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = off.Close() })
 	live := brain.StreamOptions{JobControl: true, ToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsDirect}
 	for name, tc := range map[string]struct {
 		cfg   func(*config.Config)
@@ -1129,7 +1069,6 @@ func TestFreezeGrantsOnlyAnEligibleTurn(t *testing.T) {
 		want  bool
 	}{
 		"eligible":         {func(*config.Config) {}, func(*brain.StreamOptions) {}, nil, true},
-		"option off":       {func(*config.Config) {}, func(*brain.StreamOptions) {}, off, false},
 		"route only":       {func(*config.Config) {}, func(o *brain.StreamOptions) { o.RouterToolsPolicy = brain.RouterToolsRouteOnly }, nil, false},
 		"tools off":        {func(*config.Config) {}, func(o *brain.StreamOptions) { o.ToolsEnabled = false }, nil, false},
 		"not a live turn":  {func(*config.Config) {}, func(o *brain.StreamOptions) { o.JobControl = false }, nil, false},
@@ -1145,7 +1084,7 @@ func TestFreezeGrantsOnlyAnEligibleTurn(t *testing.T) {
 		opts := live
 		tc.opts(&opts)
 		metrics := newTurnMetrics()
-		h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts, "Cancel the summary.", "Cancel the summary.")
+		h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts)
 		if got := metrics.controlTurn.token != 0; got != tc.want {
 			t.Errorf("%s: granted = %t", name, got)
 		}
@@ -1332,13 +1271,13 @@ func TestSlowExitLineNamesTheJobAmongSeveral(t *testing.T) {
 	r.settled(t, 1, "", "Cancelled the job for Summarize the quarterly notes; the worker is still stopping.")
 }
 
-// Whether job control is on for a turn is the answering provider's own
-// setting, the one that put the tool in its request; the host's copy of the
-// persona's configuration does not overrule it either way.
-func TestGrantFollowsTheAnsweringProvidersSetting(t *testing.T) {
-	for name, tc := range map[string]struct{ provider, agency, want bool }{
-		"provider on, host copy off": {true, false, true},
-		"provider off, host copy on": {false, true, false},
+// The grant does not read the voice_job_control setting, on the provider or
+// on the host's copy of the persona's configuration.
+func TestGrantIgnoresTheJobControlSetting(t *testing.T) {
+	for name, tc := range map[string]struct{ provider, agency bool }{
+		"provider on, host copy off": {true, false},
+		"provider off, host copy on": {false, true},
+		"both off":                   {false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newPersonaControlHarness(t)
@@ -1355,9 +1294,9 @@ func TestGrantFollowsTheAnsweringProvidersSetting(t *testing.T) {
 			h.a.ReplaceWorker(h.worker, host, nil)
 			metrics := newTurnMetrics()
 			opts := brain.StreamOptions{JobControl: true, ToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsDirect}
-			h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts, "Cancel it.", "Cancel it.")
-			if got := metrics.controlTurn.token != 0; got != tc.want {
-				t.Fatalf("granted = %t", got)
+			h.p.freezeControlTurn(h.p.enterForeground(context.Background()), metrics, opts)
+			if metrics.controlTurn.token == 0 {
+				t.Fatal("not granted")
 			}
 		})
 	}

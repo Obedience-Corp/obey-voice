@@ -31,7 +31,6 @@ func pictureBrain(t *testing.T, gen imagegen.Generator, rounds ...[]api.ChatResp
 
 func usePictureMaker(t *testing.T, o *OllamaBrain, gen imagegen.Generator) {
 	t.Helper()
-	o.cfg.VoiceJobControl = false
 	o.cfg.WorkDir, o.cfg.WorkDirSource = o.workDir, "test"
 	orig := newImageGenerator
 	newImageGenerator = func(*config.Config) imagegen.Generator { return gen }

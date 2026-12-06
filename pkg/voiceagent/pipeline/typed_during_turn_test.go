@@ -1,0 +1,75 @@
+package pipeline
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
+	"github.com/ollama/ollama/api"
+)
+
+func answer(text string) []api.ChatResponse {
+	return []api.ChatResponse{{Message: api.Message{Role: "assistant", Content: text}, Done: true, DoneReason: "stop"}}
+}
+
+// A job phrase typed while a turn was running goes to the model, which
+// decides what happens to the running work; it is not taken as the phrase.
+func TestJobPhraseTypedDuringATurnGoesToTheModel(t *testing.T) {
+	for _, phrase := range []string{"Cancel that.", "never mind", "status", "Retry"} {
+		t.Run(phrase, func(t *testing.T) {
+			h := newPersonaControlHarness(t)
+			id := h.spawn("Download the release archive")
+			r := h.turnCtx(WithTypedDuringTurn(t.Context()), false, phrase, replies(answer("Still downloading.")))
+			if r.err != nil || r.chats != 1 || h.state(id) != job.StateRunning {
+				t.Fatalf("err = %v, model requests = %d, job = %s", r.err, r.chats, h.state(id))
+			}
+			if !slices.Contains(r.tools[0], "job_control") {
+				t.Fatalf("the persona was not offered control of its job: %v", r.tools[0])
+			}
+		})
+	}
+}
+
+// The model can act on the phrase: its cancel ends the job.
+func TestCancelTypedDuringATurnIsCarriedOutByTheModel(t *testing.T) {
+	h := newPersonaControlHarness(t)
+	id := h.spawn("Download the release archive")
+	r := h.turnCtx(WithTypedDuringTurn(t.Context()), false, "cancel", replies(batch(controlCall("cancel", id))))
+	r.settled(t, 1, "", "Stopped.")
+	if h.state(id) != job.StateAborted {
+		t.Fatalf("job is %s", h.state(id))
+	}
+}
+
+// Typed while nothing was running, the same phrase keeps its own path.
+func TestJobPhraseTypedBetweenTurnsSkipsTheModel(t *testing.T) {
+	h := newPersonaControlHarness(t)
+	id := h.spawn("Download the release archive")
+	r := h.turn(false, "Cancel that.", nil)
+	if r.chats != 0 || h.state(id) != job.StateAborted {
+		t.Fatalf("model requests = %d, job = %s", r.chats, h.state(id))
+	}
+}
+
+// A moved reply is listed as one, and its persona is offered job_control for
+// it whatever the setting.
+func TestMovedReplyIsListedAsOneAndCanBeControlled(t *testing.T) {
+	c := newMovingConversation(t)
+	if c.p.personaHasOwnJob() {
+		t.Fatal("job control granted before any job")
+	}
+	c.holdTurn()
+	c.move()
+	if !c.p.personaHasOwnJob() {
+		t.Fatal("the persona whose reply moved has no job of its own")
+	}
+	facts := c.p.Agency.activeJobFacts()
+	if len(facts) != 1 || !facts[0].Moved || !facts[0].Own {
+		t.Fatalf("facts = %+v", facts)
+	}
+	if !slices.Contains(brain.ListedWorkerFactIDs(facts), facts[0].ID) {
+		t.Fatalf("the moved reply is not listed: %+v", facts)
+	}
+	close(c.anika.release)
+}
