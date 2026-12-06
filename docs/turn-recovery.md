@@ -144,7 +144,12 @@ In a saved session, the line the host wrote for a routed turn, such as
 "I'll work on that and report back.", has `host_line: true`, and `job_id` when
 it acknowledges an accepted job. A model reply in the same words has neither.
 `barge_in_decision` records the qualifying neural speech count, audibility,
-startup state and speaker-gate decision. With `barge_in_speakers=enrolled_only`,
+startup state, speaker-gate decision and `kept_ms`, how much microphone audio the
+next listen starts from. After a voice interruption outside the startup window
+the next listen keeps only the interrupting speech: from the detector's onset
+(at most 6 s back) plus `vad_pre_roll_ms`, and when the speech began in a pause
+the pre-roll stops at the end of playback plus the tail guard. Audio buffered
+while the reply played or while tools ran is dropped. With `barge_in_speakers=enrolled_only`,
 automatic interruption and pause-audio retention require a healthy, fresh enrolled
 match. Disabled, unavailable, unknown or stale recognition cannot admit playback
 as a new user turn through these paths. Enable live speakers and enroll your voice

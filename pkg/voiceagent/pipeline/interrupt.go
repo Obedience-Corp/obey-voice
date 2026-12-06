@@ -96,11 +96,20 @@ type interruptRequest struct {
 	Diagnostic interruptDiagnostic
 }
 
-// interruptSourceEvidence describes the callback that qualified a request,
-// not a speech onset or a verified user interval. Gap and discontinuity state
-// cover every frame observed by this watcher, including unarmed/skipped frames.
-// CallbackSpans is copied only when emitting the request and is then immutable.
+// interruptSourceEvidence describes the callback that qualified a request and
+// the detector's onset of the speech run behind it, not a verified user
+// interval. Gap and discontinuity state cover every frame observed by this
+// watcher, including unarmed/skipped frames. CallbackSpans is copied only when
+// emitting the request and is then immutable.
 type interruptSourceEvidence struct {
+	// OnsetSamples counts capture samples from the first callback of the
+	// qualifying speech run through the qualifying callback.
+	OnsetSamples int
+	// PreRollBounded is true when that run began while nothing was playing.
+	// Pre-roll before the onset then stops at playback end plus the tail
+	// guard: PreRollRoom samples were heard in between.
+	PreRollBounded      bool
+	PreRollRoom         int
 	CallbackSequence    int64
 	CallbackSamples     int
 	CallbackSpans       []audio.CaptureSpan
@@ -276,12 +285,19 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		startupQualified := false
 		var gapStart time.Time
 		var source interruptSourceEvidence
+		// Onset bookkeeping for retention: samples since the run began, and
+		// samples heard after the tail guard of the current playback pause.
+		onsetSamples, quietSamples := 0, 0
+		preRollRoom, preRollBounded := 0, false
 		emit := func(duringArm bool, frame audio.Frame) bool {
 			allowed, gate := c.speakerDecision()
 			if !allowed {
 				return false
 			}
 			source.DuringArm = duringArm
+			source.OnsetSamples = onsetSamples
+			source.PreRollBounded = preRollBounded
+			source.PreRollRoom = preRollRoom
 			source.CallbackSpans = slices.Clone(frame.CaptureSpans)
 			select {
 			case out <- interruptRequest{Reason: "barge_in", At: time.Now(), Source: source, Diagnostic: interruptDiagnostic{
@@ -308,6 +324,9 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			}
 			samples := frame.Samples
 			source.observe(frame, hasFrames)
+			if onsetSamples > 0 {
+				onsetSamples += len(samples)
+			}
 
 			// Thinking-phase barge-in is a separate product call (F3.4).
 			// Once the turn's first playback has armed the clock, collect
@@ -322,6 +341,7 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				collectedDuringArm = false
 				nearEndDuringArm = false
 				startupQualified = false
+				onsetSamples, quietSamples = 0, 0
 				c.vad.Clear()
 				continue
 			}
@@ -338,16 +358,22 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			// gap keeps its streak instead of restarting from zero. Only
 			// the brief echo tail right after playback stops is skipped —
 			// skipped, not cleared, so a spanning streak survives it.
-			if c.playback.IsPlaying() {
+			playing := c.playback.IsPlaying()
+			quietBefore := quietSamples
+			if playing {
 				gapStart = time.Time{}
+				quietSamples = 0
 			} else {
 				now := time.Now()
 				if gapStart.IsZero() {
 					gapStart = now
+					quietSamples = 0
 				}
 				if now.Sub(gapStart) < c.tailGuard {
 					continue
 				}
+				quietBefore = quietSamples
+				quietSamples += len(samples)
 			}
 
 			c.vad.AcceptWaveform(samples)
@@ -369,11 +395,17 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 				// Begin qualification at first audibility, then count softer
 				// neural continuation too. Keep the current audibility check
 				// below: starting the count is not a permanent audible verdict.
+				runStarting := consecutiveSpeech == 0
 				if !armed {
 					collectedDuringArm = true
 					consecutiveSpeech++
 				} else if consecutiveSpeech > 0 || audibility.Audible() {
 					consecutiveSpeech++
+				}
+				if runStarting && consecutiveSpeech == 1 {
+					onsetSamples = len(samples)
+					preRollBounded = !playing
+					preRollRoom = quietBefore
 				}
 				if audibility.Audible() && !gapStart.IsZero() && c.allowsInterrupt() {
 					c.lastPauseSpeech.Store(time.Now().UnixNano())

@@ -18,6 +18,9 @@ type interruptDiagnostic struct {
 	StartupQualified bool   `json:"startup_qualified"`
 	NearEndDuringArm bool   `json:"near_end_during_arm"`
 	Playing          bool   `json:"playing"`
+	// KeptMS is how much capture the next listen starts from; set at the
+	// interruption, after qualification. Zero when nothing was trimmed.
+	KeptMS int64 `json:"kept_ms"`
 }
 
 // Enrolled-only requires a fresh positive match. Missing recognition must not

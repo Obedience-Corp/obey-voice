@@ -155,7 +155,7 @@ func TestApplyStartupAdmissionEchoOnlyDoesNotOverwrite(t *testing.T) {
 	}
 	cap := &startupFakeCapture{raw: raw, post: post, ingested: 20000}
 	p := &Pipeline{Capture: cap}
-	p.retainInterruptedCapture(interruptRequest{Source: interruptSourceEvidence{DuringArm: true}}, 600*time.Millisecond)
+	p.retainInterruptedCapture(interruptRequest{Source: interruptSourceEvidence{DuringArm: true}}, 600*time.Millisecond, false)
 	p.applyStartupAdmission(t.Context())
 	if cap.replaced != nil {
 		t.Fatal("echo-only overwrite installed a Wait crop")
@@ -167,7 +167,7 @@ func TestRetainInterruptedCaptureSnapshotsDuringArm(t *testing.T) {
 	residual := make([]float32, 4800)
 	cap := &startupFakeCapture{raw: raw, residual: residual, ingested: 8000}
 	p := &Pipeline{Capture: cap}
-	p.retainInterruptedCapture(interruptRequest{Source: interruptSourceEvidence{DuringArm: true}}, 600*time.Millisecond)
+	p.retainInterruptedCapture(interruptRequest{Source: interruptSourceEvidence{DuringArm: true}}, 600*time.Millisecond, false)
 	if !p.keepCapture.Load() {
 		t.Fatal("DuringArm barge-in must keep capture")
 	}

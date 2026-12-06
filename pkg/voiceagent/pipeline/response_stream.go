@@ -122,7 +122,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			if !interrupted {
 				select {
 				case req := <-bargeIn:
-					p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At))
+					p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil)
 					if captureOwner != nil {
 						captureOwner.retain = true
 					}
@@ -146,7 +146,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		}
 		interrupted = true
 		metrics.interrupted = true
-		p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At))
+		req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
 		metrics.markBargeIn(req.At)
 		turn.to(TurnInterrupted)
 		if metrics.delivery != nil {

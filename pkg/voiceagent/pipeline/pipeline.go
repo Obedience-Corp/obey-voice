@@ -519,10 +519,26 @@ func (p *Pipeline) capturePreRoll() time.Duration {
 	return max(0, min(p.CapturePreRoll, 2*time.Second))
 }
 
-func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback time.Duration) {
+// bargeInOnsetMaxKeep bounds the onset span kept after an interruption. It
+// sits above the speaker verdict's latency (one window plus a hop at 3000 ms
+// windows), so a user whose first words waited on the gate keeps them.
+const bargeInOnsetMaxKeep = 6 * time.Second
+
+// retainInterruptedCapture keeps the interrupting speech for the next listen
+// and reports how much was kept (zero when the capture cannot be trimmed or a
+// yielded owner holds it). Outside the arm window nothing reads the mic while
+// the turn runs, so the ring also holds the reply's own sound; only the onset
+// span, its pre-roll and what arrived since the trip are kept.
+func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback time.Duration, owned bool) time.Duration {
 	p.keepCapture.Store(true)
 	if !req.Source.DuringArm {
-		return
+		retained, ok := p.Capture.(CaptureRetention)
+		if !ok || owned {
+			return 0
+		}
+		keep := interruptKeep(req, p.capturePreRoll(), time.Now())
+		retained.ResetKeeping(keep)
+		return keep
 	}
 	keep := sincePlayback + 150*time.Millisecond
 	if keep < 400*time.Millisecond {
@@ -536,13 +552,36 @@ func (p *Pipeline) retainInterruptedCapture(req interruptRequest, sincePlayback 
 		if raw, ok := p.Capture.(rawCaptureRetention); ok {
 			raw.ReplaceUnreadWithRaw(keep)
 		}
-		return
+		return keep
 	}
 	_, residual := cap.SnapshotStartupWindows(keep)
 	p.startup.Store(&startupAdmission{residual: residual, ingestedAt: cap.Ingested()})
 	if raw, ok := p.Capture.(rawCaptureRetention); ok {
 		raw.ReplaceUnreadWithRaw(keep)
 	}
+	return keep
+}
+
+// interruptKeep is the onset span (bounded), the pre-roll before it and the
+// audio captured after the qualifying callback. Pre-roll that started in a
+// playback pause never reaches back past playback end plus the tail guard.
+func interruptKeep(req interruptRequest, preRoll time.Duration, now time.Time) time.Duration {
+	span := bargeInOnsetMaxKeep
+	if req.Source.OnsetSamples > 0 {
+		span = min(audio.SamplesDuration(req.Source.OnsetSamples), bargeInOnsetMaxKeep)
+	}
+	if req.Source.PreRollBounded {
+		preRoll = min(preRoll, audio.SamplesDuration(req.Source.PreRollRoom))
+	}
+	anchor := req.At
+	if spans := req.Source.CallbackSpans; len(spans) > 0 && !spans[len(spans)-1].CallbackAt.IsZero() {
+		anchor = spans[len(spans)-1].CallbackAt
+	}
+	lag := time.Duration(0)
+	if !anchor.IsZero() {
+		lag = max(0, now.Sub(anchor))
+	}
+	return span + preRoll + lag
 }
 
 // dropReplySound trims the capture buffer to what arrived after a reply was
