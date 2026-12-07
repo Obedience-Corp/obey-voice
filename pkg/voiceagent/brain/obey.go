@@ -82,7 +82,7 @@ func validateObeyConfig(cfg *config.Config) error {
 	if cfg == nil || strings.TrimSpace(cfg.ObeyProvider) == "" || strings.TrimSpace(cfg.ObeyModel) == "" {
 		return fmt.Errorf("obey requires obey_provider and obey_model configured in the daemon")
 	}
-	if cfg.ObeyToolPolicy != "" && cfg.ObeyToolPolicy != "strict" && cfg.ObeyToolPolicy != "daemon" {
+	if cfg.ObeyToolPolicy != "" && cfg.ObeyToolPolicy != "strict" && !obeyDelegatesTools(cfg.ObeyToolPolicy) {
 		return fmt.Errorf("unsupported obey_tool_policy %q", cfg.ObeyToolPolicy)
 	}
 	return nil
@@ -163,13 +163,24 @@ func (b *ObeyBrain) ThinkFull(ctx context.Context, input string, opts StreamOpti
 	return b.think(ctx, input, opts, nil, func(string) error { return nil })
 }
 
+// obeyDelegatesTools reports whether the policy leaves tool permissions to the
+// daemon, so a tools-off turn may run.
+func obeyDelegatesTools(policy string) bool {
+	return policy == "daemon" || policy == "autonomous"
+}
+
 func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
-	if !tools && b.cfg.ObeyToolPolicy != "daemon" {
+	if !tools && !obeyDelegatesTools(b.cfg.ObeyToolPolicy) {
 		return nil, fmt.Errorf("obey: cannot enforce tools off: set obey_tool_policy to daemon to use daemon-managed permissions, or select another brain provider")
 	}
 	mode := "discussion"
 	if tools {
 		mode = "supervised"
+		// A voice run cannot answer an approval request, so supervised tool
+		// use fails; autonomous is the operator's choice to run tools unasked.
+		if b.cfg.ObeyToolPolicy == "autonomous" {
+			mode = "autonomous"
+		}
 	}
 	return &obey.RunOptions{SessionOptions: obey.SessionOptions{
 		Provider: strings.TrimSpace(b.cfg.ObeyProvider), Model: strings.TrimSpace(b.cfg.ObeyModel),

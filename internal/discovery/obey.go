@@ -52,7 +52,7 @@ func DiscoverObeyRoute(parent context.Context, cfg *config.Config, refresh bool)
 		return out
 	}
 	policy := obey.ToolPolicyOff
-	if cfg.ObeyToolPolicy == "daemon" {
+	if cfg.ObeyToolPolicy == "daemon" || cfg.ObeyToolPolicy == "autonomous" {
 		policy = obey.ToolPolicyDaemonManaged
 	}
 	out.Readiness, err = client.Preflight(ctx, obey.PreflightRequest{Provider: cfg.ObeyProvider, Model: cfg.ObeyModel, ToolPolicy: policy})
