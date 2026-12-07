@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Obedience-Corp/obey-go-sdk/pkg/obey"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
@@ -23,7 +24,8 @@ type obeySessions interface {
 // obeyConversation is one daemon session that receives every turn of a voice
 // conversation, so the daemon keeps tool calls and results between turns.
 type obeyConversation interface {
-	send(context.Context, string, func(obey.Event) error) (*obey.Result, error)
+	// files are this turn's picture paths, sent with the turn only.
+	send(ctx context.Context, prompt string, files []string, event func(obey.Event) error) (*obey.Result, error)
 	stop(context.Context) error
 }
 
@@ -70,7 +72,7 @@ type obeySDKConversation struct {
 // send attaches before sending so no event of the turn is missed, forwards
 // the turn's events, and lets Turn.Wait decide completion. A callback error or
 // cancellation cancels the daemon turn.
-func (c *obeySDKConversation) send(ctx context.Context, prompt string, event func(obey.Event) error) (*obey.Result, error) {
+func (c *obeySDKConversation) send(ctx context.Context, prompt string, files []string, event func(obey.Event) error) (*obey.Result, error) {
 	attachCtx, detach := context.WithCancel(ctx)
 	defer detach()
 	stream, err := c.session.Attach(attachCtx, obey.AttachOptions{NoBackfill: true})
@@ -78,7 +80,11 @@ func (c *obeySDKConversation) send(ctx context.Context, prompt string, event fun
 		return nil, err
 	}
 	defer stream.Close()
-	turn, err := c.session.Send(ctx, prompt, nil)
+	var options *obey.SendOptions
+	if len(files) > 0 {
+		options = &obey.SendOptions{Files: files}
+	}
+	turn, err := c.session.Send(ctx, prompt, options)
 	if err != nil {
 		return nil, err
 	}
@@ -163,12 +169,32 @@ func (b *ObeyBrain) dispatch(ctx context.Context, input string, opts StreamOptio
 		live = nil
 	}
 	var prompt string
+	files := options.Files
+	var newRefs []chatmedia.Ref
 	if live == nil {
 		prompt = b.buildPrompt(input, opts)
 	} else {
-		prompt = b.buildTurnPrompt(input, opts, b.canonical[live.synced:], false)
+		unsynced := b.canonical[live.synced:]
+		prompt = b.buildTurnPrompt(input, opts, unsynced, false)
+		// The session already holds the pictures it was sent; send only
+		// those on turns it has not seen, and none if this turn sends none.
+		for _, turn := range unsynced {
+			newRefs = append(newRefs, turn.Attachments...)
+		}
+		newRefs = append(newRefs, opts.Attachments...)
 	}
 	b.mu.Unlock()
+	if live != nil {
+		files = nil
+		if len(options.Files) > 0 {
+			written, cleanup, err := writeObeyImages(newRefs)
+			if err != nil {
+				return nil, nil, err
+			}
+			defer cleanup()
+			files = written
+		}
+	}
 	if live == nil {
 		conv, err := b.sessions.open(ctx, options.SessionOptions)
 		if err != nil {
@@ -182,7 +208,7 @@ func (b *ObeyBrain) dispatch(ctx context.Context, input string, opts StreamOptio
 		b.live = live
 		b.mu.Unlock()
 	}
-	result, err := live.conv.send(ctx, prompt, handler)
+	result, err := live.conv.send(ctx, prompt, files, handler)
 	if err != nil || ctx.Err() != nil {
 		b.mu.Lock()
 		b.dropLiveLocked(live)

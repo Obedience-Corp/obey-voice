@@ -35,6 +35,12 @@ func (b *ObeyBrain) obeyImageFiles(opts StreamOptions) ([]string, func(), error)
 	}
 	b.mu.Unlock()
 	refs = append(refs, opts.Attachments...)
+	return writeObeyImages(refs)
+}
+
+// writeObeyImages writes the pictures to a private temporary directory for
+// obey to read; cleanup removes them.
+func writeObeyImages(refs []chatmedia.Ref) ([]string, func(), error) {
 	if len(refs) == 0 {
 		return nil, func() {}, nil
 	}

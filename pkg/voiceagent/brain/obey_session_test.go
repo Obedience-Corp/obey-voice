@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/Obedience-Corp/obey-go-sdk/pkg/obey"
+	"github.com/Obedience-Corp/obey-voice/internal/testmedia"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 type fakeObeySessions struct {
@@ -33,11 +36,13 @@ func (f *fakeObeySessions) open(_ context.Context, opts obey.SessionOptions) (ob
 type fakeObeyConversation struct {
 	sessions *fakeObeySessions
 	prompts  []string
+	files    [][]string
 	stopped  chan struct{}
 }
 
-func (c *fakeObeyConversation) send(_ context.Context, prompt string, emit func(obey.Event) error) (*obey.Result, error) {
+func (c *fakeObeyConversation) send(_ context.Context, prompt string, files []string, emit func(obey.Event) error) (*obey.Result, error) {
 	c.prompts = append(c.prompts, prompt)
+	c.files = append(c.files, files)
 	if c.sessions.reply != nil {
 		return c.sessions.reply(prompt)
 	}
@@ -166,5 +171,28 @@ func TestObeyTransientAndUnsupportedTurnsRunOneShot(t *testing.T) {
 	}
 	if len(sessions.opened) != 0 {
 		t.Fatalf("sessions opened = %d, want 0", len(sessions.opened))
+	}
+}
+
+func TestObeySessionSendsEachPictureOnce(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	first := importImage(t, "first.png", testmedia.SolidPNG(40))
+	second := importImage(t, "second.png", testmedia.PNG())
+	sessions := &fakeObeySessions{}
+	b := obeySessionTestBrain(t, sessions)
+	for _, turn := range []struct {
+		input string
+		refs  []chatmedia.Ref
+	}{{"what is this?", []chatmedia.Ref{first}}, {"and this?", []chatmedia.Ref{second}}, {"thanks", nil}} {
+		if _, err := b.ThinkFull(context.Background(), turn.input, StreamOptions{Attachments: turn.refs}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sessions.convs) != 1 {
+		t.Fatalf("sessions opened = %d, want 1", len(sessions.convs))
+	}
+	got := sessions.convs[0].files
+	if len(got) != 3 || len(got[0]) != 1 || len(got[1]) != 1 || len(got[2]) != 0 {
+		t.Fatalf("pictures per turn = %v, want one, one, none", got)
 	}
 }
