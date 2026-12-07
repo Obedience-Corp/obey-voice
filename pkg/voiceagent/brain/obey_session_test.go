@@ -196,3 +196,19 @@ func TestObeySessionSendsEachPictureOnce(t *testing.T) {
 		t.Fatalf("pictures per turn = %v, want one, one, none", got)
 	}
 }
+
+func TestObeyCloseStopsTheSessionBeforeReturning(t *testing.T) {
+	sessions := &fakeObeySessions{}
+	b := obeySessionTestBrain(t, sessions)
+	if _, err := b.ThinkFull(context.Background(), "hello", StreamOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sessions.convs[0].stopped:
+	default:
+		t.Fatal("Close returned before the daemon session was stopped")
+	}
+}

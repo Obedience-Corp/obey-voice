@@ -251,10 +251,17 @@ func (b *ObeyBrain) dropSessionLocked() {
 	}()
 }
 
-// Close stops the daemon session, if any.
+// Close stops the daemon session, if any, and waits for the stop: the process
+// may exit right after, which would leave the session running in the daemon.
 func (b *ObeyBrain) Close() error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.dropSessionLocked()
-	return nil
+	live := b.live
+	b.live = nil
+	b.mu.Unlock()
+	if live == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), obeySessionStopTimeout)
+	defer cancel()
+	return live.conv.stop(ctx)
 }
