@@ -59,6 +59,11 @@ enabled. Anything Voice hears can then use whatever tools the daemon gives the
 session, without asking. Autonomous mode does not add tools: which ones a session
 gets depends on its daemon capabilities.
 
+To give Voice's sessions more tools, such as writing files and running shell
+commands, define an agent profile in the daemon's `agent_profiles` with those
+capabilities and name it in `obey_agent_profile`. Voice passes the name to every
+session it creates; the daemon decides what the profile grants.
+
 ## Conversations and workers
 
 Voice owns the canonical transcript and bounded working context. Every request
