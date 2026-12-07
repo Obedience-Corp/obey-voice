@@ -53,6 +53,11 @@ policy. Voice never automatically approves an SDK approval event: it cancels
 that run with an actionable error. CLI compatibility paths without approval
 events remain subject to the caller's cancellation and CLI timeout.
 
+Set `obey_tool_policy: autonomous` to run tools without approval. It behaves like
+`daemon`, except that Voice requests autonomous mode when its tools gate is
+enabled. The daemon then has full access in the camp, and anything Voice hears
+can act on it.
+
 ## Conversations and workers
 
 Voice owns the canonical transcript and bounded working context. Every request
