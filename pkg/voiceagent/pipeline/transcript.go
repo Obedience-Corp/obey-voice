@@ -521,6 +521,10 @@ func (p *Pipeline) startRecordedStream(ctx context.Context, input string, opts b
 	rec.handed.L = &rec.mu
 	if movable != nil {
 		opts.OnToolStart, opts.OnToolEnd = rec.movedToolHooks(opts.OnToolStart, opts.OnToolEnd)
+		if brain.TakesCorrections(p.Brain) {
+			movable.steer = p.Agency.newJobSteer(p.ConversationScope())
+			opts.ReplyControl = movable.steer.control
+		}
 	}
 	stream, err := p.startBrainStream(ctx, input, opts)
 	if err != nil {

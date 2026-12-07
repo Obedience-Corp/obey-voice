@@ -39,6 +39,11 @@ type StreamOptions struct {
 	// complete step: a tool batch with all its results, corrections just
 	// added, or the answer. Ollama workers with a Control only.
 	OnCheckpoint func()
+	// ReplyControl carries corrections, and a request to report, to a reply
+	// that may be moved to the background while it runs. It does nothing
+	// until the host moves the reply and lets someone reach it. Ollama
+	// streaming replies only. Unlike Control it changes no tool on offer.
+	ReplyControl *WorkerControl
 	// OnSameOutput reports how many consecutive tool rounds returned the same
 	// output, each time the run grows past what is worth showing, and 0 once
 	// when a shown run ends. It is observational only. Ollama workers only.
