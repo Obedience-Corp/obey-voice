@@ -417,3 +417,38 @@ func TestCompactionRequestsHaveTheirOwnPurpose(t *testing.T) {
 		t.Fatalf("compaction request = %s in turn %v", last.Span.Request.Purpose, last.Trace.TurnID)
 	}
 }
+
+// The compaction summary goes to the compaction model; the conversation's
+// own requests stay on its model.
+func TestCompactionRequestUsesTheCompactionModel(t *testing.T) {
+	p, _, spans := modelRequestPipeline(t, statusServer(t, "", ""), func(c *config.Config) {
+		c.VoiceToolsEnabled = false
+		c.CompactModel = "small:latest"
+	})
+	p.VoiceToolsEnabled = false
+	p.CompactPrompt = "Summarize the conversation."
+	if err := p.RunTurnTextMode(t.Context(), spanPrompt); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CompactConversation(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	compactions := 0
+	for _, e := range spans() {
+		if e.Span.State != "end" {
+			continue
+		}
+		req := e.Span.Request
+		want := "fixture:latest"
+		if req.Purpose == brain.PurposeCompaction {
+			compactions++
+			want = "small:latest"
+		}
+		if req.Model != want {
+			t.Fatalf("%s request went to %q, want %q", req.Purpose, req.Model, want)
+		}
+	}
+	if compactions == 0 {
+		t.Fatal("no compaction request was sent")
+	}
+}

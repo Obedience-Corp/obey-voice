@@ -823,6 +823,19 @@
       "editable": true
     },
     {
+      "key": "compact_model",
+      "type": "string",
+      "default": "",
+      "allows_empty": true,
+      "group": "brain",
+      "title": "Compaction model",
+      "help": "Ollama model that summarizes the conversation when it is compacted. A smaller model reads the whole conversation much faster. Empty uses the worker model when the worker runs on the same Ollama server, otherwise the conversation's own model. The model's window should hold the conversation.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "editable": true
+    },
+    {
       "key": "continuity_archive_enabled",
       "type": "bool",
       "default": true,

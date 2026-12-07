@@ -369,8 +369,11 @@ type Config struct {
 	ContinuityArchiveEnabled    bool    `mapstructure:"continuity_archive_enabled"`
 	ContinuitySoftLimitRatio    float64 `mapstructure:"continuity_soft_limit_ratio"`
 	ContinuityCompactFiller     bool    `mapstructure:"continuity_compact_filler"`
-	ContinuityRecoveryMax       int     `mapstructure:"continuity_recovery_max"`
-	ContinuityNumCtxCeil        int     `mapstructure:"continuity_num_ctx_ceil"`
+	// CompactModel is the Ollama model that writes the summary when the
+	// conversation is compacted. See CompactModelOf for the empty value.
+	CompactModel          string `mapstructure:"compact_model"`
+	ContinuityRecoveryMax int    `mapstructure:"continuity_recovery_max"`
+	ContinuityNumCtxCeil  int    `mapstructure:"continuity_num_ctx_ceil"`
 
 	// ToolCommandTimeout bounds one local run_command invocation in seconds.
 	// The brain turn timeout remains the outer bound for a complete turn.

@@ -122,3 +122,24 @@ func TestMemorySaveFailurePreservesLiveConfig(t *testing.T) {
 	}
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 90, Height: 24})
 }
+
+func TestCompactModelRowSavesTheChosenModel(t *testing.T) {
+	cfg := &config.Config{BrainProvider: "ollama", OllamaNumCtx: 8192, ContinuityNumCtxCeil: 8192, VoiceWorkerProvider: "ollama", VoiceWorkerModel: "worker:2b"}
+	m := newSettings(cfg, nil)
+	m.modelItems = []string{"big:30b", "small:1b"}
+	saved := map[string]any{}
+	m.saveConfig = func(key string, value any) error { saved[key] = value; return nil }
+	row := m.compactModelRow()
+	if row.value != "default" || row.detail != "uses worker:2b" {
+		t.Fatalf("default row = %q (%q)", row.value, row.detail)
+	}
+	row.set(&m, indexOf(row.options, "small:1b"))
+	if saved["compact_model"] != "small:1b" || cfg.CompactModel != "small:1b" {
+		t.Fatalf("saved %v, live %q", saved, cfg.CompactModel)
+	}
+	row = m.compactModelRow()
+	row.set(&m, 0)
+	if saved["compact_model"] != "" || cfg.CompactModel != "" {
+		t.Fatalf("default did not clear the model: saved %v, live %q", saved, cfg.CompactModel)
+	}
+}

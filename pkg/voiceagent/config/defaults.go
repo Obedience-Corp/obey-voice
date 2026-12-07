@@ -232,6 +232,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("continuity_archive_enabled", true)
 	v.SetDefault("continuity_soft_limit_ratio", 0.80)
 	v.SetDefault("continuity_compact_filler", false)
+	v.SetDefault("compact_model", "")
 	v.SetDefault("continuity_recovery_max", 2)
 	// Voice latency and worker task capacity are configured independently.
 	v.SetDefault("continuity_num_ctx_ceil", 32768)
