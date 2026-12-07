@@ -12,10 +12,10 @@ func (m settingsModel) memoryRows() []settingRow {
 	if m.cfg.BrainProvider != "ollama" {
 		return nil
 	}
-	sizes := config.ConversationMemorySizes
+	sizes := append([]int{config.ConversationMemoryModelMax}, config.ConversationMemorySizes...)
 	labels := make([]string, len(sizes))
 	for i, size := range sizes {
-		labels[i] = contextTokens(size)
+		labels[i] = conversationMemoryLabel(size)
 	}
 	current := -1
 	value := fmt.Sprintf("Custom (%d / %d)", m.cfg.OllamaNumCtx, m.cfg.ContinuityNumCtxCeil)
@@ -30,7 +30,7 @@ func (m settingsModel) memoryRows() []settingRow {
 
 func (m settingsModel) memoryRow(sizes []int, labels []string, current int, value string) settingRow {
 	return settingRow{key: "ollama_num_ctx", name: "Conversation memory", kind: rowChoice, value: value, options: labels, current: current, applies: appliesNextConversation,
-		help: "How much the conversation remembers. Sets its window and ceiling together; workers keep their own window. On CUDA, Vulkan or CPU a larger window takes more memory and is lowered to the model's maximum. A model on Ollama's MLX runner always uses its own full window.",
+		help: "How much the conversation remembers before it compacts. Sets its window and ceiling together; workers keep their own window. A larger window keeps more history and makes a cold turn slower to read. Lowered to the model's maximum when larger. A persona can set its own in /personas.",
 		set: func(m *settingsModel, i int) tea.Cmd {
 			if i < 0 || i >= len(sizes) {
 				return nil
@@ -93,4 +93,12 @@ func (m settingsModel) compactModelRow() settingRow {
 		}
 	}
 	return row
+}
+
+// conversationMemoryLabel names a conversation window: Model maximum for 0.
+func conversationMemoryLabel(tokens int) string {
+	if tokens == config.ConversationMemoryModelMax {
+		return "Model maximum"
+	}
+	return contextTokens(tokens)
 }

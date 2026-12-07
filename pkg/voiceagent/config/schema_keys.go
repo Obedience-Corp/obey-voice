@@ -379,7 +379,8 @@ func brainKeys() []KeySpec {
 		{
 			Key: "ollama_num_ctx", Type: TypeInt, Default: 32768, Unit: "tokens", Min: num(0),
 			Group: GroupBrain, Title: "Conversation memory",
-			Help: "How much of this conversation the talk model sees. 32k is a real session. Above 32k the conversation keeps every turn until the window fills. On CUDA, Vulkan or CPU a larger window takes more memory and is lowered to the model's maximum; a model on Ollama's MLX runner always uses its own full window. 0 uses the server's size and can drop the persona from the top.",
+			Help:               "How much of this conversation the talk model sees; compaction starts when it fills. 0 uses the model's own maximum. A larger window keeps more history and makes a cold turn slower to read. It is lowered to the model's maximum when it asks for more. A persona can set its own.",
+			PersonaOverridable: true,
 		},
 		{
 			Key: "ollama_num_parallel", Type: TypeInt, Default: 1, Unit: "requests", Min: num(1), Max: num(64),
@@ -434,10 +435,10 @@ func brainKeys() []KeySpec {
 		{Key: "continuity_projection_enabled", Type: TypeBool, Default: true, Group: GroupBrain, Title: "Compact tool results", Help: "Archive a short note of each tool result so trimmed results can be recalled. The model sees tool results whole until the context budget forces trimming. Disabling turns the archive notes off."},
 		{Key: "continuity_archive_enabled", Type: TypeBool, Default: true, Group: GroupBrain, Title: "Context archive", Help: "Retain bounded tool output and evicted notes in session memory."},
 		{Key: "continuity_soft_limit_ratio", Type: TypeFloat, Default: 0.80, Min: num(0), Max: num(0.9), Group: GroupBrain, Title: "Context compact threshold", Help: "Prompt estimate fraction that triggers compaction. Zero disables the budget trigger."},
-		{Key: "compact_model", Type: TypeString, Default: "", Group: GroupBrain, Title: "Compaction model", Help: "Ollama model that summarizes the conversation when it is compacted. A smaller model reads the whole conversation much faster. Empty uses the worker model when the worker runs on the same Ollama server, otherwise the conversation's own model. The model's window should hold the conversation."},
+		{Key: "compact_model", Type: TypeString, Default: "", Group: GroupBrain, Title: "Compaction model", Help: "Ollama model that summarizes the conversation when it is compacted. A smaller model reads the whole conversation much faster. Empty uses the worker model when the worker runs on the same Ollama server, otherwise the conversation's own model. The model's window should hold the conversation. A persona can set its own.", PersonaOverridable: true},
 		{Key: "continuity_compact_filler", Type: TypeBool, Default: false, Group: GroupBrain, Title: "Speak before compacting", Help: "Say a brief filler before automatic conversation compaction. Off by default; the TUI meter is the signal."},
 		{Key: "continuity_recovery_max", Type: TypeInt, Default: 2, Min: num(0), Max: num(2), Group: GroupBrain, Title: "Continuation attempts", Help: "Maximum continuation requests after a truncated Ollama response. Zero disables recovery."},
-		{Key: "continuity_num_ctx_ceil", Type: TypeInt, Default: 32768, Min: num(8192), Group: GroupBrain, Title: "Conversation memory ceiling", Help: "Highest talk window under pressure. Keep equal to conversation memory unless you start smaller and want it to grow."},
+		{Key: "continuity_num_ctx_ceil", Type: TypeInt, Default: 32768, Min: num(0), PersonaOverridable: true, Group: GroupBrain, Title: "Conversation memory ceiling", Help: "Highest talk window under pressure. Keep equal to conversation memory unless you start smaller and want it to grow."},
 		{Key: "voice_worker_num_ctx", Type: TypeInt, Default: 0, Unit: "tokens", Min: num(0), Group: GroupBrain, Title: "Worker memory", Help: "Context window for Ollama background jobs. 0 uses the selected worker model's advertised capacity (128k if unavailable). Set a token count to override it. Workers compact automatically at the continuity soft limit, independently of conversation memory."},
 	}
 }

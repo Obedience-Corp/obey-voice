@@ -79,6 +79,10 @@ type personasModel struct {
 	workerModel       string
 	workerTiers       *config.WorkerTierOverrides
 	workerOllamaHost  string
+	// contextWindow and compactModel are the Memory and Compaction rows;
+	// nil and "" inherit Settings.
+	contextWindow *int
+	compactModel  string
 	// work is who runs this persona's background work: "" (its backend's
 	// default), "own", "worker" or "inline".
 	work string

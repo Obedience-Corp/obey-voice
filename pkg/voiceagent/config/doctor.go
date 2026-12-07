@@ -47,14 +47,6 @@ func Diagnose(cfg *Config, modelsDir string, lookPath func(string) (string, erro
 	diags = append(diags, diagnoseWorkerProvider(cfg, lookPath))
 
 	if provider := strings.ToLower(strings.TrimSpace(cfg.BrainProvider)); provider == "" || provider == "ollama" {
-		if cfg.OllamaNumCtx == 0 {
-			diags = append(diags, Diagnostic{
-				Name:        "ollama-num-ctx",
-				Severity:    SeverityWarn,
-				Detail:      "ollama_num_ctx is 0 — Ollama uses the server model default (often 262k), risking high RAM and silent prompt truncation from the top",
-				Remediation: "set ollama_num_ctx explicitly (conversation default 32768)",
-			})
-		}
 		if cfg.OllamaNumCtx == 8192 && (cfg.ContinuityNumCtxCeil == 0 || cfg.ContinuityNumCtxCeil == 8192) {
 			diags = append(diags, Diagnostic{
 				Name:        "ollama-num-ctx-lab",

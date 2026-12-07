@@ -1,6 +1,7 @@
 package persona
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -254,5 +255,43 @@ func TestMuseSparkModelOverride(t *testing.T) {
 	Apply(cfg, &Profile{ID: "muse", Brain: Brain{Provider: "muse-spark", Model: "chosen-model"}})
 	if cfg.BrainProvider != "muse-spark" || ModelForProvider(cfg, "muse-spark") != "chosen-model" {
 		t.Fatalf("config=%+v", cfg)
+	}
+}
+
+// A persona's window and compaction model replace Settings' for its brain,
+// and only when it sets them.
+func TestPersonaContextWindowAndCompactModel(t *testing.T) {
+	base := func() *config.Config {
+		return &config.Config{BrainProvider: "ollama", OllamaNumCtx: 131072, ContinuityNumCtxCeil: 131072, CompactModel: "settings:1b"}
+	}
+	inherit := base()
+	Apply(inherit, &Profile{ID: "a"})
+	if inherit.OllamaNumCtx != 131072 || inherit.ContinuityNumCtxCeil != 131072 || inherit.CompactModel != "settings:1b" {
+		t.Fatalf("a persona without the fields changed the window: %+v", inherit)
+	}
+	if keys := strings.Join(OverriddenKeys(base(), &Profile{ID: "a"}), ","); strings.Contains(keys, "num_ctx") || strings.Contains(keys, "compact_model") {
+		t.Fatalf("overridden without the fields: %s", keys)
+	}
+
+	window := config.ConversationMemoryModelMax
+	p := &Profile{ID: "b", Brain: Brain{ContextWindow: &window, CompactModel: "persona:1b"}}
+	own := base()
+	Apply(own, p)
+	if own.OllamaNumCtx != 0 || own.ContinuityNumCtxCeil != 0 || own.CompactModel != "persona:1b" {
+		t.Fatalf("the persona's own values were not applied: %+v", own)
+	}
+	keys := OverriddenKeys(base(), p)
+	for _, want := range []string{"ollama_num_ctx", "continuity_num_ctx_ceil", "compact_model"} {
+		if !slices.Contains(keys, want) {
+			t.Fatalf("OverriddenKeys = %v, missing %s", keys, want)
+		}
+	}
+}
+
+func TestPersonaContextWindowMustBeOffered(t *testing.T) {
+	window := 50000
+	p := &Profile{Schema: Schema, ID: "c", DisplayName: "C", Prompts: PromptRefs{Persona: "c"}, Brain: Brain{ContextWindow: &window}}
+	if err := p.Validate(); err == nil || !strings.Contains(err.Error(), "context_window") {
+		t.Fatalf("Validate = %v", err)
 	}
 }

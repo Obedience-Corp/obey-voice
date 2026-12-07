@@ -1,6 +1,10 @@
 package persona
 
-import "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+import (
+	"strconv"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
 
 // overrideProbe is a value no profile field could produce. A key that still
 // holds it after Apply ran was not written; a key that lost it was.
@@ -50,6 +54,12 @@ var personaRoutes = []struct {
 		func(c *config.Config, v string) { c.VoiceWorkerOllamaHost = v }},
 	{"voice_router_tools", func(c *config.Config) string { return c.VoiceRouterTools },
 		func(c *config.Config, v string) { c.VoiceRouterTools = v }},
+	{"ollama_num_ctx", func(c *config.Config) string { return readProbeInt(c.OllamaNumCtx) },
+		func(c *config.Config, v string) { c.OllamaNumCtx = writeProbeInt(v) }},
+	{"continuity_num_ctx_ceil", func(c *config.Config) string { return readProbeInt(c.ContinuityNumCtxCeil) },
+		func(c *config.Config, v string) { c.ContinuityNumCtxCeil = writeProbeInt(v) }},
+	{"compact_model", func(c *config.Config) string { return c.CompactModel },
+		func(c *config.Config, v string) { c.CompactModel = v }},
 	{"tts_provider", func(c *config.Config) string { return c.TTSProvider },
 		func(c *config.Config, v string) { c.TTSProvider = v }},
 	{"tts_voice", func(c *config.Config) string { return c.TTSVoice },
@@ -62,6 +72,25 @@ var personaRoutes = []struct {
 		func(c *config.Config, v string) { c.OpenAISpeechVoice = v }},
 	{"qwen_tts_model_tier", func(c *config.Config) string { return c.QwenTTSModelTier },
 		func(c *config.Config, v string) { c.QwenTTSModelTier = v }},
+}
+
+// overrideProbeInt stands for overrideProbe in an int key: no window is
+// negative.
+const overrideProbeInt = -1
+
+func readProbeInt(n int) string {
+	if n == overrideProbeInt {
+		return overrideProbe
+	}
+	return strconv.Itoa(n)
+}
+
+func writeProbeInt(v string) int {
+	if v == overrideProbe {
+		return overrideProbeInt
+	}
+	n, _ := strconv.Atoi(v)
+	return n
 }
 
 // routingKeys are the two keys Apply reads back while routing the others: the

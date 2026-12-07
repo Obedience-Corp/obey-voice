@@ -24,12 +24,14 @@ func TestConversationWindowFitsTheModel(t *testing.T) {
 		configured, want int
 		wantShows        int
 	}{
-		"mlx":                  {mlxListed(), http.StatusOK, 32768, 1048576, 1},
-		"mlx unreadable":       {mlxListed(), http.StatusInternalServerError, 32768, 32768, 1},
-		"llama.cpp fits":       {llamaListed(262144), http.StatusOK, 131072, 131072, 0},
-		"llama.cpp too large":  {llamaListed(8192), http.StatusOK, 32768, 8192, 0},
-		"llama.cpp unknown":    {llamaListed(0), http.StatusOK, 65536, 65536, 0},
-		"server default stays": {mlxListed(), http.StatusOK, 0, 0, 0},
+		"mlx keeps the setting":        {mlxListed(), http.StatusOK, 131072, 131072, 1},
+		"mlx model maximum":            {mlxListed(), http.StatusOK, 0, 1048576, 1},
+		"mlx unreadable keeps setting": {mlxListed(), http.StatusInternalServerError, 32768, 32768, 1},
+		"mlx unreadable maximum":       {mlxListed(), http.StatusInternalServerError, 0, 32768, 1},
+		"llama.cpp fits":               {llamaListed(262144), http.StatusOK, 131072, 131072, 0},
+		"llama.cpp too large":          {llamaListed(8192), http.StatusOK, 32768, 8192, 0},
+		"llama.cpp unknown":            {llamaListed(0), http.StatusOK, 65536, 65536, 0},
+		"llama.cpp model maximum":      {llamaListed(262144), http.StatusOK, 0, 262144, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			shows := 0
@@ -68,7 +70,8 @@ func llamaListed(window int) listedModel {
 }
 
 // The constructor reads the runner from the same /api/tags reply it checks the
-// model in, and asks for the window only for an MLX model.
+// model in, and asks for the maximum only for an MLX model. The configured
+// window stands on both runners when it fits.
 func TestConstructorReadsTheWindowFromTheListing(t *testing.T) {
 	for _, runner := range []string{"mlx", "llamacpp"} {
 		t.Run(runner, func(t *testing.T) {
@@ -92,7 +95,7 @@ func TestConstructorReadsTheWindowFromTheListing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]int{"mlx": 1048576, "llamacpp": 65536}[runner]
+			want := map[string]int{"mlx": 131072, "llamacpp": 65536}[runner]
 			if o.cfg.OllamaNumCtx != want || shows != map[string]int{"mlx": 1, "llamacpp": 0}[runner] {
 				t.Fatalf("window = %d after %d shows", o.cfg.OllamaNumCtx, shows)
 			}

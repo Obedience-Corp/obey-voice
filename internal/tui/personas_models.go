@@ -384,6 +384,10 @@ func (m personasModel) formRowHelp() string {
 			return "Type a model name · ←/→ leaves custom · ctrl+b/ctrl+f move the cursor"
 		}
 		return "Model · (default) lets the provider choose"
+	case formRowContextWindow:
+		return "Memory · how much of the conversation this persona keeps before it compacts · Model maximum is its model's own window · (default) follows Settings"
+	case formRowCompactModel:
+		return "Compaction · the Ollama model that summarizes this persona's conversation when it compacts · a smaller one is faster · (default) follows Settings"
 	case formRowWork:
 		return "Work · own: jobs run on this persona's own model · worker: jobs run on the worker · inline: does the work itself in the conversation; never hands work to a job"
 	case formRowWorkerProvider:

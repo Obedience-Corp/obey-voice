@@ -210,22 +210,16 @@ func TestDiagnoseBrainProvider(t *testing.T) {
 	}
 }
 
-func TestDiagnoseOllamaNumCtxZero(t *testing.T) {
+// 0 is the model's own maximum, a choice like any other size.
+func TestDiagnoseOllamaNumCtxZeroIsTheModelMaximum(t *testing.T) {
 	cfg := &Config{
 		BrainProvider: "ollama",
 		OllamaModel:   "gemma",
 		OllamaHost:    "http://localhost:11434",
 		OllamaNumCtx:  0,
 	}
-	d, ok := diagByName(Diagnose(cfg, t.TempDir(), okLookPath))["ollama-num-ctx"]
-	if !ok {
-		t.Fatal("expected ollama-num-ctx diagnostic")
-	}
-	if d.Severity != SeverityWarn {
-		t.Fatalf("severity = %q, want warn", d.Severity)
-	}
-	if !strings.Contains(d.Detail, "ollama_num_ctx is 0") {
-		t.Fatalf("detail = %q", d.Detail)
+	if _, ok := diagByName(Diagnose(cfg, t.TempDir(), okLookPath))["ollama-num-ctx"]; ok {
+		t.Fatal("the model's maximum was reported as a problem")
 	}
 }
 
