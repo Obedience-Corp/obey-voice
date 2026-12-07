@@ -136,6 +136,8 @@ func runApp(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, st
 	stopSignalLog()
 	if runErr != nil {
 		logExit("program error: " + runErr.Error())
+	} else {
+		logExit("program returned")
 	}
 	final, ok := m.(App)
 	if !ok {
@@ -213,6 +215,7 @@ func armProcessForceQuit() func() {
 		defer timer.Stop()
 		select {
 		case <-timer.C:
+			logExit("forced, teardown did not finish")
 			exit(130)
 		case <-done:
 		}
