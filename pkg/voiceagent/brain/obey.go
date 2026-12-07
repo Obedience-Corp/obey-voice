@@ -51,12 +51,17 @@ func (r obeySDKRunner) run(ctx context.Context, prompt string, opts *obey.RunOpt
 	return result, err
 }
 
-// ObeyBrain retains Voice's transcript and bounded working history. Each turn
-// replays the working view into a new SDK-owned run, so switching personas and
-// compaction do not inherit a daemon session's hidden conversation state.
+// ObeyBrain retains Voice's transcript and bounded working history. Voice owns
+// the conversation: conversation turns go into one long-lived daemon session
+// seeded from the working history, so the daemon keeps tool calls and results
+// between turns. Clearing, compaction, a persona or mode switch, or any turn
+// voice did not record drops that session, and the next turn seeds a new one,
+// so the daemon never carries conversation state voice does not have.
+// Transient turns, and configurations without a camp, run one-shot.
 type ObeyBrain struct {
 	groupContext
 	client                                       obeyRunner
+	sessions                                     obeySessions
 	cfg                                          *config.Config
 	personaPrompt, systemPrompt, turnInstruction string
 	personaReloader, turnReloader                *promptReloader
@@ -70,6 +75,12 @@ type ObeyBrain struct {
 	// request is the last streamed request, until it is recorded, abandoned
 	// or the conversation is replaced.
 	request *streamedRequest
+	// live is the daemon session conversation turns go into, nil until the
+	// next conversation turn creates one.
+	live *obeyLive
+
+	// turnMu keeps one conversation turn at a time in the daemon session.
+	turnMu sync.Mutex
 }
 
 func init() {
@@ -112,7 +123,7 @@ func NewObey(cfg *config.Config) (*ObeyBrain, error) {
 		return nil, err
 	}
 	cfg = cfg.Clone()
-	b := &ObeyBrain{client: obeySDKRunner{cfg: cfg}, cfg: cfg, personaPrompt: persona, turnInstruction: turn,
+	b := &ObeyBrain{client: obeySDKRunner{cfg: cfg}, sessions: obeySDKSessions{cfg: cfg}, cfg: cfg, personaPrompt: persona, turnInstruction: turn,
 		personaReloader: newPromptReloader(prompts.KindPersona, cfg.Persona, persona, nil),
 		turnReloader:    newPromptReloader(prompts.KindTurn, cfg.TurnPrompt, turn, nil)}
 	b.systemPrompt = b.assembleSystem(persona)
@@ -208,10 +219,18 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 		return nil
 	}
 	calls := make(map[string]ToolCall)
-	b.mu.Lock()
-	prompt := b.buildPrompt(input, opts)
-	b.mu.Unlock()
-	result, err := b.client.run(ctx, prompt, options, func(ev obey.Event) error {
+	recorded := false
+	var live *obeyLive
+	// A daemon session that ran a turn voice does not record holds history
+	// voice lacks; drop it so the next turn reseeds.
+	defer func() {
+		if live != nil && !recorded {
+			b.mu.Lock()
+			b.dropLiveLocked(live)
+			b.mu.Unlock()
+		}
+	}()
+	result, live, err := b.dispatch(ctx, input, opts, options, func(ev obey.Event) error {
 		// Never send reasoning, tool output, diagnostics or approval text to TTS.
 		if ev.Delta != nil && ev.Delta.ContentKind == "assistant" {
 			return feed(ev.Delta.Text)
@@ -303,6 +322,8 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 			reply.ResponseID = i.ResponseID
 		}
 		b.appendTurn(reply)
+		b.recordLiveLocked(live)
+		recorded = true
 	}
 	return response, nil
 }
@@ -325,16 +346,28 @@ func reportObeyUsage(usage obey.Usage, opts StreamOptions) {
 	}
 }
 
-// buildPrompt is called with b.mu held.
+// buildPrompt is the seeding prompt over the working view; see
+// buildTurnPrompt. Called with b.mu held.
 func (b *ObeyBrain) buildPrompt(input string, opts StreamOptions) string {
-	parts := []string{b.systemPrompt}
+	return b.buildTurnPrompt(input, opts, b.working, true)
+}
+
+// buildTurnPrompt is called with b.mu held. A seeding prompt starts a daemon
+// session or one-shot run: it carries the system prompt and history. A
+// follow-up prompt goes into a session that already has both, so history holds
+// only turns voice recorded without it.
+func (b *ObeyBrain) buildTurnPrompt(input string, opts StreamOptions, history []Turn, seed bool) string {
+	var parts []string
+	if seed {
+		parts = append(parts, b.systemPrompt)
+	}
 	if !opts.AgentContinuation {
 		parts = append(parts, ApplicationRequestContext(b.cfg, "obey", input))
 	}
 	parts = append(parts, b.groupContext.promptWith(b.cfg, b.cfg.AgentName, b.snapshot.Speakers, b.working))
-	if len(b.working) > 0 {
+	if len(history) > 0 {
 		parts = append(parts, systemPrompt(b.cfg, "daemon-history", nil))
-		for _, t := range b.working {
+		for _, t := range history {
 			parts = append(parts, cliHistoryRecord(unviewedTurn(t), b.speakerNames))
 		}
 	}

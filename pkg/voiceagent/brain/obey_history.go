@@ -9,7 +9,7 @@ import (
 
 func (c *ObeyBrain) Fresh() Provider {
 	cfg := c.cfg.Clone()
-	return &ObeyBrain{client: c.client, cfg: cfg, personaPrompt: c.personaPrompt, systemPrompt: c.systemPrompt, turnInstruction: c.turnInstruction, speakerNames: c.speakerNames}
+	return &ObeyBrain{client: c.client, sessions: c.sessions, cfg: cfg, personaPrompt: c.personaPrompt, systemPrompt: c.systemPrompt, turnInstruction: c.turnInstruction, speakerNames: c.speakerNames}
 }
 func (c *ObeyBrain) FreezePersonaPrompt() string {
 	c.personaReloader = nil
@@ -54,6 +54,7 @@ func (c *ObeyBrain) importHistory(turns []Turn) {
 	c.canonical = deepCopyTurns(turns)
 	c.working = deepCopyTurns(turns)
 	c.request = nil
+	c.dropSessionLocked()
 	c.trimWorking()
 }
 func (c *ObeyBrain) ContinuitySnapshot() ContinuitySnapshot {
@@ -92,6 +93,7 @@ func (c *ObeyBrain) ReseedContinuity(turns []Turn) {
 	defer c.mu.Unlock()
 	c.working = deepCopyTurns(turns)
 	c.request = nil
+	c.dropSessionLocked()
 	c.trimWorking()
 }
 func (c *ObeyBrain) trimWorking() {
