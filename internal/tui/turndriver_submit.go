@@ -388,6 +388,7 @@ func (m *conversationModel) submitText(text string) tea.Cmd {
 // ends. An agent closes its window and goes on listening: "goodbye" must not
 // leave an assistant that is there all day deaf.
 func (m *conversationModel) goodbye() tea.Cmd {
+	logExit("exit phrase or /quit")
 	if m.staysUp {
 		return tea.Batch(quitCmd(), m.resumeListening())
 	}
@@ -480,6 +481,7 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 				return tea.Tick(app.RetryBackoff, func(time.Time) tea.Msg { return voiceRetryMsg{} })
 			}
 			m.quitting = true
+			logExit("voice turn cancelled: " + msg.err.Error())
 			return quitCmd()
 		case app.VoiceFallback:
 			m.voiceFailures = 0
