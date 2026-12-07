@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -334,6 +335,22 @@ func TestShutdownClassificationQuits(t *testing.T) {
 	m, cmd := m.Update(voiceTurnDoneMsg{err: context.Canceled})
 	if !m.quitting || cmd == nil {
 		t.Fatal("canceled parent ctx did not quit the conversation")
+	}
+}
+
+func TestCanceledTurnKeepsTheChatOpen(t *testing.T) {
+	m := sizedConversation(t, 80, 24)
+	m.startConversation(conversationDeps{runner: &fakeTurnRunner{}, bus: events.NewBus(), voice: true, ctx: context.Background()})
+
+	m, cmd := m.Update(voiceTurnDoneMsg{err: fmt.Errorf("reply stream: %w", context.Canceled)})
+	if m.quitting {
+		t.Fatal("a canceled turn quit the conversation")
+	}
+	if cmd == nil {
+		t.Fatal("want a retry")
+	}
+	if _, ok := cmd().(voiceRetryMsg); !ok {
+		t.Fatal("want the microphone to listen again")
 	}
 }
 
