@@ -124,6 +124,12 @@ type Brain struct {
 	// Router is this persona's voice_router_tools: how its live turns choose
 	// between answering and handing work off.
 	Router string `yaml:"router,omitempty" json:"router"`
+	// ContextWindow is this persona's conversation window in tokens, its
+	// ollama_num_ctx; 0 is its model's maximum. Nil inherits Settings.
+	ContextWindow *int `yaml:"context_window,omitempty" json:"context_window,omitempty"`
+	// CompactModel is the Ollama model that summarizes this persona's
+	// conversation when it is compacted. Empty inherits Settings.
+	CompactModel string `yaml:"compact_model,omitempty" json:"compact_model,omitempty"`
 	// JobControl is no longer used: job_control is offered whenever
 	// background workers are on. It is read so profiles that set it still
 	// load, and kept as written.
@@ -209,6 +215,9 @@ func (p *Profile) Validate() error {
 	}
 	if err := config.ValidateRouter(p.Brain.Router); err != nil {
 		return fmt.Errorf("persona %q: %w", p.ID, err)
+	}
+	if w := p.Brain.ContextWindow; w != nil && !config.ValidConversationMemory(*w) {
+		return fmt.Errorf("persona %q: brain.context_window must be 0 (the model's maximum) or one of %v tokens", p.ID, config.ConversationMemorySizes)
 	}
 	if err := p.Audio.Validate(); err != nil {
 		return fmt.Errorf("persona profile %q: %w", p.ID, err)
@@ -489,6 +498,12 @@ func applyBrain(cfg *config.Config, b Brain) {
 	}
 	if router := strings.ToLower(strings.TrimSpace(b.Router)); router != "" {
 		cfg.VoiceRouterTools = router
+	}
+	if b.ContextWindow != nil {
+		cfg.OllamaNumCtx, cfg.ContinuityNumCtxCeil = *b.ContextWindow, *b.ContextWindow
+	}
+	if model := strings.TrimSpace(b.CompactModel); model != "" {
+		cfg.CompactModel = model
 	}
 }
 

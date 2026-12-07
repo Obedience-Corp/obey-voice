@@ -23,6 +23,8 @@ const (
 	formRowName = iota
 	formRowBrainProvider
 	formRowBrainModel
+	formRowContextWindow
+	formRowCompactModel
 	formRowWork
 	formRowWorkerProvider
 	formRowWorkerModel
@@ -507,6 +509,10 @@ func (m *personasModel) cycleStackRow(delta int) {
 		m.clampSelectedModel()
 	case formRowBrainModel:
 		m.cycleStackModel(delta)
+	case formRowContextWindow:
+		m.cycleContextWindow(delta)
+	case formRowCompactModel:
+		m.cycleCompactModel(delta)
 	case formRowWork:
 		m.cycleWork(delta)
 	case formRowWorkerProvider:
@@ -595,11 +601,13 @@ func (m *personasModel) setFormRow(row int) {
 // formBrain returns the stack step's brain selection ("" fields = inherit).
 func (m *personasModel) formBrain() persona.Brain {
 	b := persona.Brain{
-		WorkerTiers: m.workerTiers.Clone(),
-		Provider:    providerAt(stackBrainProviders(), m.brainProviderIdx),
-		Model:       strings.TrimSpace(m.brainModelInput.Value()),
-		Work:        m.work,
-		Worker:      m.formWorker(),
+		WorkerTiers:   m.workerTiers.Clone(),
+		Provider:      providerAt(stackBrainProviders(), m.brainProviderIdx),
+		Model:         strings.TrimSpace(m.brainModelInput.Value()),
+		Work:          m.work,
+		Worker:        m.formWorker(),
+		ContextWindow: cloneIntPtr(m.contextWindow),
+		CompactModel:  m.compactModel,
 	}
 	if m.effectiveStackBrainProvider() == "obey" {
 		b.ObeyProvider, b.Model = m.obeyFormModel()
@@ -624,6 +632,11 @@ func (m *personasModel) prefillStack(p *persona.Profile) {
 	m.brainModels.clearCustom()
 	m.prefillWorker(p)
 	m.prefillDirectory(p)
+	if p == nil {
+		m.prefillMemory(nil, "")
+	} else {
+		m.prefillMemory(p.Brain.ContextWindow, p.Brain.CompactModel)
+	}
 	if p == nil {
 		m.brainProviderIdx = 0
 		m.ttsProviderIdx = 0

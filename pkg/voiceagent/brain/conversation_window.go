@@ -81,36 +81,43 @@ func (t *tagsRecorder) model(name string) (listedModel, bool) {
 	return listedModel{}, false
 }
 
-// conversationWindow fits the configured conversation window to the model.
-//
-// A model on Ollama's MLX runner holds its whole advertised context whatever a
-// request asks for, so the conversation uses all of it. Other runners (CUDA,
-// Vulkan, Metal or CPU through llama.cpp) set aside memory for the window a
-// model is loaded with, so the configured window stands there, lowered to the
-// model's own maximum when it asks for more. Anything that cannot be read
-// keeps the configured window. The shared config is never changed.
+// conversationWindow is the conversation's window for model: the configured
+// window, which is the source of truth on every runner, lowered to the
+// model's maximum when it asks for more. 0 is the model's maximum itself. The
+// maximum comes from the listing for a llama.cpp model and from /api/show for
+// an MLX model, whose listing carries none. A maximum that cannot be read
+// leaves a configured size as it is and turns 0 into
+// defaultConversationWindow. The shared config is never changed.
 func conversationWindow(ctx context.Context, probe *api.Client, listed listedModel, cfg *config.Config) *config.Config {
-	if cfg.OllamaNumCtx <= 0 {
+	if cfg.OllamaNumCtx < 0 {
 		return cfg
 	}
+	maximum := listed.Details.ContextLength
 	if listed.Details.Runner == "mlx" {
-		window := showContextLength(ctx, probe, cfg.OllamaModel)
-		if window <= 0 || (window == cfg.OllamaNumCtx && window == cfg.ContinuityNumCtxCeil) {
-			return cfg
-		}
-		w := *cfg
-		w.OllamaNumCtx, w.ContinuityNumCtxCeil = window, window
-		return &w
+		maximum = showContextLength(ctx, probe, cfg.OllamaModel)
 	}
-	window := listed.Details.ContextLength
-	if window <= 0 || (cfg.OllamaNumCtx <= window && cfg.ContinuityNumCtxCeil <= window) {
+	window, ceiling := cfg.OllamaNumCtx, cfg.ContinuityNumCtxCeil
+	if window == config.ConversationMemoryModelMax {
+		window = maximum
+		if window <= 0 {
+			window = defaultConversationWindow
+		}
+		ceiling = window
+	}
+	if maximum > 0 {
+		window, ceiling = min(window, maximum), min(ceiling, maximum)
+	}
+	if window == cfg.OllamaNumCtx && ceiling == cfg.ContinuityNumCtxCeil {
 		return cfg
 	}
 	w := *cfg
-	w.OllamaNumCtx = min(cfg.OllamaNumCtx, window)
-	w.ContinuityNumCtxCeil = min(cfg.ContinuityNumCtxCeil, window)
+	w.OllamaNumCtx, w.ContinuityNumCtxCeil = window, ceiling
 	return &w
 }
+
+// defaultConversationWindow is the conversation default, used for the
+// model's maximum when the model will not say what it is.
+const defaultConversationWindow = 32768
 
 func showContextLength(ctx context.Context, probe *api.Client, model string) int {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

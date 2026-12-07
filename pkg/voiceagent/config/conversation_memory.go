@@ -5,17 +5,25 @@ import (
 	"slices"
 )
 
+// ConversationMemoryModelMax is the conversation window that means "the
+// model's own maximum", as voice_worker_num_ctx 0 does for workers.
+const ConversationMemoryModelMax = 0
+
 // ConversationMemorySizes are the conversation windows Settings offers, in
-// tokens. A model on Ollama's MLX runner uses its own window whatever is
-// chosen; elsewhere the window is set aside in memory and lowered to the
-// model's maximum.
+// tokens, after ConversationMemoryModelMax. The chosen window is used on every
+// runner, lowered to the model's maximum when it asks for more.
 var ConversationMemorySizes = []int{8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576}
+
+// ValidConversationMemory reports whether tokens is a window Settings offers.
+func ValidConversationMemory(tokens int) bool {
+	return tokens == ConversationMemoryModelMax || slices.Contains(ConversationMemorySizes, tokens)
+}
 
 // SetConversationMemory changes the floor and ceiling in one locked, atomic
 // replacement. The existing surgical writer preserves comments and other keys.
 func SetConversationMemory(tokens int) error {
-	if !slices.Contains(ConversationMemorySizes, tokens) {
-		return fmt.Errorf("conversation memory must be one of %v tokens", ConversationMemorySizes)
+	if !ValidConversationMemory(tokens) {
+		return fmt.Errorf("conversation memory must be 0 (the model's maximum) or one of %v tokens", ConversationMemorySizes)
 	}
 	fileWriteMu.Lock()
 	defer fileWriteMu.Unlock()

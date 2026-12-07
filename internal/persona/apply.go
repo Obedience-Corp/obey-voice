@@ -272,8 +272,10 @@ func UpdateStack(id string, brain Brain, tts TTS) (*Profile, error) {
 			Model:      strings.TrimSpace(brain.Worker.Model),
 			OllamaHost: strings.TrimSpace(brain.Worker.OllamaHost),
 		},
-		Router:     router,
-		JobControl: p.Brain.JobControl,
+		Router:        router,
+		JobControl:    p.Brain.JobControl,
+		ContextWindow: cloneInt(brain.ContextWindow),
+		CompactModel:  strings.TrimSpace(brain.CompactModel),
 	}
 	p.TTS = TTS{
 		Provider: strings.TrimSpace(tts.Provider),
@@ -284,4 +286,12 @@ func UpdateStack(id string, brain Brain, tts TTS) (*Profile, error) {
 		return nil, fmt.Errorf("saving persona stack: %w", err)
 	}
 	return p, nil
+}
+
+func cloneInt(v *int) *int {
+	if v == nil {
+		return nil
+	}
+	n := *v
+	return &n
 }
