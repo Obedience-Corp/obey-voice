@@ -353,6 +353,9 @@ func (c *movingConversation) waitRead() {
 // move moves Anika's turn and waits for it to return.
 func (c *movingConversation) move() {
 	c.t.Helper()
+	// The brain is called before the turn publishes its move offer; moving in
+	// between finds no turn to move.
+	waitForMoveOffer(c.t, c.p)
 	if !c.p.MoveTurnToBackground("Hey Obey, what time is it?") {
 		c.t.Fatal("the running turn was not moved to the background")
 	}

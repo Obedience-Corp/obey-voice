@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
@@ -39,5 +40,51 @@ func TestObeySendsImagesAsFiles(t *testing.T) {
 		if _, err := os.Stat(f); !os.IsNotExist(err) {
 			t.Fatalf("file %s left after the run", f)
 		}
+	}
+}
+
+func TestObeyResendsWithoutPicturesTheModelRefuses(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	pic := importImage(t, "pic.png", testmedia.PNG())
+	var calls [][]string
+	b := obeyTestBrain(func(_ context.Context, _ string, opts *obey.RunOptions, _ func(obey.Event) error) (*obey.Result, error) {
+		calls = append(calls, append([]string(nil), opts.Files...))
+		if len(opts.Files) > 0 {
+			return nil, errors.New("provider error 7009: CONTEXT_COUNT_UNKNOWN: assembled request cost has unknown components")
+		}
+		return &obey.Result{Text: "Ada: I cannot see pictures."}, nil
+	})
+	var withheld []chatmedia.Ref
+	opts := StreamOptions{Attachments: []chatmedia.Ref{pic}, OnImagesWithheld: func(_ string, refs []chatmedia.Ref) { withheld = append(withheld, refs...) }}
+	if _, err := b.ThinkFull(context.Background(), "Look.", opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || len(calls[0]) != 1 || len(calls[1]) != 0 {
+		t.Fatalf("runs = %v, want one with the picture then one without", calls)
+	}
+	if len(withheld) != 1 {
+		t.Fatalf("withheld = %v", withheld)
+	}
+	// The next turn sends no pictures, including the earlier one, and makes one run.
+	calls = nil
+	if _, err := b.ThinkFull(context.Background(), "And now?", opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || len(calls[0]) != 0 || len(withheld) != 2 {
+		t.Fatalf("runs = %v withheld = %d", calls, len(withheld))
+	}
+}
+
+func TestObeyDoesNotResendAfterOutput(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	pic := importImage(t, "pic.png", testmedia.PNG())
+	runs := 0
+	b := obeyTestBrain(func(_ context.Context, _ string, _ *obey.RunOptions, emit func(obey.Event) error) (*obey.Result, error) {
+		runs++
+		_ = emit(obey.Event{ToolCall: &obey.ToolCall{CallID: "1", Name: "shell"}})
+		return nil, errors.New("CONTEXT_COUNT_UNKNOWN")
+	})
+	if _, err := b.ThinkFull(context.Background(), "Look.", StreamOptions{Attachments: []chatmedia.Ref{pic}}); err == nil || runs != 1 {
+		t.Fatalf("err = %v runs = %d, want the error and one run", err, runs)
 	}
 }
