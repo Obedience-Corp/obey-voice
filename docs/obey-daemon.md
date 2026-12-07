@@ -72,8 +72,13 @@ retried automatically because daemon-side work may already have happened.
 
 Pictures pasted into a conversation go to the daemon as files (`--file`), with
 the pictures of earlier turns still in the working context, because each turn is
-a new run. Whether the model can view them is the daemon's decision: it refuses
-the run when the provider cannot, and Voice's history is left unchanged.
+a new run. Whether the model can view them is the daemon's decision. When the
+daemon refuses the pictures before the run starts (the model cannot view images,
+or obey cannot count what they cost, as for a local OpenAI-style endpoint), Voice
+sends the turn again once without them, says the pictures were withheld, and
+sends no pictures to that provider and model for the rest of the conversation.
+The pictures stay on the conversation record. A run that already produced output
+or called a tool is never sent again.
 
 The SDK selects live streaming when an explicit camp and compatible CLI/daemon
 capabilities are available. Its v1 compatibility path delivers the completed

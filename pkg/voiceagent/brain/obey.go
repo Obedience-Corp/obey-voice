@@ -70,6 +70,9 @@ type ObeyBrain struct {
 	// request is the last streamed request, until it is recorded, abandoned
 	// or the conversation is replaced.
 	request *streamedRequest
+	// noImages holds the provider and model pairs whose runs refused
+	// pictures; their pictures stay on the record but are not sent.
+	noImages map[string]bool
 }
 
 func init() {
@@ -217,7 +220,11 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 	b.mu.Lock()
 	prompt := b.buildPrompt(input, opts)
 	b.mu.Unlock()
-	result, err := b.client.run(ctx, prompt, options, func(ev obey.Event) error {
+	observed := false
+	handler := func(ev obey.Event) error {
+		if ev.Delta != nil || ev.ToolCall != nil || ev.ToolResult != nil || ev.Approval != nil {
+			observed = true
+		}
 		// Never send reasoning, tool output, diagnostics or approval text to TTS.
 		if ev.Delta != nil && ev.Delta.ContentKind == "assistant" {
 			return feed(ev.Delta.Text)
@@ -251,7 +258,20 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 			return fmt.Errorf("obey: requires approval for %s; resolve daemon permissions before retrying", ev.Approval.ToolName)
 		}
 		return nil
-	})
+	}
+	result, err := b.client.run(ctx, prompt, options, handler)
+	// A daemon that cannot take this model's pictures refuses the run before
+	// it starts. Send the turn again without them, once, and keep pictures
+	// from this model from now on. Only a refusal before any event is resent:
+	// a run that produced output or called a tool may have had effects.
+	if err != nil && len(options.Files) > 0 && !observed && ctx.Err() == nil && obeyRefusedImages(err) {
+		b.withholdObeyImages(options.Provider, options.Model)
+		if opts.OnImagesWithheld != nil && len(opts.Attachments) > 0 {
+			opts.OnImagesWithheld(options.Model, opts.Attachments)
+		}
+		options.Files = nil
+		result, err = b.client.run(ctx, prompt, options, handler)
+	}
 	if result != nil {
 		if result.Cleanup == obey.CleanupStopFailed && opts.OnPromptWarn != nil {
 			opts.OnPromptWarn("Obey could not stop its owned session " + result.Session.SessionID + "; inspect it in the daemon")
