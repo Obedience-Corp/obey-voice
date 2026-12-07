@@ -19,6 +19,8 @@ type fakeObeySessions struct {
 	convs   []*fakeObeyConversation
 	openErr error
 	reply   func(prompt string) (*obey.Result, error)
+	// refuseFiles is returned for any turn sent with pictures.
+	refuseFiles error
 }
 
 func (f *fakeObeySessions) open(_ context.Context, opts obey.SessionOptions) (obeyConversation, error) {
@@ -43,6 +45,9 @@ type fakeObeyConversation struct {
 func (c *fakeObeyConversation) send(_ context.Context, prompt string, files []string, emit func(obey.Event) error) (*obey.Result, error) {
 	c.prompts = append(c.prompts, prompt)
 	c.files = append(c.files, files)
+	if len(files) > 0 && c.sessions.refuseFiles != nil {
+		return nil, c.sessions.refuseFiles
+	}
 	if c.sessions.reply != nil {
 		return c.sessions.reply(prompt)
 	}
@@ -210,5 +215,26 @@ func TestObeyCloseStopsTheSessionBeforeReturning(t *testing.T) {
 	case <-sessions.convs[0].stopped:
 	default:
 		t.Fatal("Close returned before the daemon session was stopped")
+	}
+}
+
+func TestObeySessionRefusingPicturesIsReseededWithout(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	picture := importImage(t, "picture.png", testmedia.PNG())
+	sessions := &fakeObeySessions{refuseFiles: errors.New("provider error 7009: CONTEXT_COUNT_UNKNOWN")}
+	b := obeySessionTestBrain(t, sessions)
+	var withheld int
+	opts := StreamOptions{Attachments: []chatmedia.Ref{picture}, OnImagesWithheld: func(string, []chatmedia.Ref) { withheld++ }}
+	if _, err := b.ThinkFull(context.Background(), "what is this?", opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ThinkFull(context.Background(), "and now?", StreamOptions{Attachments: []chatmedia.Ref{picture}}); err != nil {
+		t.Fatal(err)
+	}
+	if withheld != 1 || len(sessions.convs) != 2 {
+		t.Fatalf("withheld=%d sessions=%d, want one notice and a reseeded session", withheld, len(sessions.convs))
+	}
+	if got := sessions.convs[1].files; len(got) != 2 || len(got[0]) != 0 || len(got[1]) != 0 {
+		t.Fatalf("pictures sent to the reseeded session = %v, want none", got)
 	}
 }

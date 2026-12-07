@@ -124,6 +124,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		var picking *pictureChoice
 
 		rounds := newToolRounds(o.cfg, opts)
+		ctl := opts.ReplyControl
 		workerAvailable := opts.canHandOff()
 		// lateHandOff keeps a hand-off with a written task open after the
 		// turn ran a tool that may have changed something: the worker is
@@ -155,7 +156,15 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			o.fitContext(o.roundFitCtx(skillCtx, opts, workerAvailable), estimateMessageTokens(nil, first), 0)
 		}
 		for i := 0; ; i++ {
+			corrected := ctl != nil && ctl.waiting()
+			if corrected {
+				rounds.redirect()
+				routedChat = false
+			}
 			finalAnswer, finalInstruction := rounds.final(ctx, i)
+			if corrected {
+				o.takeCorrections(ctl, finalAnswer, opts)
+			}
 			handoff := workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
 			lateOpen := lateHandOff && !workerAvailable && !finalAnswer && continuation == "" && !repetitionRetry && picking == nil
 			var tools api.Tools
@@ -306,6 +315,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			requestCtx = withModelRequestPurpose(requestCtx, single.purpose(roundPurpose(routing, continuation != "")))
 			var offered api.Tools
 			requestCtx = withOfferProbe(requestCtx, &offered)
+			if ctl != nil {
+				requestCtx = withRequestControl(requestCtx, requestControl{answered: ctl.answered})
+			}
 			roundStarted := time.Now()
 			err := chat(requestCtx, req, receive)
 			cancelRequest()
@@ -496,7 +508,8 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				if late {
 					kind = "spawn"
 				}
-				if kind != "" {
+				// A reply asked to report answers; it starts no new work.
+				if kind != "" && (ctl == nil || !ctl.reporting()) {
 					result := o.finishStreamRoute(sess, toolCalls, kind, jsonRouting, exchanged)
 					if late {
 						result.RouteRan = ran
@@ -538,6 +551,13 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 						done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err)}
 						return
 					}
+					if note := ctl.notRun(); note != "" {
+						// Every call still gets a result, so the exchange stays paired.
+						for _, skipped := range toolCalls[k:] {
+							o.appendProjectedToolResult(skipped, note, opts.Identity)
+						}
+						break
+					}
 					// Reaching here, a background-work call was not handed off.
 					result := backgroundWorkClosed
 					if tc.Function.Name != backgroundWorkTool {
@@ -563,7 +583,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					done <- StreamResult{Err: fmt.Errorf("ollama stream: %w", err)}
 					return
 				}
-				rounds.observe(toolCalls, results)
+				if len(results) > 0 {
+					rounds.observe(toolCalls[:len(results)], results)
+				}
 				if sess.timerCalls >= maxTimerCallsPerTurn {
 					rounds.timersSpent()
 				}
@@ -673,6 +695,17 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				continue
 			}
 			o.appendMessage(api.Message{Role: "assistant", Content: recorded}, opts.Identity)
+			if ctl != nil {
+				// A correction that arrived while this answer was written, or a
+				// report that found nothing to deliver, gets one more round.
+				if sealed, _ := ctl.SealReply("", !hasSpeakableContent(cleaned)); !sealed {
+					if err := stream.Separate(); err != nil {
+						done <- StreamResult{Err: err}
+						return
+					}
+					continue
+				}
+			}
 			o.stopped.reply, o.stopped.sent = true, output.EmittedText()
 			if !opts.Background && !opts.AgentContinuation && opts.Discussion == nil {
 				o.ackDelegationResults(req.Messages)

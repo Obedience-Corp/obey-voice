@@ -360,11 +360,16 @@ from the correction. If no request is left for that, or the corrected run
 fails, including when its pictures cannot be attached, the kept answer is
 delivered cut short instead, so a correction never turns an answer into a
 failure. Several corrections apply in the order given.
+A reply moved to the background on a local Ollama model takes corrections the
+same way, and work it then hands off gets them in its brief. It differs in two
+places: a request already built is sent as it is, with the correction following
+it, and an answer written before the correction arrived is not set aside, so
+the job's reply holds it followed by the corrected one.
 A job still queued gets the correction in the brief it starts with, labelled
 `Correction from the user:`. A correction is refused, with the reason, for a
 CLI or hosted worker, a paid worker, an Ollama worker on another machine or
 behind a cloud alias, an Obey-managed delegation and a reply moved to the
-background; nothing about the job changes. When whether the worker runs on
+background on a provider other than Ollama; nothing about the job changes. When whether the worker runs on
 this machine cannot be checked, the refusal says so. Such a worker still reads
 a correction given while the job is queued, in its brief. A correction reaches
 a job only from the conversation that started it: after a clear, the old
@@ -451,7 +456,7 @@ repaired. A queued job is not reported: it has not started, stays queued, and
 `/work cancel` drops it. A job that has started but whose worker is still
 getting ready says it is starting and there is nothing to report yet. A CLI, hosted or paid worker, an Ollama worker on
 another machine or behind a cloud alias, an Obey-managed delegation and a
-reply moved to the background give the checkpoint only and say this worker
+reply moved to the background on a provider other than Ollama give the checkpoint only and say this worker
 cannot be asked to stop, so the work continues; nothing about the job changes,
 and the checkpoint is not kept in `/workers`. A moved reply gives it only to
 the conversation it came from. An accepted report, and a checkpoint-only one

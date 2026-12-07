@@ -29,6 +29,13 @@ func (b *ObeyBrain) obeyImageFiles(opts StreamOptions) ([]string, func(), error)
 		return nil, func() {}, fmt.Errorf("at most four images may be attached")
 	}
 	b.mu.Lock()
+	if b.noImages[obeyImageKey(b.cfg.ObeyProvider, b.cfg.ObeyModel)] {
+		b.mu.Unlock()
+		if len(opts.Attachments) > 0 && opts.OnImagesWithheld != nil {
+			opts.OnImagesWithheld(b.cfg.ObeyModel, opts.Attachments)
+		}
+		return nil, func() {}, nil
+	}
 	var refs []chatmedia.Ref
 	for _, turn := range b.working {
 		refs = append(refs, turn.Attachments...)
@@ -68,4 +75,31 @@ func writeObeyImages(refs []chatmedia.Ref) ([]string, func(), error) {
 		return nil, func() {}, err
 	}
 	return files, cleanup, nil
+}
+
+// obeyRefusedImages reports a daemon refusal caused by the pictures: the
+// model cannot view images, or the daemon cannot count what they cost, which
+// is how obey refuses images for a local OpenAI-style model.
+func obeyRefusedImages(err error) bool {
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "context_count_unknown") {
+		return true
+	}
+	return (strings.Contains(msg, "image") || strings.Contains(msg, "vision")) &&
+		(strings.Contains(msg, "not support") || strings.Contains(msg, "unsupported"))
+}
+
+func obeyImageKey(provider, model string) string {
+	return strings.TrimSpace(provider) + "\x00" + strings.TrimSpace(model)
+}
+
+// withholdObeyImages remembers that a provider and model refused pictures,
+// so later turns do not send them, or earlier turns' pictures, again.
+func (b *ObeyBrain) withholdObeyImages(provider, model string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.noImages == nil {
+		b.noImages = map[string]bool{}
+	}
+	b.noImages[obeyImageKey(provider, model)] = true
 }
