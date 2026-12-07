@@ -208,6 +208,12 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 		}
 		return nil
 	}
+	files, cleanupFiles, err := b.obeyImageFiles(opts)
+	if err != nil {
+		return "", err
+	}
+	defer cleanupFiles()
+	options.Files = files
 	calls := make(map[string]ToolCall)
 	b.mu.Lock()
 	prompt := b.buildPrompt(input, opts)

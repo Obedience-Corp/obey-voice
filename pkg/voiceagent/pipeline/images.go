@@ -40,7 +40,7 @@ func (p *Pipeline) ImageValidator() func(context.Context, []chatmedia.Ref) error
 			return keeper.ValidateNewImages(ctx, refs)
 		}
 		if !ok {
-			return errors.New("this provider does not support image input; choose a vision-capable Ollama model, Codex or Claude")
+			return errors.New("this provider does not support image input; choose a vision-capable Ollama model, Codex, Claude or Obey")
 		}
 		return validator.ValidateImages(ctx, refs)
 	}

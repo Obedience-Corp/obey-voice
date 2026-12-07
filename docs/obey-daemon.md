@@ -75,6 +75,11 @@ Compaction and persona changes therefore do not reuse hidden daemon history.
 Failed and canceled turns leave Voice's stored history unchanged. Runs are not
 retried automatically because daemon-side work may already have happened.
 
+Pictures pasted into a conversation go to the daemon as files (`--file`), with
+the pictures of earlier turns still in the working context, because each turn is
+a new run. Whether the model can view them is the daemon's decision: it refuses
+the run when the provider cannot, and Voice's history is left unchanged.
+
 The SDK selects live streaming when an explicit camp and compatible CLI/daemon
 capabilities are available. Its v1 compatibility path delivers the completed
 answer in one chunk. Reasoning, diagnostics and tool output are not spoken.
