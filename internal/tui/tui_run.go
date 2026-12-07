@@ -131,7 +131,12 @@ func runApp(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, st
 	// wheel events — App.Update takes it on entering that screen and releases
 	// it on leaving, so the launcher, settings and meeting screens are
 	// unaffected either way.
+	stopSignalLog := logExitSignals()
 	m, runErr := program(app)
+	stopSignalLog()
+	if runErr != nil {
+		logExit("program error: " + runErr.Error())
+	}
 	final, ok := m.(App)
 	if !ok {
 		final = app

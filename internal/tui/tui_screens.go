@@ -53,6 +53,7 @@ func (a App) onKey(msg tea.KeyMsg) (App, tea.Cmd, bool) {
 		return a, nil, false // fall through to screen Update
 	}
 	if msg.String() == "ctrl+c" {
+		logExit("ctrl+c")
 		next, cmd := a.onLeave()
 		return next.(App), cmd, true
 	}

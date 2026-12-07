@@ -180,6 +180,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.fatalErr = &BuildError{msg.err}
+		logExit("runtime build failed: " + msg.err.Error())
 		return a.onQuit(quitMsg{})
 	}
 	// Build finished after quit: slot already cleaned (or will be in run).
