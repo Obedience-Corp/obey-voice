@@ -35,3 +35,15 @@ func TestObeyToolPolicyMode(t *testing.T) {
 		}
 	}
 }
+
+func TestObeyAgentProfileReachesTheSession(t *testing.T) {
+	b := obeyTestBrain(nil)
+	b.cfg.ObeyAgentProfile = " voice-assistant "
+	opts, err := b.runOptions(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.AgentProfile != "voice-assistant" {
+		t.Fatalf("agent profile = %q", opts.AgentProfile)
+	}
+}

@@ -59,6 +59,11 @@ enabled. Anything Voice hears can then use whatever tools the daemon gives the
 session, without asking. Autonomous mode does not add tools: which ones a session
 gets depends on its daemon capabilities.
 
+To give Voice's sessions more tools, such as writing files and running shell
+commands, define an agent profile in the daemon's `agent_profiles` with those
+capabilities and name it in `obey_agent_profile`. Voice passes the name to every
+session it creates; the daemon decides what the profile grants.
+
 ## Conversations and workers
 
 Voice owns the canonical transcript and bounded working context. With
@@ -82,6 +87,11 @@ run per request that the SDK stops afterward, as does any daemon too old for
 session turns. Failed and canceled turns leave Voice's stored history
 unchanged. Turns are not retried automatically because daemon-side work may
 already have happened.
+
+Pictures pasted into a conversation go to the daemon as files (`--file`), with
+the pictures of earlier turns still in the working context, because each turn is
+a new run. Whether the model can view them is the daemon's decision: it refuses
+the run when the provider cannot, and Voice's history is left unchanged.
 
 The SDK selects live streaming when an explicit camp and compatible CLI/daemon
 capabilities are available. Its v1 compatibility path delivers the completed

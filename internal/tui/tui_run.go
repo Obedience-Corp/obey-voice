@@ -131,7 +131,14 @@ func runApp(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, st
 	// wheel events — App.Update takes it on entering that screen and releases
 	// it on leaving, so the launcher, settings and meeting screens are
 	// unaffected either way.
+	stopSignalLog := logExitSignals()
 	m, runErr := program(app)
+	stopSignalLog()
+	if runErr != nil {
+		logExit("program error: " + runErr.Error())
+	} else {
+		logExit("program returned")
+	}
 	final, ok := m.(App)
 	if !ok {
 		final = app
@@ -208,6 +215,7 @@ func armProcessForceQuit() func() {
 		defer timer.Stop()
 		select {
 		case <-timer.C:
+			logExit("forced, teardown did not finish")
 			exit(130)
 		case <-done:
 		}

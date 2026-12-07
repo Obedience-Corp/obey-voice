@@ -196,6 +196,7 @@ func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
 	return &obey.RunOptions{SessionOptions: obey.SessionOptions{
 		Provider: strings.TrimSpace(b.cfg.ObeyProvider), Model: strings.TrimSpace(b.cfg.ObeyModel),
 		Camp: strings.TrimSpace(b.cfg.ObeyCamp), WorkingDirectory: config.WorkDirFrom(b.cfg), Mode: mode,
+		AgentProfile: strings.TrimSpace(b.cfg.ObeyAgentProfile),
 	}}, nil
 }
 
@@ -218,6 +219,12 @@ func (b *ObeyBrain) think(ctx context.Context, input string, opts StreamOptions,
 		}
 		return nil
 	}
+	files, cleanupFiles, err := b.obeyImageFiles(opts)
+	if err != nil {
+		return "", err
+	}
+	defer cleanupFiles()
+	options.Files = files
 	calls := make(map[string]ToolCall)
 	recorded := false
 	var live *obeyLive

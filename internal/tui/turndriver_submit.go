@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"time"
 
@@ -388,6 +389,7 @@ func (m *conversationModel) submitText(text string) tea.Cmd {
 // ends. An agent closes its window and goes on listening: "goodbye" must not
 // leave an assistant that is there all day deaf.
 func (m *conversationModel) goodbye() tea.Cmd {
+	logExit("exit phrase or /quit")
 	if m.staysUp {
 		return tea.Batch(quitCmd(), m.resumeListening())
 	}
@@ -473,13 +475,15 @@ func (m *conversationModel) handleVoiceTurnDone(msg voiceTurnDoneMsg) tea.Cmd {
 		}
 		switch app.ClassifyVoiceTurnFailure(msg.err, m.deps.ctx.Err(), msg.text, m.voiceFailures+1) {
 		case app.VoiceShutdown:
-			if m.staysUp && m.deps.ctx.Err() == nil {
-				// A cancelled turn is the end of a terminal chat. An
-				// agent's conversation is still there: listen again,
-				// after a pause so a turn that keeps ending cannot spin.
+			if m.deps.ctx.Err() == nil {
+				// Only the turn was cancelled. Quitting here would take the
+				// background jobs with it. The pause stops a turn that keeps
+				// ending from spinning.
+				log.Printf("obey-voice: voice turn cancelled, listening again: %v", msg.err)
 				return tea.Tick(app.RetryBackoff, func(time.Time) tea.Msg { return voiceRetryMsg{} })
 			}
 			m.quitting = true
+			logExit("voice turn cancelled: " + msg.err.Error())
 			return quitCmd()
 		case app.VoiceFallback:
 			m.voiceFailures = 0

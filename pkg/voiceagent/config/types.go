@@ -269,6 +269,7 @@ type Config struct {
 	ObeyCamp             string `mapstructure:"obey_camp"`
 	ObeySocket           string `mapstructure:"obey_socket"`
 	ObeyToolPolicy       string `mapstructure:"obey_tool_policy"`
+	ObeyAgentProfile     string `mapstructure:"obey_agent_profile"`
 	CodexModel           string `mapstructure:"codex_model"`
 	PiModel              string `mapstructure:"pi_model"`
 	CodexReasoningEffort string `mapstructure:"codex_reasoning_effort"`
