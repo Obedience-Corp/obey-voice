@@ -290,6 +290,10 @@
       "value": false,
       "source": "default"
     },
+    "obey_agent_profile": {
+      "value": "",
+      "source": "default"
+    },
     "obey_camp": {
       "value": "",
       "source": "default"
