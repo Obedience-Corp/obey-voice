@@ -3,9 +3,11 @@ package brain
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync/atomic"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/ollama/ollama/api"
 )
 
@@ -79,7 +81,33 @@ func (o *OllamaBrain) clientChat(ctx context.Context, req *api.ChatRequest, fn a
 	if modelRequestPurpose(ctx) != PurposeWarmup {
 		o.turnStarted.Store(true)
 	}
+	if modelRequestPurpose(ctx) == PurposeCompaction {
+		req = o.compactionRequest(req)
+	}
 	return o.gatedChat(ctx, req, fn)
+}
+
+// compactionRequest sends a compaction summary to the compaction model, when
+// one other than the conversation's own is set. The prompt batch follows the
+// model, since it depends on the model's attention.
+func (o *OllamaBrain) compactionRequest(req *api.ChatRequest) *api.ChatRequest {
+	model := config.CompactModelOf(o.cfg)
+	if model == "" || model == req.Model {
+		return req
+	}
+	r := *req
+	r.Model = model
+	if _, ok := req.Options["num_batch"]; ok {
+		client := o.client
+		if !o.modelLookup {
+			client = nil
+		}
+		r.Options = maps.Clone(req.Options)
+		if batch := promptBatch(client, model, o.cfg); batch > 0 {
+			r.Options["num_batch"] = batch
+		}
+	}
+	return &r
 }
 
 // errRequestPanicked ends the observation of a request whose response
