@@ -107,8 +107,10 @@ func newToolRounds(cfg *config.Config, opts StreamOptions) *toolRounds {
 		start:  time.Now(),
 		budget: opts.workerBudget(),
 	}
-	if opts.Control != nil {
-		r.reporting = opts.Control.reporting
+	for _, ctl := range []*WorkerControl{opts.Control, opts.ReplyControl} {
+		if ctl != nil {
+			r.reporting = ctl.reporting
+		}
 	}
 	return r
 }

@@ -52,6 +52,9 @@ type movableRequest struct {
 	opts    brain.StreamOptions
 	started time.Time
 	before  brain.ContinuitySnapshot
+	// steer takes corrections and a report once the reply is moved; nil for
+	// a provider whose reply loop reads none.
+	steer *jobSteer
 	// class makes the request's rounds after the move wait for live ones.
 	class *brain.RequestClass
 	// models reports the request's model rounds to the moved request's
@@ -370,6 +373,12 @@ func (p *Pipeline) moveToJob(ctx context.Context, metrics *turnMetrics, rec *tra
 			a.mu.Lock()
 			a.workerOrigins[id] = origin
 			a.mu.Unlock()
+			if s := rec.movable.steer; s != nil {
+				// Started before anyone can name the job, so a correction
+				// reaches the running reply and not a brief it never reads.
+				s.begin(context.WithoutCancel(ctx), "", rec.provider)
+				a.registerSteer(id, s)
+			}
 			start, end := a.foldingToolHooks(id)
 			p.markMoved(rec, id, kept, workDir, start, end)
 			// Before the job's row, so the part kept reads ahead of it.
@@ -480,6 +489,9 @@ func (a *Agency) movedHandOff(ctx context.Context, metrics *turnMetrics, task st
 			budget = a.jobs.Budget()
 		}
 		a.jobs.Limit(id, budget)
+		if s := rec.movable.steer; s != nil {
+			jobCtx = withJobSteer(jobCtx, s)
+		}
 		return run(jobCtx)
 	}
 }
@@ -540,6 +552,9 @@ func (p *Pipeline) drainMoved(rec *transcriptRecording, stream *brain.Stream, ca
 			failure, result.Recovered = fmt.Errorf("the model sent nothing for %s, so the reply was stopped", idle.limit), false
 		}
 		id := job.IDFromContext(jobCtx)
+		if s := rec.movable.steer; s != nil && s.reporting() {
+			p.Agency.noteForcedAnswer(id, brain.ForcedByReport)
+		}
 		if failure == nil {
 			rec.mu.Lock()
 			rec.movable.finished = true
