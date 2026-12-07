@@ -342,6 +342,11 @@ func brainKeys() []KeySpec {
 			Help: "Strict refuses tools-off turns because Obey has no universal tools-off control. Daemon delegates tool permissions to Obey, including conversational turns; discussion mode may still use tools. With tools on, daemon asks for supervised mode, which fails when a tool needs approval; autonomous runs tools without asking.",
 		},
 		{
+			Key: "obey_agent_profile", Type: TypeString, Default: "",
+			Group: GroupBrain, Title: "Daemon agent profile",
+			Help: "Name of an agent profile in the daemon's agent_profiles. Its capabilities decide which tools Voice's sessions get, for example file writing and shell commands. Empty gives an obey run session the daemon's default tools.",
+		},
+		{
 			Key: "codex_model", Type: TypeString, Default: "",
 			Group: GroupBrain, Title: "Codex model",
 			Help:               "The model used by Codex. Empty uses the Codex default. Requires Codex installed and signed in with codex login.",

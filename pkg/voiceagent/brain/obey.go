@@ -185,6 +185,7 @@ func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
 	return &obey.RunOptions{SessionOptions: obey.SessionOptions{
 		Provider: strings.TrimSpace(b.cfg.ObeyProvider), Model: strings.TrimSpace(b.cfg.ObeyModel),
 		Camp: strings.TrimSpace(b.cfg.ObeyCamp), WorkingDirectory: config.WorkDirFrom(b.cfg), Mode: mode,
+		AgentProfile: strings.TrimSpace(b.cfg.ObeyAgentProfile),
 	}}, nil
 }
 

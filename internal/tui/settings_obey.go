@@ -55,7 +55,7 @@ func (m settingsModel) obeyRows() []settingRow {
 			}
 		}
 	}
-	for _, key := range []string{"obey_provider", "obey_model", "obey_camp", "obey_socket", "obey_tool_policy"} {
+	for _, key := range []string{"obey_provider", "obey_model", "obey_camp", "obey_socket", "obey_tool_policy", "obey_agent_profile"} {
 		spec, _ := config.SpecFor(key)
 		value := m.obeyValue(key)
 		rows = append(rows, settingRow{key: key, name: spec.Title, kind: rowText, value: value,
@@ -84,6 +84,8 @@ func (m settingsModel) obeyValue(key string) string {
 			return "strict"
 		}
 		return m.cfg.ObeyToolPolicy
+	case "obey_agent_profile":
+		return m.cfg.ObeyAgentProfile
 	}
 	return ""
 }
@@ -111,6 +113,8 @@ func (m *settingsModel) commitObeyEdit(key, value string) {
 			m.cfg.ObeySocket = value
 		case "obey_tool_policy":
 			m.cfg.ObeyToolPolicy = value
+		case "obey_agent_profile":
+			m.cfg.ObeyAgentProfile = value
 		}
 	})
 	m.message = "Obey setting saved; applies to the next conversation"

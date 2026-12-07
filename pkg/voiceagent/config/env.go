@@ -69,6 +69,7 @@ var envBindings = map[string]string{
 	"obey_camp":                   "OBEY_CAMP",
 	"obey_socket":                 "OBEY_SOCKET",
 	"obey_tool_policy":            "OBEY_TOOL_POLICY",
+	"obey_agent_profile":          "OBEY_AGENT_PROFILE",
 	"codex_model":                 "CODEX_MODEL",
 	"codex_reasoning_effort":      "CODEX_REASONING_EFFORT",
 	"pi_model":                    "PI_MODEL",
