@@ -66,14 +66,27 @@ session it creates; the daemon decides what the profile grants.
 
 ## Conversations and workers
 
-Voice owns the canonical transcript and bounded working context. Every request
-uses a new SDK-owned run; the SDK attempts to stop that session afterward.
-Subsequent turns replay the working context, including speaker/persona identity.
-In a conversation shared with other personas, that context is only the persona's
-share: see [Hosted backends](personas.md#hosted-backends).
-Compaction and persona changes therefore do not reuse hidden daemon history.
-Failed and canceled turns leave Voice's stored history unchanged. Runs are not
-retried automatically because daemon-side work may already have happened.
+Voice owns the canonical transcript and bounded working context. With
+`obey_camp` set, the turns of a conversation go into one daemon session, so the
+daemon keeps the tool calls and results of earlier turns. Voice creates that
+session on the first turn and seeds it with the system prompt and the working
+context, including speaker/persona identity. Later turns send only the new
+request, plus any reply Voice recorded outside the session, such as an
+announcement. In a conversation shared with other personas, the seed is only
+the persona's share: see [Hosted backends](personas.md#hosted-backends).
+
+Voice, not the daemon, decides what the session holds. It stops the session and
+seeds a new one from its own history after `/clear`, compaction, a persona or
+mode change, a failed, canceled or superseded turn, and after twice
+`max_history` turns, so the session never keeps history Voice has dropped. The
+daemon can still compact a session that fills its context window; Voice has no
+setting to turn that off.
+
+Transient requests, and configurations without `obey_camp`, use a new SDK-owned
+run per request that the SDK stops afterward, as does any daemon too old for
+session turns. Failed and canceled turns leave Voice's stored history
+unchanged. Turns are not retried automatically because daemon-side work may
+already have happened.
 
 Pictures pasted into a conversation go to the daemon as files (`--file`), with
 the pictures of earlier turns still in the working context, because each turn is
