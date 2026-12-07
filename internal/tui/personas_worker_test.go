@@ -114,8 +114,8 @@ func TestPersonaFormShowsTheWorkerRows(t *testing.T) {
 	}
 }
 
-// Arrow-only navigation must pass through the Work and worker rows on the
-// way down.
+// Arrow-only navigation must pass through the Memory, Compaction, Work and
+// worker rows on the way down.
 func TestPersonaFormArrowsReachTheWorkerRows(t *testing.T) {
 	m := newPickerPersonas(t, &config.Config{BrainProvider: "ollama"}, nil)
 	m.formMode = "create"
@@ -123,8 +123,16 @@ func TestPersonaFormArrowsReachTheWorkerRows(t *testing.T) {
 	m.setFormRow(formRowBrainModel)
 
 	m, _ = m.updateForm(tea.KeyMsg{Type: tea.KeyDown})
+	if m.formRow != formRowContextWindow {
+		t.Fatalf("↓ from Brain model = %d, want Memory %d", m.formRow, formRowContextWindow)
+	}
+	m, _ = m.updateForm(tea.KeyMsg{Type: tea.KeyDown})
+	if m.formRow != formRowCompactModel {
+		t.Fatalf("↓ from Memory = %d, want Compaction %d", m.formRow, formRowCompactModel)
+	}
+	m, _ = m.updateForm(tea.KeyMsg{Type: tea.KeyDown})
 	if m.formRow != formRowWork {
-		t.Fatalf("↓ from Brain model = %d, want Work %d", m.formRow, formRowWork)
+		t.Fatalf("↓ from Compaction = %d, want Work %d", m.formRow, formRowWork)
 	}
 	m, _ = m.updateForm(tea.KeyMsg{Type: tea.KeyDown})
 	if m.formRow != formRowWorkerProvider {
@@ -416,5 +424,43 @@ func TestPersonaFormEditSavesWorkInOneWrite(t *testing.T) {
 	}
 	if b := saved(); b.Work != config.WorkInline || b.JobControl == nil || !*b.JobControl {
 		t.Fatalf("saved brain = %+v, want inline with job control kept", b)
+	}
+}
+
+// The Memory and Compaction rows open on the persona's saved values, cycle
+// through Settings' default, the model's maximum and each size, and save
+// what they show.
+func TestPersonaFormMemoryRowsRoundTrip(t *testing.T) {
+	m := newPickerPersonas(t, &config.Config{BrainProvider: "ollama", OllamaNumCtx: 131072, CompactModel: "small:1b"}, nil)
+	m.formMode = "edit"
+	window := 65536
+	m.prefillStack(&persona.Profile{Brain: persona.Brain{ContextWindow: &window, CompactModel: "tiny:1b"}})
+	if got := m.contextWindowLabel(); got != "64k" {
+		t.Fatalf("Memory opened on %q", got)
+	}
+	if got := m.compactModelLabel(); got != "tiny:1b" {
+		t.Fatalf("Compaction opened on %q", got)
+	}
+	m.setFormRow(formRowContextWindow)
+	for m.contextWindow != nil {
+		m.cycleStackRow(1)
+	}
+	if got := m.contextWindowLabel(); got != stackDefaultLabel+" 128k" {
+		t.Fatalf("inherited Memory = %q", got)
+	}
+	m.cycleStackRow(1)
+	if m.contextWindow == nil || *m.contextWindow != config.ConversationMemoryModelMax || m.contextWindowLabel() != "Model maximum" {
+		t.Fatalf("after (default) Memory = %v %q", m.contextWindow, m.contextWindowLabel())
+	}
+	m.setFormRow(formRowCompactModel)
+	for m.compactModel != "" {
+		m.cycleStackRow(1)
+	}
+	if got := m.compactModelLabel(); got != stackDefaultLabel+" small:1b" {
+		t.Fatalf("inherited Compaction = %q", got)
+	}
+	b := m.formBrain()
+	if b.ContextWindow == nil || *b.ContextWindow != 0 || b.CompactModel != "" {
+		t.Fatalf("saved brain = %+v", b)
 	}
 }

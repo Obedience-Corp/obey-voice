@@ -263,6 +263,8 @@ func (m personasModel) stackLines() []string {
 	lines := []string{
 		brainRow,
 		row(formRowBrainModel, "Brain model", m.stackModelRowValue()),
+		row(formRowContextWindow, "Memory", "‹ "+m.contextWindowLabel()+" ›"),
+		row(formRowCompactModel, "Compaction", "‹ "+m.compactModelLabel()+" ›"),
 		row(formRowWork, "Work", m.workRowValue()),
 		workerRow,
 		workerModelRow,

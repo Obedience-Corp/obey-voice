@@ -143,7 +143,7 @@ func TestMemorySettingsTerminalPersistence(t *testing.T) {
 	if state.key != "ollama_num_ctx" {
 		t.Fatal("memory preset unreachable")
 	}
-	for _, want := range []int{65536, 131072, 262144, 524288, 1048576, 8192, 16384, 32768} {
+	for _, want := range []int{65536, 131072, 262144, 524288, 1048576, 0, 8192, 16384, 32768} {
 		state = key(tea.KeyEnter)
 		if !strings.Contains(state.message, "saved") {
 			t.Fatalf("save failed: %s", state.message)

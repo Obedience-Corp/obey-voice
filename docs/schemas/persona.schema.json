@@ -516,6 +516,15 @@
           "enum": ["", "direct", "route_only", "json_route", "single_call", "legacy"],
           "description": "This persona's voice_router_tools: how its live turns choose between answering and handing work off. single_call lets an Ollama brain answer chat in the routing request itself. Empty takes the app-level voice_router_tools."
         },
+        "context_window": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "This persona's conversation window in tokens (its ollama_num_ctx and continuity_num_ctx_ceil): 0 for its model's own maximum, or one of 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576. Lowered to the model's maximum when larger. Absent takes the app-level window."
+        },
+        "compact_model": {
+          "type": "string",
+          "description": "The Ollama model that summarizes this persona's conversation when it is compacted. Empty takes the app-level compact_model."
+        },
         "job_control": {
           "type": "boolean",
           "deprecated": true,

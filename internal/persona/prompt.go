@@ -64,6 +64,8 @@ func CreateWithOpts(cfg *config.Config, opts CreateOpts) (*Profile, error) {
 			v := *opts.Brain.JobControl
 			p.Brain.JobControl = &v
 		}
+		p.Brain.ContextWindow = cloneInt(opts.Brain.ContextWindow)
+		p.Brain.CompactModel = strings.TrimSpace(opts.Brain.CompactModel)
 		p.Brain.Worker = Worker{
 			Provider:   strings.TrimSpace(opts.Brain.Worker.Provider),
 			Model:      strings.TrimSpace(opts.Brain.Worker.Model),
@@ -97,7 +99,8 @@ func stackOverridden(opts CreateOpts) bool {
 	return strings.TrimSpace(opts.Brain.Provider) != "" || strings.TrimSpace(opts.Brain.Model) != "" || strings.TrimSpace(opts.Brain.ObeyProvider) != "" ||
 		strings.TrimSpace(opts.TTS.Provider) != "" || strings.TrimSpace(opts.TTS.Voice) != "" ||
 		strings.TrimSpace(opts.Brain.Worker.Provider) != "" || strings.TrimSpace(opts.Brain.Worker.Model) != "" || strings.TrimSpace(opts.Brain.Worker.OllamaHost) != "" ||
-		strings.TrimSpace(opts.Brain.Work) != "" || opts.Brain.JobControl != nil
+		strings.TrimSpace(opts.Brain.Work) != "" || opts.Brain.JobControl != nil ||
+		opts.Brain.ContextWindow != nil || strings.TrimSpace(opts.Brain.CompactModel) != ""
 }
 
 // CreateAndUseWithOpts creates a persona (with optional system prompt) and activates it.
