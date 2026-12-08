@@ -47,3 +47,23 @@ func TestObeyAgentProfileReachesTheSession(t *testing.T) {
 		t.Fatalf("agent profile = %q", opts.AgentProfile)
 	}
 }
+
+// With tools on, the session asks for obey chat's tools (files and shell);
+// without tools, or when an agent profile decides them, it does not.
+func TestObeySessionWithToolsGetsChatTools(t *testing.T) {
+	b := obeyTestBrain(nil)
+	opts, err := b.runOptions(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Agent != "chat" {
+		t.Fatalf("agent with tools = %q, want chat", opts.Agent)
+	}
+	if opts, _ = b.runOptions(false); opts.Agent != "" {
+		t.Fatalf("agent without tools = %q, want none", opts.Agent)
+	}
+	b.cfg.ObeyAgentProfile = "voice-assistant"
+	if opts, _ = b.runOptions(true); opts.Agent != "" || opts.AgentProfile != "voice-assistant" {
+		t.Fatalf("with a profile: agent = %q profile = %q", opts.Agent, opts.AgentProfile)
+	}
+}

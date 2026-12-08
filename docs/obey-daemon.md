@@ -59,10 +59,16 @@ enabled. Anything Voice hears can then use whatever tools the daemon gives the
 session, without asking. Autonomous mode does not add tools: which ones a session
 gets depends on its daemon capabilities.
 
-To give Voice's sessions more tools, such as writing files and running shell
-commands, define an agent profile in the daemon's `agent_profiles` with those
-capabilities and name it in `obey_agent_profile`. Voice passes the name to every
-session it creates; the daemon decides what the profile grants.
+When Voice's tools are on, it creates sessions with the agent name `chat`, and
+the daemon gives them the tools `obey chat` has: reading and writing files,
+shell commands, network access and the campaign commands. With tools off the
+session gets none of these.
+
+`obey_agent_profile` names an agent profile from the daemon's `agent_profiles`
+instead; the profile then decides the tools. Agent profiles are built for
+delegated agents: each pins one provider, model and mode, and its workspace
+mode removes shell and campaign commands, so leave it empty unless you need
+that.
 
 ## Conversations and workers
 
