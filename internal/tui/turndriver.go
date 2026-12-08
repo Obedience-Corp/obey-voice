@@ -87,6 +87,8 @@ type conversationDeps struct {
 	// compact runs the pipeline's conversation compaction; nil when the
 	// runtime did not wire it (e.g. prompt resolution failed).
 	compact             func(ctx context.Context) error
+	compactModel        func() (model string, chosen, ok bool)
+	setCompactModel     func(model string)
 	replayRecording     func(context.Context, string, uint64) error
 	transcribeRecording func(context.Context, string, uint64) error
 	recordingAvailable  func(string, uint64) bool

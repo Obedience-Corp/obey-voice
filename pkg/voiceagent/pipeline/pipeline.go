@@ -248,6 +248,7 @@ type Pipeline struct {
 	// successful resolve clears it.
 	compactSkipMu     sync.Mutex
 	compactSkipsShown map[string]bool
+	compactModel atomic.Pointer[string]
 	// AutoCompactAfter is the history length that triggers CompactConversation
 	// before a user turn, instead of silently dropping old messages. Zero
 	// disables auto-compact. /compact still works at any length.

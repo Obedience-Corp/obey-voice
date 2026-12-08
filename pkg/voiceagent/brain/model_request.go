@@ -90,11 +90,28 @@ func (o *OllamaBrain) clientChat(ctx context.Context, req *api.ChatRequest, fn a
 	return o.gatedChat(ctx, req, fn)
 }
 
+type compactModelKey struct{}
+
+// WithCompactModel names the model for compactions run under ctx, over the
+// configured one. An empty model leaves the configured one in place.
+func WithCompactModel(ctx context.Context, model string) context.Context {
+	return context.WithValue(ctx, compactModelKey{}, model)
+}
+
+// ConfiguredCompactModel is the model that compacts this conversation when no
+// other was chosen for it.
+func (o *OllamaBrain) ConfiguredCompactModel() string {
+	if model := config.CompactModelOf(o.cfg); model != "" {
+		return model
+	}
+	return o.model
+}
+
 // compactionChat summarizes with the compaction model, and with the
 // conversation's own model when the summary does not fit the compaction
 // model's window.
 func (o *OllamaBrain) compactionChat(ctx context.Context, req *api.ChatRequest, fn api.ChatResponseFunc) error {
-	compact := o.compactionRequest(req)
+	compact := o.compactionRequest(ctx, req)
 	if compact == req {
 		return o.gatedChat(ctx, req, fn)
 	}
@@ -123,8 +140,11 @@ func promptTooLong(err error) bool {
 // compactionRequest sends a compaction summary to the compaction model, when
 // one other than the conversation's own is set. The prompt batch follows the
 // model, since it depends on the model's attention.
-func (o *OllamaBrain) compactionRequest(req *api.ChatRequest) *api.ChatRequest {
-	model := config.CompactModelOf(o.cfg)
+func (o *OllamaBrain) compactionRequest(ctx context.Context, req *api.ChatRequest) *api.ChatRequest {
+	model, _ := ctx.Value(compactModelKey{}).(string)
+	if model == "" {
+		model = config.CompactModelOf(o.cfg)
+	}
 	if model == "" || model == req.Model {
 		return req
 	}

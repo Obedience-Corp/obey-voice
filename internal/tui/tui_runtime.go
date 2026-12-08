@@ -246,6 +246,8 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		},
 		brainSession:        brainSessionReporter(msg.rt.Pipeline.Brain),
 		compact:             msg.rt.Pipeline.CompactConversation,
+		compactModel:        msg.rt.Pipeline.CompactModel,
+		setCompactModel:     msg.rt.Pipeline.SetCompactModel,
 		replayRecording:     msg.rt.ReplayRecording,
 		transcribeRecording: msg.rt.Pipeline.TranscribeRecording,
 		recordingAvailable:  msg.rt.Pipeline.RecordingAvailable,

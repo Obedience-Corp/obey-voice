@@ -15,6 +15,16 @@ import (
 	"github.com/ollama/ollama/api"
 )
 
+func TestCompactModelChosenForAConversationWinsOverTheSetting(t *testing.T) {
+	o := &OllamaBrain{model: "big", cfg: &config.Config{CompactModel: "configured"}}
+	req := &api.ChatRequest{Model: "big"}
+	for chosen, want := range map[string]string{"": "configured", "picked": "picked", "big": "big"} {
+		if got := o.compactionRequest(WithCompactModel(t.Context(), chosen), req).Model; got != want {
+			t.Errorf("chosen %q: model = %q, want %q", chosen, got, want)
+		}
+	}
+}
+
 func TestCompactionFallsBackOnlyWhenThePromptIsTooLong(t *testing.T) {
 	tests := []struct {
 		name    string

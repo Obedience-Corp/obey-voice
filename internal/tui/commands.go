@@ -67,7 +67,7 @@ var slashCommands = []slashCommand{
 	{id: commandInput, name: "/input", usage: "/input replay N | transcribe N", description: "Replay an original recording or explicitly retry its transcript"},
 	{id: commandHelp, name: "/help", usage: "/help [command]", description: "Show commands or help for one command", aliases: []string{"/?", "/commands"}},
 	{id: commandClear, name: "/clear", usage: "/clear", description: "Clear this conversation", aliases: []string{"/c"}},
-	{id: commandCompact, name: "/compact", usage: "/compact", description: "Summarize the conversation and continue from the summary"},
+	{id: commandCompact, name: "/compact", usage: "/compact [model [name|default]]", description: "Summarize the conversation and continue from the summary, or choose the model that summarizes it"},
 	{id: commandSession, name: "/session", usage: "/session", description: "Show who owns the model session and how big it is"},
 	{id: commandMute, name: "/mute", usage: "/mute", description: "Pause voice input"},
 	{id: commandUnmute, name: "/unmute", usage: "/unmute", description: "Resume voice input"},
@@ -270,7 +270,7 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 		m.commandError("persona selection in progress")
 		return nil
 	}
-	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && command.id != commandTimers && command.id != commandStopwatch && command.id != commandModel && len(args) > 0 {
+	if command.id != commandInput && command.id != commandParticipation && command.id != commandWork && command.id != commandHelp && command.id != commandVim && command.id != commandSpeakers && command.id != commandCopy && command.id != commandThink && command.id != commandRecord && command.id != commandImage && command.id != commandTimers && command.id != commandStopwatch && command.id != commandModel && command.id != commandCompact && len(args) > 0 {
 		m.commandError(fmt.Sprintf("%s does not take arguments", command.name))
 		return m.resumeListening()
 	}
@@ -293,7 +293,14 @@ func (m *conversationModel) executeSlashCommand(command slashCommand, args []str
 	case commandInput:
 		return m.recordingCommand(args)
 	case commandCompact:
-		return m.requestCompact()
+		if len(args) == 0 {
+			return m.requestCompact()
+		}
+		if args[0] != "model" || len(args) > 2 {
+			m.commandError("usage: /compact [model [name|default]]")
+			return m.resumeListening()
+		}
+		return m.compactModelCommand(strings.Join(args[1:], ""))
 	case commandSession:
 		m.emit(events.Info{Message: m.sessionSummary()})
 		return m.resumeListening()

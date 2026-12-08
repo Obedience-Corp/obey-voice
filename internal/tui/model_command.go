@@ -102,9 +102,10 @@ func sameModel(a, b string) bool {
 // modelListMsg is the provider's models, read for /model. want is the name
 // the person asked to switch to; empty means they asked only for the list.
 type modelListMsg struct {
-	info  discovery.ProviderInfo
-	want  string
-	owner *conversationModelToken
+	info       discovery.ProviderInfo
+	want       string
+	owner      *conversationModelToken
+	compaction bool
 }
 
 // conversationModelToken ties a model list to the conversation that asked for
@@ -190,6 +191,10 @@ func (m *conversationModel) onModelList(msg modelListMsg) tea.Cmd {
 	if msg.owner != m.modelToken {
 		return nil
 	}
+	if msg.compaction {
+		m.onCompactModelList(msg)
+		return nil
+	}
 	provider := brainProviderOf(m.cfg)
 	if !msg.info.Available || len(msg.info.Models) == 0 {
 		m.commandError(fmt.Sprintf("/model: %s has no models to list right now", provider))
@@ -220,6 +225,56 @@ func (m *conversationModel) onModelList(msg modelListMsg) tea.Cmd {
 	}
 	m.commandNotice("Switching to " + model + "…")
 	return func() tea.Msg { return returnToMenuMsg{restart: true} }
+}
+
+// compactModelCommand runs /compact model. The choice lasts as long as this
+// conversation and is not saved.
+func (m *conversationModel) compactModelCommand(want string) tea.Cmd {
+	var ok bool
+	if m.deps.compactModel != nil {
+		_, _, ok = m.deps.compactModel()
+	}
+	if !ok || m.cfg == nil {
+		m.commandError("/compact model: this provider compacts with its own model")
+		return nil
+	}
+	if want == "default" {
+		m.deps.setCompactModel("")
+		model, _, _ := m.deps.compactModel()
+		m.commandNotice("Compaction model for this conversation: " + model + " (from settings)")
+		return nil
+	}
+	if m.modelToken == nil {
+		m.modelToken = &conversationModelToken{}
+	}
+	cfg, owner := m.cfg.Clone(), m.modelToken
+	return func() tea.Msg {
+		return modelListMsg{info: discoverProviderModels(context.Background(), cfg, "ollama"), want: want, owner: owner, compaction: true}
+	}
+}
+
+func (m *conversationModel) onCompactModelList(msg modelListMsg) {
+	if !msg.info.Available || len(msg.info.Models) == 0 {
+		m.commandError("/compact model: Ollama has no models to list right now")
+		return
+	}
+	current, chosen, _ := m.deps.compactModel()
+	if msg.want == "" {
+		source := "from settings"
+		if chosen {
+			source = "chosen for this conversation"
+		}
+		m.commandNotice(fmt.Sprintf("Compaction model: %s (%s)\n%s\nChange it for this conversation with /compact model <name>, or /compact model default",
+			current, source, modelListText(msg.info.Models, current)))
+		return
+	}
+	model, ok := matchModel(msg.info.Models, msg.want)
+	if !ok {
+		m.commandError(fmt.Sprintf("/compact model: Ollama does not have %q\n%s", msg.want, modelListText(msg.info.Models, current)))
+		return
+	}
+	m.deps.setCompactModel(model)
+	m.commandNotice("Compaction model for this conversation: " + model)
 }
 
 // modelListText is the models one to a line, the one in use marked.
