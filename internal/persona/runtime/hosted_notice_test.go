@@ -426,3 +426,14 @@ func TestOnlyWholeConversationSharingSendsEarlierLines(t *testing.T) {
 		})
 	}
 }
+
+// Obey picks the model itself and may keep the conversation on this machine,
+// so its notice must not call Obey a hosted service.
+func TestHostedOpeningForARoutingProviderDoesNotCallItHosted(t *testing.T) {
+	if got, want := hostedOpening("Nora", "obey", "Obey"), "Nora runs on Obey, which may send what is said to a hosted service."; got != want {
+		t.Fatalf("obey opening = %q, want %q", got, want)
+	}
+	if got, want := hostedOpening("Mira", "claude", "Claude"), "Mira runs on Claude, a hosted service."; got != want {
+		t.Fatalf("claude opening = %q, want %q", got, want)
+	}
+}

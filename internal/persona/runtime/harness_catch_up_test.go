@@ -523,7 +523,7 @@ func TestSessionPersonaNeverReceivesPreInviteLinesOrAnotherPersonasToolTraffic(t
 			c.setEmberReply(preInviteEmber)
 			c.say(preInviteUser, "switch to Mira", "What do you think?")
 			label := providerLabel(provider)
-			want := "Mira runs on " + label + ", a hosted service. Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
+			want := hostedOpening("Mira", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
 			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != want {
 				t.Fatalf("notices = %+v, want %q", notices, want)
 			}
