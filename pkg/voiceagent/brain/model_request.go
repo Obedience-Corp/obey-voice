@@ -3,11 +3,14 @@ package brain
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/ollama/ollama/api"
 )
 
@@ -82,9 +85,39 @@ func (o *OllamaBrain) clientChat(ctx context.Context, req *api.ChatRequest, fn a
 		o.turnStarted.Store(true)
 	}
 	if modelRequestPurpose(ctx) == PurposeCompaction {
-		req = o.compactionRequest(req)
+		return o.compactionChat(ctx, req, fn)
 	}
 	return o.gatedChat(ctx, req, fn)
+}
+
+// compactionChat summarizes with the compaction model, and with the
+// conversation's own model when the summary does not fit the compaction
+// model's window.
+func (o *OllamaBrain) compactionChat(ctx context.Context, req *api.ChatRequest, fn api.ChatResponseFunc) error {
+	compact := o.compactionRequest(req)
+	if compact == req {
+		return o.gatedChat(ctx, req, fn)
+	}
+	delivered := false
+	err := o.gatedChat(ctx, compact, func(resp api.ChatResponse) error {
+		delivered = true
+		return fn(resp)
+	})
+	if delivered || !promptTooLong(err) {
+		return err
+	}
+	o.emitInfo(events.Info{Message: fmt.Sprintf("compact: the conversation is too long for %s; summarizing with %s instead", compact.Model, req.Model)})
+	return o.gatedChat(ctx, req, fn)
+}
+
+// promptTooLong reports Ollama refusing a prompt that exceeds the model's
+// window. Its runners word this differently and share no error code.
+func promptTooLong(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "exceed") && strings.Contains(message, "context") && !strings.Contains(message, "context deadline")
 }
 
 // compactionRequest sends a compaction summary to the compaction model, when
@@ -97,6 +130,9 @@ func (o *OllamaBrain) compactionRequest(req *api.ChatRequest) *api.ChatRequest {
 	}
 	r := *req
 	r.Model = model
+	// A llama.cpp model would otherwise drop the oldest messages to fit and
+	// summarize only what is left.
+	r.Truncate = new(false)
 	if _, ok := req.Options["num_batch"]; ok {
 		client := o.client
 		if !o.modelLookup {
