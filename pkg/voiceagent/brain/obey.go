@@ -184,6 +184,9 @@ func obeyDelegatesTools(policy string) bool {
 	return policy == "daemon" || policy == "autonomous"
 }
 
+// obeyChatAgent is the agent name the daemon grants obey chat's tools.
+const obeyChatAgent = "chat"
+
 func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
 	if !tools && !obeyDelegatesTools(b.cfg.ObeyToolPolicy) {
 		return nil, fmt.Errorf("obey: cannot enforce tools off: set obey_tool_policy to daemon to use daemon-managed permissions, or select another brain provider")
@@ -197,10 +200,19 @@ func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
 			mode = "autonomous"
 		}
 	}
+	profile := strings.TrimSpace(b.cfg.ObeyAgentProfile)
+	// The daemon gives a session named "chat" the tools obey chat has: files,
+	// shell, network and fest/camp, as the Ollama brain has files and shell.
+	// Without it a session gets only the campaign tools. An agent profile,
+	// when set, decides the tools instead.
+	agent := ""
+	if tools && profile == "" {
+		agent = obeyChatAgent
+	}
 	return &obey.RunOptions{SessionOptions: obey.SessionOptions{
 		Provider: strings.TrimSpace(b.cfg.ObeyProvider), Model: strings.TrimSpace(b.cfg.ObeyModel),
 		Camp: strings.TrimSpace(b.cfg.ObeyCamp), WorkingDirectory: config.WorkDirFrom(b.cfg), Mode: mode,
-		AgentProfile: strings.TrimSpace(b.cfg.ObeyAgentProfile),
+		Agent: agent, AgentProfile: profile,
 	}}, nil
 }
 
