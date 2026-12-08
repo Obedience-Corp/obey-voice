@@ -168,6 +168,10 @@ func TestReleasedObeyCatalogAndVoiceTurn(t *testing.T) {
 	if err != nil || answerText != answer || inference.Load() != 1 || len(responder.History()) != 2 {
 		t.Fatalf("reply=%q error=%v inference=%d history=%d", answerText, err, inference.Load(), len(responder.History()))
 	}
+	// A daemon that supports sessions keeps this one for the conversation.
+	if err := responder.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 	raw := command("obey", "--socket", socket, "session", "list", "--campaign", "voice-catalog-fixture", "--all", "--json")
 	var rows []struct {
 		ID        string `json:"id"`
