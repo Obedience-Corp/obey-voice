@@ -236,9 +236,9 @@ func TestSelectorSharesConversationBetweenOllamaAndCLIProviders(t *testing.T) {
 			}
 
 			label := map[string]string{"muse-spark": "Muse Spark", "obey": "Obey"}[provider]
-			want := "Scout runs on " + label + ", a hosted service. Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
+			want := hostedOpening("Scout", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
 			if whole {
-				want = "Scout runs on " + label + ", a hosted service. The whole conversation is sent to " + label + "."
+				want = hostedOpening("Scout", provider, label) + " The whole conversation is sent to " + label + "."
 			}
 			if len(notices) != 1 || notices[0] != want {
 				t.Fatalf("notices = %q, want %q", notices, want)

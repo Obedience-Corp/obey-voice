@@ -91,6 +91,19 @@ var providerLabels = map[string]string{
 	"claude": "Claude", "codex": "Codex", "cursor": "Cursor", "grok": "Grok", "muse-spark": "Muse Spark", "obey": "Obey", "pi": "Pi",
 }
 
+// routingProviders hand the conversation to another program that picks the
+// model, so whether it leaves this machine depends on that program's setup:
+// Obey can run a local model or a cloud one.
+var routingProviders = map[string]bool{"obey": true, "pi": true}
+
+// hostedOpening is the first sentence of a hosted notice.
+func hostedOpening(name, provider, label string) string {
+	if routingProviders[provider] {
+		return fmt.Sprintf("%s runs on %s, which may send what is said to a hosted service.", name, label)
+	}
+	return fmt.Sprintf("%s runs on %s, a hosted service.", name, label)
+}
+
 func providerLabel(provider string) string {
 	if label, ok := providerLabels[provider]; ok {
 		return label
@@ -124,7 +137,7 @@ func (s *Selector) HostedNotice(envelope events.ResponseEnvelope) (pipeline.Host
 		name = "This persona"
 	}
 	return pipeline.HostedNotice{
-		Text: fmt.Sprintf("%s runs on %s, a hosted service. %s", name, label, scope),
+		Text: hostedOpening(name, envelope.BrainProvider, label) + " " + scope,
 		Delivered: func() {
 			if s.notices.take(envelope.ConversationEpoch, envelope.BrainProvider, whole) {
 				s.persistNotices()

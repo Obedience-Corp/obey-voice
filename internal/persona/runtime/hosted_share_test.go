@@ -173,9 +173,9 @@ func TestHostedSharedHistorySendsOnlyTheShareWithoutOtherPersonasToolTraffic(t *
 				}
 
 				label := providerLabelFor[provider]
-				want := "Mira runs on " + label + ", a hosted service. Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
+				want := hostedOpening("Mira", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
 				if whole {
-					want = "Mira runs on " + label + ", a hosted service. The whole conversation is sent to " + label + "."
+					want = hostedOpening("Mira", provider, label) + " The whole conversation is sent to " + label + "."
 				}
 				if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != want {
 					t.Fatalf("notices = %+v, want %q", notices, want)
@@ -260,7 +260,7 @@ func TestSinglePersonaConversationOnAHostedSharedHistoryKeepsItsWholeConversatio
 			c := newConversation(t, 20, "mira", provider, "")
 			c.say("Remember the code K-77.", "What was it?")
 			label := providerLabelFor[provider]
-			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != "Mira runs on "+label+", a hosted service. What is said to it is sent to "+label+"." {
+			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != hostedOpening("Mira", provider, label) + " What is said to it is sent to "+label+"." {
 				t.Fatalf("notices = %+v", notices)
 			}
 			if provider != "codex" {
@@ -431,7 +431,7 @@ func TestJobStartedOnOllamaFollowsItsPersonaToAHostedBackend(t *testing.T) {
 			requireOmits(t, c.hostedLog(), "cobalt", "tax notes", "1234")
 
 			label := providerLabel(provider)
-			want := "Ember runs on " + label + ", a hosted service. Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
+			want := hostedOpening("Ember", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
 			notices := c.hostedNotices()
 			if len(notices) != 1 || notices[0].message != want {
 				t.Fatalf("notices = %+v, want %q", notices, want)
@@ -503,7 +503,7 @@ func TestHostedPersonaSelectedButNeverAddressedIsSharedByTheSettingInForceWhenAd
 			c.say("switch to Mira", "First words to you.")
 			requireOmits(t, c.hostedLog(), "PRIVATE-4711", "PRE-INVITE")
 			label := providerLabel(provider)
-			want := "Mira runs on " + label + ", a hosted service. Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
+			want := hostedOpening("Mira", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
 			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != want {
 				t.Fatalf("notices = %+v, want %q", notices, want)
 			}
