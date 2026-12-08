@@ -119,6 +119,30 @@ func (p *Pipeline) overMessageMark(history []brain.Turn) bool {
 	return true
 }
 
+// SetCompactModel chooses the compaction model for this conversation only;
+// empty returns to the configured one. Nothing is saved.
+func (p *Pipeline) SetCompactModel(model string) { p.compactModel.Store(&model) }
+
+// CompactModel is the model the next compaction uses, and whether it was
+// chosen for this conversation. ok is false when the provider has none.
+func (p *Pipeline) CompactModel() (model string, chosen, ok bool) {
+	configured, ok := p.Brain.(interface{ ConfiguredCompactModel() string })
+	if !ok {
+		return "", false, false
+	}
+	if model := p.chosenCompactModel(); model != "" {
+		return model, true, true
+	}
+	return configured.ConfiguredCompactModel(), false, true
+}
+
+func (p *Pipeline) chosenCompactModel() string {
+	if model := p.compactModel.Load(); model != nil {
+		return *model
+	}
+	return ""
+}
+
 func (p *Pipeline) CompactConversation(ctx context.Context) error {
 	return p.compactConversation(ctx, "", "")
 }
@@ -127,6 +151,7 @@ func (p *Pipeline) CompactConversation(ctx context.Context) error {
 // prepareTurn resolved; manual /compact passes "" and resolves it here.
 func (p *Pipeline) compactConversation(ctx context.Context, input, prompt string) (resultErr error) {
 	automatic := prompt != ""
+	ctx = brain.WithCompactModel(ctx, p.chosenCompactModel())
 	if p.Brain == nil || !p.compactConfigured() {
 		return errors.New("compact prompt not configured")
 	}

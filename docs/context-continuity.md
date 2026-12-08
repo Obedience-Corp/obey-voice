@@ -411,3 +411,8 @@ canonical transcript is preserved. The user turn then proceeds normally;
 compaction cannot keep retrying against the same oversized working history.
 Canceling the turn cancels compaction and clears its progress display. Explicit
 `/compact` still reports a failed summary instead of silently claiming success.
+
+`/compact model <name>` chooses the Ollama model that summarizes the current
+conversation, without saving it; `/compact model` shows the one in use and
+`/compact model default` returns to the setting. A conversation too long for
+the compaction model is summarized by the conversation's own model.

@@ -64,7 +64,7 @@ func (m settingsModel) compactModelRow() settingRow {
 		value = "default"
 	}
 	row := settingRow{key: "compact_model", name: "Compaction model", kind: rowPick, value: value, options: options, current: indexOf(options, value), applies: appliesNextConversation,
-		help: "Which model summarizes the conversation when it is compacted. A smaller model reads the whole conversation much faster. Default uses the worker model when the worker runs on the same Ollama server, otherwise the conversation's model. Its window should hold the conversation.",
+		help: "Which model summarizes the conversation when it is compacted. A smaller model reads the whole conversation much faster. Default uses the worker model when the worker runs on the same Ollama server, otherwise the conversation's model. A conversation too long for it is summarized by the conversation's model.",
 		set: func(m *settingsModel, i int) tea.Cmd {
 			if i < 0 || i >= len(options) {
 				return nil

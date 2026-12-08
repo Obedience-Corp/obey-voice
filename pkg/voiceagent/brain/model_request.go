@@ -3,11 +3,14 @@ package brain
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/ollama/ollama/api"
 )
 
@@ -82,21 +85,74 @@ func (o *OllamaBrain) clientChat(ctx context.Context, req *api.ChatRequest, fn a
 		o.turnStarted.Store(true)
 	}
 	if modelRequestPurpose(ctx) == PurposeCompaction {
-		req = o.compactionRequest(req)
+		return o.compactionChat(ctx, req, fn)
 	}
 	return o.gatedChat(ctx, req, fn)
+}
+
+type compactModelKey struct{}
+
+// WithCompactModel names the model for compactions run under ctx, over the
+// configured one. An empty model leaves the configured one in place.
+func WithCompactModel(ctx context.Context, model string) context.Context {
+	return context.WithValue(ctx, compactModelKey{}, model)
+}
+
+// ConfiguredCompactModel is the model that compacts this conversation when no
+// other was chosen for it.
+func (o *OllamaBrain) ConfiguredCompactModel() string {
+	if model := config.CompactModelOf(o.cfg); model != "" {
+		return model
+	}
+	return o.model
+}
+
+// compactionChat summarizes with the compaction model, and with the
+// conversation's own model when the summary does not fit the compaction
+// model's window.
+func (o *OllamaBrain) compactionChat(ctx context.Context, req *api.ChatRequest, fn api.ChatResponseFunc) error {
+	compact := o.compactionRequest(ctx, req)
+	if compact == req {
+		return o.gatedChat(ctx, req, fn)
+	}
+	delivered := false
+	err := o.gatedChat(ctx, compact, func(resp api.ChatResponse) error {
+		delivered = true
+		return fn(resp)
+	})
+	if delivered || !promptTooLong(err) {
+		return err
+	}
+	o.emitInfo(events.Info{Message: fmt.Sprintf("compact: the conversation is too long for %s; summarizing with %s instead", compact.Model, req.Model)})
+	return o.gatedChat(ctx, req, fn)
+}
+
+// promptTooLong reports Ollama refusing a prompt that exceeds the model's
+// window. Its runners word this differently and share no error code.
+func promptTooLong(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "exceed") && strings.Contains(message, "context") && !strings.Contains(message, "context deadline")
 }
 
 // compactionRequest sends a compaction summary to the compaction model, when
 // one other than the conversation's own is set. The prompt batch follows the
 // model, since it depends on the model's attention.
-func (o *OllamaBrain) compactionRequest(req *api.ChatRequest) *api.ChatRequest {
-	model := config.CompactModelOf(o.cfg)
+func (o *OllamaBrain) compactionRequest(ctx context.Context, req *api.ChatRequest) *api.ChatRequest {
+	model, _ := ctx.Value(compactModelKey{}).(string)
+	if model == "" {
+		model = config.CompactModelOf(o.cfg)
+	}
 	if model == "" || model == req.Model {
 		return req
 	}
 	r := *req
 	r.Model = model
+	// A llama.cpp model would otherwise drop the oldest messages to fit and
+	// summarize only what is left.
+	r.Truncate = new(false)
 	if _, ok := req.Options["num_batch"]; ok {
 		client := o.client
 		if !o.modelLookup {
