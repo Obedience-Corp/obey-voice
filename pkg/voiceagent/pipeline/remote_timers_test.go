@@ -94,3 +94,26 @@ func TestBrainTimersJoinVoicesTimers(t *testing.T) {
 		}
 	}
 }
+
+// A brain's timer with a prompt is handled as voice's own: shown at once with
+// its prompt, and the prompt waits to run as a turn at the next idle point
+// instead of being spoken as a reminder.
+func TestBrainTimerPromptRunsAsVoicesTurn(t *testing.T) {
+	h := newTimerHarness(t)
+	keeper := &timerKeepingBrain{Provider: h.p.Brain}
+	h.p.Brain = keeper
+	h.p.StartTimers()
+	sink := keeper.bound()
+	sink.RemoteTimerFired(brain.RemoteTimerFired{ID: "5", Label: "build", DueAt: h.clock.Now(), Prompt: "check the build", Persona: "nora"})
+	got := h.firedEvents()
+	if len(got) != 1 || got[0].ID != "obey:5" || got[0].Prompt != "check the build" {
+		t.Fatalf("fired = %+v", got)
+	}
+	if !h.p.DuePromptWaiting() {
+		t.Fatal("the prompt is not waiting to run")
+	}
+	due, ok := h.p.takeDuePrompt()
+	if !ok || due.Prompt != "check the build" || due.Persona != "nora" {
+		t.Fatalf("due prompt = %+v", due)
+	}
+}

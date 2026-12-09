@@ -27,6 +27,9 @@ type RemoteTimerFired struct {
 	ID, Label string
 	DueAt     time.Time
 	Late      time.Duration
+	// Prompt is the timer's request, for voice to run as its own turn; empty
+	// for a reminder. Persona is the persona whose brain set it.
+	Prompt, Persona string
 }
 
 // TimerSink takes what a brain's own timers do outside any turn: a reminder
@@ -230,7 +233,7 @@ func (b *ObeyBrain) watchTimers(ctx context.Context, live *obeyLive, conv obeyTi
 			}
 			switch {
 			case ev.Kind == obey.EventTimerFired && ev.TimerFired != nil:
-				b.timerFired(live, RemoteTimerFired{ID: ev.TimerFired.TimerID, Label: ev.TimerFired.Label, DueAt: ev.TimerFired.DueAt, Late: ev.TimerFired.Late})
+				b.timerFired(live, RemoteTimerFired{ID: ev.TimerFired.TimerID, Label: ev.TimerFired.Label, DueAt: ev.TimerFired.DueAt, Late: ev.TimerFired.Late, Prompt: ev.TimerFired.Prompt})
 			case ev.Kind == obey.EventBackfill && ev.Backfill != nil:
 				if ev.Backfill.Sequence > seen {
 					seen = ev.Backfill.Sequence
@@ -270,11 +273,12 @@ func backfilledTimerFired(entry *obey.TranscriptEntry) (RemoteTimerFired, bool) 
 		Label  string `json:"label"`
 		DueAt  string `json:"due_at"`
 		LateMS string `json:"late_ms"`
+		Prompt string `json:"prompt"`
 	}
 	if json.Unmarshal(entry.Metadata, &meta) != nil || meta.ID == "" {
 		return RemoteTimerFired{}, false
 	}
-	fired := RemoteTimerFired{ID: meta.ID, Label: meta.Label}
+	fired := RemoteTimerFired{ID: meta.ID, Label: meta.Label, Prompt: meta.Prompt}
 	if due, err := time.Parse(time.RFC3339, meta.DueAt); err == nil {
 		fired.DueAt = due
 	}
@@ -293,6 +297,9 @@ func (b *ObeyBrain) timerFired(live *obeyLive, fired RemoteTimerFired) {
 	b.mu.Unlock()
 	if sink == nil || !current {
 		return
+	}
+	if b.cfg != nil {
+		fired.Persona = b.cfg.ActivePersona
 	}
 	sink.RemoteTimerFired(fired)
 	b.refreshTimers(live)
