@@ -27,6 +27,8 @@ type controlTurn struct {
 	scope      work.WorkScope
 	listed     []string
 	bareStop   bool
+	// stopAll marks an utterance that asks to end every job.
+	stopAll bool
 }
 
 // freezeControlTurn records a live turn's authority before its model request.
@@ -48,7 +50,8 @@ func (p *Pipeline) freezeControlTurn(ctx context.Context, metrics *turnMetrics, 
 		names = append(names, cfg.AgentName)
 	}
 	frozen := &controlTurn{scope: p.ConversationScope(),
-		bareStop: !typedDuringTurn(ctx) && (bareStop(command, names) || bareStop(original, names) || bareStop(metrics.recognized, names))}
+		bareStop: !typedDuringTurn(ctx) && (bareStop(command, names) || bareStop(original, names) || bareStop(metrics.recognized, names)),
+		stopAll:  stopsAll(command, names) || stopsAll(original, names) || stopsAll(metrics.recognized, names)}
 	frozen.foreground, _ = ctx.Value(foregroundKey{}).(uint64)
 	if frozen.foreground == 0 || frozen.foreground != p.foreground.Load() {
 		ok = false
@@ -178,6 +181,9 @@ func (a *Agency) publishSettlement(control *brain.JobControl, out controlOutcome
 		if len(out.Receipt.Jobs) == 1 {
 			message = string(out.Receipt.Jobs[0].Outcome)
 		}
+		if out.Receipt.Request.All {
+			id, message = "", "all"
+		}
 	}
 	settled := a.routeDecisionEvent(RouteDecision{Kind: RouteJobControl}, state, id, message)
 	settled.Action = action
@@ -216,6 +222,16 @@ func (a *Agency) decideJobControl(ctx context.Context, metrics *turnMetrics, con
 	// its own, listed for the turn or running now, the answer is that.
 	if !a.personaHasJobs(frozen.persona) && !slices.ContainsFunc(frozen.listed, func(id string) bool { return a.personaOwns(frozen.persona, id) }) {
 		return refuse(refusedNoJobs, nothingRunningLine, "")
+	}
+	// "Kill all of them" names no one job; the model's call for it names none,
+	// several or one, and each would otherwise be asked which job was meant.
+	if frozen.stopAll && cancelsAll(control) && len(a.controllableJobs(frozen)) > 0 {
+		receipt := a.ControlWork(WorkActor{Kind: WorkActorPersona, Persona: frozen.persona}, WorkRequest{Action: WorkCancel, All: true})
+		receipt = a.awaitExits(ctx, receipt)
+		metrics.routedNote = a.cancelCheckpoint(receipt)
+		out.Receipt = &receipt
+		out.Line = stopAllLine(receipt)
+		return out
 	}
 	if control.Request == nil {
 		reason := control.Refusal
@@ -295,6 +311,111 @@ func bareStop(utterance string, names []string) bool {
 		}
 	}
 	return slices.Equal(words, []string{"stop"})
+}
+
+// cancelsAll reports a control that may stand for the user's "stop all":
+// a cancel, or a call that names no job or several, whose action the
+// utterance's own cancel verb settles. A report or a steer never does.
+func cancelsAll(c *brain.JobControl) bool {
+	if c.Request != nil {
+		return c.Request.Action == brain.JobControlCancel
+	}
+	return c.Refusal == brain.JobControlNoJob || c.Refusal == brain.JobControlAmbiguous
+}
+
+// stopsAll reports an utterance with a sentence that is a cancel verb and
+// then only words that mean every job, as "kill all of them", "cancel
+// everything" or "stop them all", with fillers and the persona's names aside.
+// "Stop the one about all the invoices" names one job, and "don't stop all of
+// them" stops none.
+func stopsAll(utterance string, names []string) bool {
+	for _, sentence := range strings.FieldsFunc(utterance, func(r rune) bool { return strings.ContainsRune(".!?;", r) }) {
+		if stopsAllWords(spokenWords(sentence), names) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	stopAllVerbs    = []string{"stop", "kill", "cancel", "end", "abort", "halt", "drop", "terminate"}
+	stopAllLeading  = []string{"ok", "okay", "alright", "please", "just", "now", "so", "then", "hey", "yes", "yeah", "no", "can", "could", "would", "you", "go", "ahead", "and"}
+	stopAllTrailing = []string{"please", "now", "right", "immediately", "then", "too"}
+	stopAllObjects  = []string{"all", "everything", "them all", "those all", "it all", "all of them", "all of those", "all of it", "every one of them", "each of them"}
+	stopAllNouns    = []string{"jobs", "job", "workers", "worker", "tasks", "task", "agents", "agent", "sub agents", "subagents", "background jobs", "background tasks", "background work"}
+)
+
+func stopsAllWords(words []string, names []string) bool {
+	for _, name := range names {
+		name := spokenWords(name)
+		if len(name) == 0 || len(words) <= len(name) {
+			continue
+		}
+		if slices.Equal(words[:len(name)], name) {
+			words = words[len(name):]
+		} else if slices.Equal(words[len(words)-len(name):], name) {
+			words = words[:len(words)-len(name)]
+		}
+	}
+	for len(words) > 0 && slices.Contains(stopAllLeading, words[0]) {
+		words = words[1:]
+	}
+	for len(words) > 0 && slices.Contains(stopAllTrailing, words[len(words)-1]) {
+		words = words[:len(words)-1]
+	}
+	if len(words) < 2 || !slices.Contains(stopAllVerbs, words[0]) {
+		return false
+	}
+	rest := words[1:]
+	if slices.Contains(stopAllObjects, strings.Join(rest, " ")) {
+		return true
+	}
+	// "all the jobs", "all of your workers", "every task".
+	if rest[0] != "all" && rest[0] != "every" {
+		return false
+	}
+	noun := rest[1:]
+	if rest[0] == "all" && len(noun) > 0 && noun[0] == "of" {
+		noun = noun[1:]
+	}
+	if len(noun) > 0 && slices.Contains([]string{"the", "your", "my", "these", "those"}, noun[0]) {
+		noun = noun[1:]
+	}
+	return slices.Contains(stopAllNouns, strings.Join(noun, " "))
+}
+
+// stopAllLine says how many of the persona's jobs a "stop all" ended, and how
+// many workers are still stopping.
+func stopAllLine(r WorkReceipt) string {
+	ended, stopping := 0, 0
+	for _, item := range r.Jobs {
+		switch item.Outcome {
+		case ControlStopping:
+			stopping++
+			ended++
+		case ControlStopped:
+			ended++
+		}
+	}
+	var line string
+	switch ended {
+	case 0:
+		return "They had already finished."
+	case 1:
+		line = "Stopped my one job."
+	default:
+		line = fmt.Sprintf("Stopped all %d of my jobs.", ended)
+	}
+	switch {
+	case stopping == 0:
+	case ended == 1:
+		line += " The worker is still stopping."
+	case stopping == 1:
+		line += " One worker is still stopping."
+	default:
+		line += fmt.Sprintf(" %d workers are still stopping.", stopping)
+	}
+	return line
 }
 
 // spokenWords are the words of s in lower case, without punctuation.
