@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/continuity"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/job"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
@@ -145,6 +146,7 @@ func (a *Agency) onJobDone(id string, state job.State, result string, err error)
 		if err != nil && strings.TrimSpace(err.Error()) != "" {
 			msg = err.Error()
 		}
+		a.queueFailure(id, task, err)
 		a.emitJobTrace(id, events.JobFailed{ID: id, Task: task, Err: msg, Elapsed: elapsed})
 	case job.StateAborted:
 		// A cancel was spoken once by handleAbort, in the turn that asked;
@@ -159,6 +161,37 @@ func (a *Agency) onJobDone(id string, state job.State, result string, err error)
 		a.emitJobTrace(id, events.JobAborted{ID: id, Task: task, Elapsed: elapsed, Reason: reason, Stopping: a.jobStopping(id)})
 	}
 	a.tryFlushPending()
+}
+
+// failureReasonBytes caps the reason a failed job's record keeps.
+const failureReasonBytes = 300
+
+// queueFailure says once, at the next idle point and in the voice of the
+// persona that started it, that a job failed, and records the failure with
+// its reason where a result is recorded, so a later "did it finish?" is
+// answered from the record. The error is never spoken: a provider's error is
+// long and unspeakable, and the job's row shows it in full.
+func (a *Agency) queueFailure(id, task string, err error) {
+	subject := "A job"
+	if strings.TrimSpace(task) != "" {
+		subject = "The job for " + spokenTaskLabel(task)
+	}
+	line, reason := subject+" failed.", errorText(err, "no reason given")
+	if errors.Is(err, brain.ErrWorkerOutOfTime) {
+		_, _, ran := a.jobTiming(id)
+		line, reason = subject+" ran out of time.", outOfTimeText(ran, err)
+	}
+	a.mu.Lock()
+	origin := a.workerOrigins[id]
+	a.mu.Unlock()
+	// A moved reply's end is recorded by endMovedJob.
+	if !origin.continued {
+		reason = continuity.Clip(strings.Join(strings.Fields(reason), " "), failureReasonBytes)
+		a.queueWorkerReply(id, fmt.Sprintf("%s [%s (%s) failed: %s]", line, id, spokenTaskLabel(task), reason), nil, false, true)
+	}
+	if !origin.unspoken {
+		a.enqueueSummary(id, line)
+	}
 }
 
 // onJobExited reports the late return of an aborted job's worker. It is not

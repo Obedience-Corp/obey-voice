@@ -25,11 +25,13 @@ import (
 // fixtureJobWorker is a background job with no model behind it: it reports
 // its activity (one folder listing unless activity says otherwise), takes
 // corrections, and returns only when its job is cancelled or it is released.
-// A stubborn one ignores the cancel until released.
+// A stubborn one ignores the cancel until released; one with err fails with
+// it after its activity.
 type fixtureJobWorker struct {
 	release  <-chan struct{}
 	stubborn bool
 	activity func(brief string) []brain.ToolCall
+	err      error
 }
 
 func (w fixtureJobWorker) calls(brief string) []brain.ToolCall {
@@ -53,6 +55,9 @@ func (w fixtureJobWorker) ThinkFull(ctx context.Context, brief string, opts brai
 		if opts.OnToolEnd != nil {
 			opts.OnToolEnd(brain.ToolResult{ToolCall: call, Preview: "ok"})
 		}
+	}
+	if w.err != nil {
+		return "", w.err
 	}
 	if w.stubborn {
 		<-w.release
@@ -945,8 +950,8 @@ func TestControlWorkPersonaActorReachesOnlyItsOwnJobs(t *testing.T) {
 	own := h.spawn("Summarize the quarterly notes")
 	other := h.spawnAs("sage", "Render the demo video")
 	robin := WorkActor{Kind: WorkActorPersona, Persona: "robin"}
-	if r := h.a.ControlWork(robin, WorkRequest{Action: WorkCancel, All: true}); r.Rejected == "" {
-		t.Fatalf("cancel all: %+v", r)
+	if r := h.a.ControlWork(robin, WorkRequest{Action: WorkReport, All: true}); r.Rejected == "" {
+		t.Fatalf("report on all: %+v", r)
 	}
 	if r := h.a.ControlWork(robin, WorkRequest{Action: WorkCancel, JobID: other}); len(r.Jobs) != 1 || r.Jobs[0].Outcome != ControlUnknown || h.state(other) != job.StateQueued {
 		t.Fatalf("another persona's job: %+v", r)

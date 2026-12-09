@@ -198,6 +198,9 @@ func (a *Agency) ControlWork(actor WorkActor, req WorkRequest) WorkReceipt {
 func (a *Agency) personaControl(receipt *WorkReceipt) {
 	req := receipt.Request
 	switch {
+	case req.All && req.Action == WorkCancel:
+		a.personaCancelAll(receipt)
+		return
 	case req.All:
 		receipt.Rejected = "a persona controls one job at a time"
 		return
@@ -224,6 +227,25 @@ func (a *Agency) personaControl(receipt *WorkReceipt) {
 		receipt.Jobs = append(receipt.Jobs, a.reportOne(id))
 	default:
 		receipt.Rejected = fmt.Sprintf("unsupported work action %q", req.Action)
+	}
+}
+
+// personaCancelAll ends, as one act, every table job of the current
+// conversation that the persona started. Queued jobs end with the running
+// ones, so none starts in a slot the cancel frees.
+func (a *Agency) personaCancelAll(receipt *WorkReceipt) {
+	own := map[string]bool{}
+	for _, info := range a.jobs.Status() {
+		if a.managedOwner(info.ID) == nil && a.personaOwns(receipt.Actor.Persona, info.ID) {
+			own[info.ID] = true
+		}
+	}
+	ended := a.jobs.CancelAll(func(id string) bool { return !own[id] })
+	for _, before := range ended {
+		receipt.Jobs = append(receipt.Jobs, a.tableControl(before))
+	}
+	for _, before := range ended {
+		a.steerFor(before.ID).flush()
 	}
 }
 
