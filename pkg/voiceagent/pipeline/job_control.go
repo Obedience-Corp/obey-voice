@@ -181,6 +181,9 @@ func (a *Agency) publishSettlement(control *brain.JobControl, out controlOutcome
 		if len(out.Receipt.Jobs) == 1 {
 			message = string(out.Receipt.Jobs[0].Outcome)
 		}
+		if out.Receipt.Request.All {
+			id, message = "", "all"
+		}
 	}
 	settled := a.routeDecisionEvent(RouteDecision{Kind: RouteJobControl}, state, id, message)
 	settled.Action = action

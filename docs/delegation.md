@@ -311,6 +311,13 @@ it at that point, so the thread reads in the order it was heard. If that speech
 is muted, fails or is dropped, `job_result_delivered` still arrives, unspoken.
 With speech off the answer appears with `job_finished`.
 
+A job that fails is said once through the same idle gate, in the voice of the
+persona that started it: "The job for Tidy the notes failed.", or "… ran out of
+time." when the worker ran out of time. The error itself is never spoken;
+`job_failed` carries it in full for the job's row. The conversation history
+takes that line with the reason, clipped, in brackets, so a later "did it
+finish?" is answered from the record.
+
 "Cancel", "cancel that", "kill it" or "kill that" ends the work: every running
 and queued job is aborted as one act, so no queued job
 starts on a slot another one freed, and she says so once for the lot. Before
@@ -595,6 +602,7 @@ first:
 | unknown, unlisted or missing id, or two different controls | `Which job do you mean? Mine is …` naming only the persona's own listed jobs |
 | none of its listed jobs running, one of its own running elsewhere | `I can't tell which job you mean from my list.` |
 | none of its jobs running | `I have no job running.` |
+| a cancel when the user asked to end every job ("kill all of them", "cancel everything", "stop them all") | `Stopped all 3 of my jobs.` / `Stopped my one job.`, with how many workers are still stopping |
 | incomplete or malformed call, or a steer without an instruction | `I couldn't do that.` |
 
 When the turn's list held more than one of the persona's own jobs, the line
@@ -608,6 +616,12 @@ yet, so there's nothing to report.`, `Sent that to the job for …; it reads it
 at its next step.`, `Added that to the brief of the job for …; it reads it
 when it starts.`, `The job for … had already finished.` With one of its own
 jobs listed the lines are as in the table. A refusal never names a job.
+
+When what the user said is a cancel verb and only words that mean every job,
+a cancel call, or a call that names no job or two different ones, ends every
+running and queued job the persona started in this conversation as one act,
+listed or not; other personas' jobs are untouched. "Stop the one about all the
+invoices" names one job and gets the usual answer.
 
 A worker is never offered the tool; one that calls `job_control` anyway gets
 the ordinary unknown-tool result and its other calls run as usual.
