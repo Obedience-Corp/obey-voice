@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,7 +28,11 @@ func (p *Pipeline) keepsTimers() bool { return p.Timers != nil && p.Agency != ni
 // app was closed fire now, once. A host calls it once its display listens
 // for events; the first turn calls it otherwise. Later calls do nothing.
 func (p *Pipeline) StartTimers() {
-	if p == nil || p.Timers == nil {
+	if p == nil {
+		return
+	}
+	p.bindRemoteTimers()
+	if p.Timers == nil {
 		return
 	}
 	if p.Timers.Start(p.timerFired, func(err error) { p.emit(events.Error{Stage: "timers", Message: err.Error()}) }) {
@@ -35,16 +40,20 @@ func (p *Pipeline) StartTimers() {
 	}
 }
 
-// TimerViews is the pending timers, soonest first; nil without a scheduler.
+// TimerViews is the pending timers, voice's own and the brain's, soonest
+// first; nil when there are none to keep.
 func (p *Pipeline) TimerViews() []events.TimerView {
-	if p == nil || p.Timers == nil {
+	if p == nil {
 		return nil
 	}
-	list := p.Timers.List()
-	views := make([]events.TimerView, len(list))
-	for i, t := range list {
-		views[i] = events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length, Prompt: t.Prompt}
+	var views []events.TimerView
+	if p.Timers != nil {
+		for _, t := range p.Timers.List() {
+			views = append(views, events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length, Prompt: t.Prompt})
+		}
 	}
+	views = append(views, p.remoteTimerViews()...)
+	slices.SortStableFunc(views, func(a, b events.TimerView) int { return a.DueAt.Compare(b.DueAt) })
 	return views
 }
 
@@ -90,14 +99,23 @@ func (p *Pipeline) StopStopwatch(ref string) (*timers.Stopwatch, []timers.Stopwa
 
 // CancelTimer cancels the one timer ref names, by number or label, as the
 // timer tool does. With several matches it cancels none and returns them.
+//
+// A ref of "obey:<n>" names one of the brain's timers; a label that matches
+// none of voice's timers is tried against the brain's.
 func (p *Pipeline) CancelTimer(ref string) (*timers.Timer, []timers.Timer, error) {
-	if p == nil || p.Timers == nil {
+	if p == nil || (p.Timers == nil && p.remoteTimerSource() == nil) {
 		return nil, nil, errors.New("timers are not available")
+	}
+	if strings.HasPrefix(ref, remoteTimerPrefix) || p.Timers == nil {
+		return p.cancelRemoteTimer(ref)
 	}
 	cancelled, matches, err := p.Timers.Cancel(ref)
 	if cancelled != nil {
 		p.dropDuePrompt(cancelled.ID)
 		p.emitTimers()
+	}
+	if cancelled == nil && len(matches) == 0 && err == nil && ref != "" {
+		return p.cancelRemoteTimer(ref)
 	}
 	return cancelled, matches, err
 }
@@ -118,7 +136,7 @@ func (p *Pipeline) EditTimer(ref string, change func(timers.Timer) timers.Timer)
 
 // emitTimers shows the pending timers after a change.
 func (p *Pipeline) emitTimers() {
-	if p.Timers != nil {
+	if p.Timers != nil || p.remoteTimerSource() != nil {
 		p.emit(events.TimersChanged{Timers: p.TimerViews(), Stopwatches: p.StopwatchViews()})
 	}
 }
@@ -131,7 +149,17 @@ func (p *Pipeline) timerFired(f timers.Fired) {
 		p.promptFired(f)
 		return
 	}
-	message := firedLine(f, p.Timers.Now())
+	p.announceTimer(f)
+}
+
+// announceTimer shows a due reminder at once and queues its chime and spoken
+// line for the next pause. Voice's own timers and the brain's go through it.
+func (p *Pipeline) announceTimer(f timers.Fired) {
+	now := time.Now()
+	if p.Timers != nil {
+		now = p.Timers.Now()
+	}
+	message := firedLine(f, now)
 	a := p.Agency
 	primary, _ := p.ttsProviders()
 	spoken := a != nil && !a.workEnabled() && p.canSpeak(primary)

@@ -82,6 +82,19 @@ type ObeyBrain struct {
 	// turnMu keeps one conversation turn at a time in the daemon session.
 	turnMu sync.Mutex
 
+	// timerOwner is the owner the conversation's daemon sessions keep timers
+	// under; empty on worker siblings, which must not receive the timers.
+	timerOwner string
+	// timerSink, guarded by mu, takes the daemon's reminders and timer list
+	// while bound (BindTimers); remoteTimers is the list last reported.
+	timerSink    TimerSink
+	remoteTimers []RemoteTimer
+	// toolsOff records that the last conversation turn ran without tools, so
+	// a session opened ahead of the next turn matches it.
+	toolsOff bool
+	// closed is set by Close: no session is opened after it.
+	closed bool
+
 	// noImages holds the provider and model pairs whose runs refused
 	// pictures; their pictures stay on the record but are not sent.
 	noImages map[string]bool
@@ -131,6 +144,7 @@ func NewObey(cfg *config.Config) (*ObeyBrain, error) {
 		personaReloader: newPromptReloader(prompts.KindPersona, cfg.Persona, persona, nil),
 		turnReloader:    newPromptReloader(prompts.KindTurn, cfg.TurnPrompt, turn, nil)}
 	b.systemPrompt = b.assembleSystem(persona)
+	b.timerOwner = obeyTimerOwner(cfg.ActivePersona)
 	return b, nil
 }
 
