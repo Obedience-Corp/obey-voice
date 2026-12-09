@@ -23,13 +23,13 @@ type Agency struct {
 	// speakingSummary counts results being spoken by tryFlushPending.
 	speakingSummary atomic.Int32
 	pipeline        *Pipeline
-	jobs        *job.Table
-	worker      brain.Provider
+	jobs            *job.Table
+	worker          brain.Provider
 	// retiredWorkers were replaced while jobs ran that may use them; they
 	// are closed once no job is running or queued.
 	retiredWorkers []brain.Provider
-	cfg         *config.Config
-	planFactory func(context.Context, *config.Config, *config.WorkerPlan) (brain.Provider, error)
+	cfg            *config.Config
+	planFactory    func(context.Context, *config.Config, *config.WorkerPlan) (brain.Provider, error)
 	// ownFactory builds the persona's own backend for work it does itself.
 	ownFactory func(context.Context, *config.Config) (brain.Provider, error)
 	// ownJobDefault caps a hosted persona's own job while
@@ -43,10 +43,10 @@ type Agency struct {
 	// with, and what milestone narration speaks one line of.
 	work *workfold.Tracker
 
-	mu             sync.Mutex
-	pending        []pendingDelivery
+	mu      sync.Mutex
+	pending []pendingDelivery
 	// lastChime is when the timer chime last played.
-	lastChime time.Time
+	lastChime      time.Time
 	workerReplies  []workerReply
 	workerThreads  map[string][]brain.Turn
 	workerOrigins  map[string]workerOrigin

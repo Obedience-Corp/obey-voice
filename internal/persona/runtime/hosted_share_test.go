@@ -260,7 +260,7 @@ func TestSinglePersonaConversationOnAHostedSharedHistoryKeepsItsWholeConversatio
 			c := newConversation(t, 20, "mira", provider, "")
 			c.say("Remember the code K-77.", "What was it?")
 			label := providerLabelFor[provider]
-			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != hostedOpening("Mira", provider, label) + " What is said to it is sent to "+label+"." {
+			if notices := c.hostedNotices(); len(notices) != 1 || notices[0].message != hostedOpening("Mira", provider, label)+" What is said to it is sent to "+label+"." {
 				t.Fatalf("notices = %+v", notices)
 			}
 			if provider != "codex" {

@@ -98,7 +98,6 @@ func (p *Pipeline) takeChime() bool {
 	return a.takeChimeLocked(time.Now())
 }
 
-
 // promptFiredLine is the notice a due prompt timer shows.
 func promptFiredLine(f timers.Fired, now time.Time) string {
 	what := f.Label

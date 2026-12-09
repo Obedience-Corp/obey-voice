@@ -199,6 +199,9 @@ type Pipeline struct {
 	Agency *Agency
 	// Timers keeps the user's timers and reminders; nil offers no timer tool.
 	Timers *timers.Scheduler
+	// remoteTimers is the brain's own timers (an Obey daemon's), shown and
+	// announced with voice's.
+	remoteTimers remoteTimerState
 	// TimerSound plays the timer chime before a due timer's line.
 	TimerSound bool
 	promptMu   sync.Mutex
@@ -248,7 +251,7 @@ type Pipeline struct {
 	// successful resolve clears it.
 	compactSkipMu     sync.Mutex
 	compactSkipsShown map[string]bool
-	compactModel atomic.Pointer[string]
+	compactModel      atomic.Pointer[string]
 	// AutoCompactAfter is the history length that triggers CompactConversation
 	// before a user turn, instead of silently dropping old messages. Zero
 	// disables auto-compact. /compact still works at any length.

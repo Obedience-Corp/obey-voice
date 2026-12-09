@@ -117,6 +117,26 @@ job. Batch transforms use the same daemon configuration without persona or
 conversation history. Complete SDK token usage is reported; incomplete usage
 and cost stay unknown to worker accounting.
 
+## Timers
+
+The daemon gives a conversation session its own `timer` tool (Voice's local
+timer tool is for the Ollama brain). Voice puts those timers into its own timer
+system: they show in the timer panel beside Voice's, a reminder coming due
+plays the same notice, chime and spoken line, and `/timers cancel` (or the
+desktop panel) cancels them, by label or as `obey:<n>`.
+
+So that the timers outlive the session Voice replaces after `/clear`,
+compaction or a barge-in, the conversation's sessions share them under one
+owner per persona (`obey-voice:<persona>`); workers keep none. While the timers
+are bound Voice keeps a session open, opening one again after every drop, so a
+reminder that comes due between turns has somewhere to fire. That session is
+seeded on the next turn, as a new one is. A daemon older than the
+`session_timers` protocol creates sessions without an owner and Voice shows no
+daemon timers.
+
+A timer with a prompt starts a turn in the daemon session; Voice does not speak
+or record that turn yet.
+
 ## Verification
 
 `go test -race ./pkg/voiceagent/brain ./pkg/voiceagent/config ./internal/persona
