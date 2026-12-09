@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,6 +66,10 @@ func (s obeySDKSessions) open(ctx context.Context, opts obey.SessionOptions) (ob
 		if !timers {
 			opts.TimerOwner = ""
 		}
+		// Voice runs a timer's prompt as its own turn, so it is spoken and
+		// kept in voice's history. An Obey before session_timers v2 runs it
+		// as a turn of its own instead.
+		opts.TimerPromptsToClient = timers && slices.Contains(caps.Protocols["session_timers"].Versions, 2)
 	}
 	session, err := client.CreateSession(ctx, &opts)
 	if err != nil {

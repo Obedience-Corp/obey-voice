@@ -25,7 +25,10 @@ type duePromptKey struct{}
 func (p *Pipeline) promptFired(f timers.Fired) {
 	primary, _ := p.ttsProviders()
 	sound := p.timerSound(p.canSpeak(primary))
-	now := p.Timers.Now()
+	now := time.Now()
+	if p.Timers != nil {
+		now = p.Timers.Now()
+	}
 	p.emit(events.TimerFired{ID: f.ID, Label: f.Label, DueAt: f.DueAt, Late: f.Late, Message: promptFiredLine(f, now), Sound: sound, Prompt: f.Prompt})
 	p.emitTimers()
 	shownAs := "Scheduled"

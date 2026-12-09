@@ -134,8 +134,12 @@ seeded on the next turn, as a new one is. A daemon older than the
 `session_timers` protocol creates sessions without an owner and Voice shows no
 daemon timers.
 
-A timer with a prompt starts a turn in the daemon session; Voice does not speak
-or record that turn yet.
+A timer with a prompt is run by Voice, not the daemon: Voice asks for its
+timers' prompts (`session_timers` version 2), shows the timer as it comes due,
+and at the next pause runs the prompt as its own turn, as it does for its own
+timers, so the reply is spoken and kept in the conversation. With an older
+daemon the daemon runs the prompt as a turn of its own, which Voice does not
+speak.
 
 ## Verification
 

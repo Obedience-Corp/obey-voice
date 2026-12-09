@@ -73,14 +73,14 @@ func (s remoteTimerSink) RemoteTimersChanged(list []brain.RemoteTimer) {
 	s.p.emitTimers()
 }
 
-// RemoteTimerFired announces a reminder the brain's timer raised the way
-// voice announces its own: shown at once, then the chime and the spoken line
-// at the next pause.
+// RemoteTimerFired handles a brain's timer coming due the way voice handles
+// its own: a reminder is shown at once, then chimed and spoken at the next
+// pause; a timer with a prompt is shown and its prompt runs as a turn then.
 func (s remoteTimerSink) RemoteTimerFired(fired brain.RemoteTimerFired) {
 	if !s.current() {
 		return
 	}
-	t := timers.Timer{ID: remoteTimerPrefix + fired.ID, Label: fired.Label, DueAt: fired.DueAt}
+	t := timers.Timer{ID: remoteTimerPrefix + fired.ID, Label: fired.Label, DueAt: fired.DueAt, Prompt: fired.Prompt, Persona: fired.Persona}
 	// The pending list still has the timer: it says whether it was a
 	// countdown ("Timer: tea.") or a reminder for a time.
 	for _, r := range s.p.remoteTimerList() {
@@ -88,7 +88,7 @@ func (s remoteTimerSink) RemoteTimerFired(fired brain.RemoteTimerFired) {
 			t.Length = r.Length
 		}
 	}
-	s.p.announceTimer(timers.Fired{Timer: t, Late: fired.Late})
+	s.p.timerFired(timers.Fired{Timer: t, Late: fired.Late})
 }
 
 // remoteTimerList is the brain's pending timers as last reported.

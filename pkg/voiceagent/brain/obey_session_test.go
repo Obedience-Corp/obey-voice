@@ -318,6 +318,8 @@ func TestObeyBrainKeepsASessionForItsTimers(t *testing.T) {
 		listed: []obey.Timer{{TimerID: "3", Label: "tea", DueAt: due, Length: 10 * time.Minute}},
 		events: []obey.Event{
 			{Kind: obey.EventTimerFired, DurableSequence: seq(4), TimerFired: &obey.TimerFired{TimerID: "3", Label: "tea", DueAt: due}},
+			// A timer with a prompt carries it, for voice to run.
+			{Kind: obey.EventTimerFired, DurableSequence: seq(5), TimerFired: &obey.TimerFired{TimerID: "4", Label: "build", DueAt: due, Prompt: "check the build"}},
 			// A replay of the same event is not announced again.
 			{Kind: obey.EventTimerFired, DurableSequence: seq(4), TimerFired: &obey.TimerFired{TimerID: "3", Label: "tea", DueAt: due}},
 		}}
@@ -325,6 +327,7 @@ func TestObeyBrainKeepsASessionForItsTimers(t *testing.T) {
 	b.sessions = sessions
 	b.cfg.ObeyCamp = "camp"
 	b.timerOwner = obeyTimerOwner("nora")
+	b.cfg.ActivePersona = "nora"
 	sink := newRecordingTimerSink()
 	b.BindTimers(sink)
 	conv := receiveWithin(t, sessions.opened, "a session opened for timers")
@@ -339,6 +342,9 @@ func TestObeyBrainKeepsASessionForItsTimers(t *testing.T) {
 	}
 	if fired := receiveWithin(t, sink.fired, "the reminder"); fired.ID != "3" || fired.Label != "tea" || !fired.DueAt.Equal(due) {
 		t.Fatalf("fired = %+v", fired)
+	}
+	if fired := receiveWithin(t, sink.fired, "the prompt timer"); fired.ID != "4" || fired.Prompt != "check the build" || fired.Persona != "nora" {
+		t.Fatalf("prompt timer = %+v", fired)
 	}
 	select {
 	case f := <-sink.fired:
@@ -392,9 +398,9 @@ func TestObeyBrainReopensItsTimerSessionAfterADrop(t *testing.T) {
 
 func TestBackfilledTimerFiredIsRead(t *testing.T) {
 	entry := &obey.TranscriptEntry{ActivityType: "AGENT_TIMER_FIRED", Kind: "timer_fired", Sequence: 7,
-		Metadata: []byte(`{"timer_id":"2","label":"stretch","due_at":"2026-12-08T17:00:00Z","late_ms":"90000"}`)}
+		Metadata: []byte(`{"timer_id":"2","label":"stretch","due_at":"2026-12-08T17:00:00Z","late_ms":"90000","prompt":"stand up"}`)}
 	fired, ok := backfilledTimerFired(entry)
-	if !ok || fired.ID != "2" || fired.Label != "stretch" || fired.Late != 90*time.Second || fired.DueAt.IsZero() {
+	if !ok || fired.ID != "2" || fired.Label != "stretch" || fired.Late != 90*time.Second || fired.DueAt.IsZero() || fired.Prompt != "stand up" {
 		t.Fatalf("fired = %+v %v", fired, ok)
 	}
 	if _, ok := backfilledTimerFired(&obey.TranscriptEntry{Kind: "completion"}); ok {
