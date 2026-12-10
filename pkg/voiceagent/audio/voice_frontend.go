@@ -40,7 +40,10 @@ const (
 	noiseSuppressorTarget = 0.22
 	agcMinGain            = 0.8
 	agcMaxGain            = 6.0
-	highPassAlpha         = 0.995
+	// agcPeakCeiling is the highest peak the AGC lifts a frame to (about
+	// -1 dBFS), so its gain never pushes a sample into the ±1 clamp.
+	agcPeakCeiling = 0.9
+	highPassAlpha  = 0.995
 )
 
 // VoiceFrontend applies local AEC/NS/AGC before VAD and STT.
@@ -360,6 +363,15 @@ func (a *automaticGainControl) Process(samples []float32) {
 	} else {
 		a.gain = 0.92*a.gain + 0.08*targetGain
 	}
+	// Never lift a frame past full scale. A pause lets the gain climb to its
+	// maximum and it falls slowly, so the first loud frames of speech after a
+	// pause were multiplied several times and their peaks clamped flat below,
+	// which is heard as crackling (and is what STT and captures got). Cutting
+	// the gain to what the frame's peak allows, and keeping it, makes the
+	// stage back off at once on loud speech; quiet speech is boosted as before.
+	if peak := framePeak(samples); peak*a.gain > agcPeakCeiling {
+		a.gain = agcPeakCeiling / peak
+	}
 
 	for i, sample := range samples {
 		samples[i] = float32(clampFloat(float64(sample)*a.gain, -1.0, 1.0))
@@ -443,6 +455,14 @@ func frameRMS(samples []float32) float64 {
 		sum += value * value
 	}
 	return math.Sqrt(sum / float64(len(samples)))
+}
+
+func framePeak(samples []float32) float64 {
+	peak := 0.0
+	for _, sample := range samples {
+		peak = math.Max(peak, math.Abs(float64(sample)))
+	}
+	return peak
 }
 
 func frameRMSFloat64(samples []float64) float64 {
