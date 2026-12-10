@@ -435,6 +435,8 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 				return nil, err
 			}
 		}
+		// Before the first selection: a persona on a local Obey profile is not hosted.
+		brain.LearnObeyProviders(ctx, binding.Config())
 		selector, err = personaruntime.NewSelector(personaruntime.SelectionOptions{
 			Base: &baseCfg, SpeakerNames: speakerNames, Pipeline: p, Voices: voices, SessionID: sess.ID, Initial: binding,
 			Native: recordings.hooks(p, textMode, noVoice), InitialNative: recordings.initial,

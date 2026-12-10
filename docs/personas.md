@@ -699,9 +699,13 @@ session used to receive the transcript's last `max_history` turns.
 
 A persona's backend is hosted when it sends conversation text to a service
 outside this machine. Claude, Codex, Cursor, Grok and Muse Spark are hosted.
-Obey is treated as hosted too: it passes the conversation to whichever provider
-its daemon is configured with, which Obey Voice cannot see. Only Ollama is
-local. A provider that is not classified is treated as hosted. The
+Obey is treated as hosted too, since it passes the conversation to whichever
+provider its daemon is configured with, unless Obey says that provider keeps
+what it is sent on this machine (a local runtime or OpenAI-compatible server on
+a loopback address). Voice reads that from Obey once, at startup, when the
+starting persona uses Obey; a profile changed later is read at the next start.
+An older Obey reports nothing, so its personas stay hosted. Otherwise only
+Ollama is local. A provider that is not classified is treated as hosted. The
 classification covers a persona's conversation backend. It does not cover its
 worker provider, and Ollama is local even when `ollama_host` points at another
 machine.
@@ -714,7 +718,10 @@ Wherever personas are shown, a persona on a hosted backend is marked:
   rows carry `"hosted": true|false`; `GET /v1/personas` carries
   `brain.hosted`;
 - the conversation header badge reads `brain claude · default · hosted`, and
-  each reply from such a persona is headed `Name [hosted]`;
+  each reply from such a persona is headed `Name [hosted]`; both follow the
+  agent's persona selection, which knows about local Obey profiles. The
+  Personas list and `persona list` go by provider and still mark every Obey
+  persona hosted;
 - persona selection events carry `hosted`, and the response envelope on every
   reply, speech and metrics event carries `hosted` and `brain_provider`. The
   desktop state carries `brain_hosted`, and each turn carries `hosted`.

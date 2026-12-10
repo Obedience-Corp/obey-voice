@@ -254,6 +254,16 @@ func (m conversationModel) activeBrain() (provider, model string) {
 	return provider, model
 }
 
+// brainHosted reports whether the answering brain sends conversation text off
+// this machine. The agent's selection decides it, since only the agent knows
+// whether an Obey profile is local; without a selection, the provider does.
+func (m conversationModel) brainHosted(provider string) bool {
+	if strings.TrimSpace(m.selection.BrainProvider) != "" {
+		return m.selection.Hosted
+	}
+	return brain.IsHosted(provider)
+}
+
 func (m conversationModel) brainBadgeLabel() string {
 	provider, model := m.activeBrain()
 	if provider == "" {
@@ -263,7 +273,7 @@ func (m conversationModel) brainBadgeLabel() string {
 		model = "default"
 	}
 	label := "brain " + provider + " · " + model
-	if brain.IsHosted(provider) {
+	if m.brainHosted(provider) {
 		label += " · hosted"
 	}
 	return label
