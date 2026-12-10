@@ -25,3 +25,15 @@ func TestBrainBadgeMarksHostedBackends(t *testing.T) {
 		}
 	}
 }
+
+// The agent decides whether an Obey persona is hosted, from its Obey profile;
+// the badge follows the agent's selection rather than the provider's name.
+func TestBrainBadgeFollowsTheAgentsSelection(t *testing.T) {
+	for _, hosted := range []bool{true, false} {
+		m := conversationModel{cfg: &config.Config{BrainProvider: "obey"}}
+		m.selection.BrainProvider, m.selection.BrainModel, m.selection.Hosted = "obey", "qwen", hosted
+		if got := strings.HasSuffix(m.brainBadgeLabel(), "· hosted"); got != hosted {
+			t.Errorf("selection hosted = %v: badge %q", hosted, m.brainBadgeLabel())
+		}
+	}
+}

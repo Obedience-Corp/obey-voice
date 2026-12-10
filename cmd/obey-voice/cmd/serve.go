@@ -611,6 +611,8 @@ func (s *servePersonaSwitcher) initialize() error {
 	if err != nil {
 		return err
 	}
+	// Before the first selection: a persona on a local Obey profile is not hosted.
+	brain.LearnObeyProviders(context.Background(), binding.Config())
 	opts := personaruntime.SelectionOptions{Base: base, Pipeline: s.pipeline, Voices: s.tts,
 		SessionID: s.sessions.id(), Initial: binding,
 		Participation:       s.sessions.sess.Participation,

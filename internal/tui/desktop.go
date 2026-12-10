@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/discussion"
@@ -450,7 +449,7 @@ func (m desktopModel) state() DesktopState {
 	}
 	state.Timers, state.TimerDone = c.timerStrip.desktop(time.Now())
 	state.BrainProvider, state.BrainModel = c.activeBrain()
-	state.BrainHosted = state.BrainProvider != "" && brain.IsHosted(state.BrainProvider)
+	state.BrainHosted = state.BrainProvider != "" && c.brainHosted(state.BrainProvider)
 	state.AudioMode, state.AudioControls, state.AudioTranscript = c.selection.AudioMode, c.selection.AudioControls, c.selection.AudioTranscript
 	if rt.SessionCfg != nil {
 		state.WorkDir, state.WorkDirSource = rt.SessionCfg.WorkDir, rt.SessionCfg.WorkDirSource

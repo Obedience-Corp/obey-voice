@@ -353,7 +353,7 @@ func (s *Selector) snapshotFor(b *persona.SessionBinding, hash string, generatio
 		Generation: generation, BrainProvider: b.BrainProvider, BrainModel: b.BrainModel,
 		VoiceProvider: cfg.TTSProvider, Voice: config.TTSVoiceFor(cfg, cfg.TTSProvider), Reason: reason,
 		AudioMode: effectiveAudio.Mode, AudioControls: effectiveAudio.Controls, AudioTranscript: effectiveAudio.Transcript, AudioRetained: effectiveAudio.RetainAudio,
-		Hosted: brain.IsHosted(b.BrainProvider),
+		Hosted: brain.HostedFor(b.BrainProvider, cfg.ObeyProvider),
 	}
 }
 
