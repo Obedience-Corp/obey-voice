@@ -34,10 +34,11 @@ func TestObeyPersonaOnALocalProfileIsNotHosted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		provider, err := brain.NewObey(binding.Config())
+		hash, err := brain.PersonaPromptHash(binding.Config())
 		if err != nil {
 			t.Fatal(err)
 		}
+		provider := newSelectorTestBrain(hash, nil)
 		p := &pipeline.Pipeline{Brain: provider, Events: events.NewBus()}
 		selector, err := NewSelector(SelectionOptions{Base: base, Catalog: catalog, Pipeline: p, SessionID: "s", Initial: binding,
 			Persist: func([]brain.Turn, events.PersonaSelection) error { return nil }})
