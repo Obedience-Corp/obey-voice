@@ -61,6 +61,11 @@ func Source(key string) string {
 	if InConfig(key) {
 		return SourceFile
 	}
+	// An undeclared voice_frontend is decided by voice_frontend_enabled (see
+	// Get), so it comes from wherever that does.
+	if key == "voice_frontend" && !productDeclares(key) {
+		return Source("voice_frontend_enabled")
+	}
 	return SourceDefault
 }
 

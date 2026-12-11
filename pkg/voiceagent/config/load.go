@@ -99,13 +99,7 @@ func loadLocked() (*Config, error) {
 			return nil, fmt.Errorf("parsing voice_workers: %w", err)
 		}
 	}
-	finishLoad(&cfg, v, ollamaChosen(v), func(key string) bool {
-		if v.InConfig(key) || productDeclares(key) {
-			return true
-		}
-		_, _, fromEnv := envValueFor(key)
-		return fromEnv
-	})
+	finishLoad(&cfg, v, ollamaChosen(v), declaredLocked)
 	return &cfg, nil
 }
 

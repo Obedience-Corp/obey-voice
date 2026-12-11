@@ -33,11 +33,41 @@ func init() {
 	setDefaults(v)
 }
 
-// Get returns a config value by key.
+// Get returns a config value by key: the value a load uses. Two keys are not
+// viper's alone, because a load derives them when nothing declares them
+// (finishLoad): voice_frontend from the older voice_frontend_enabled, and
+// barge_in_vad_threshold from the front-end. For those Get runs the same
+// derivation, so `config` and `config get` do not show the schema default
+// ("off") while the app runs nlms.
 func Get(key string) any {
 	mu.RLock()
 	defer mu.RUnlock()
+	switch key {
+	case "voice_frontend", "barge_in_vad_threshold":
+		cfg := Config{
+			VoiceFrontend:        v.GetString("voice_frontend"),
+			VoiceFrontendEnabled: v.GetBool("voice_frontend_enabled"),
+			BargeInVADThreshold:  v.GetFloat64("barge_in_vad_threshold"),
+		}
+		resolveVoiceFrontendMigration(declaredLocked, &cfg)
+		resolveBargeInVADThresholdMigration(declaredLocked, &cfg)
+		if key == "voice_frontend" {
+			return cfg.VoiceFrontend
+		}
+		return cfg.BargeInVADThreshold
+	}
 	return v.Get(key)
+}
+
+// declaredLocked reports whether key is named in the config file, a bound
+// environment variable or the running product's defaults: what finishLoad
+// treats as a choice rather than a default. Callers hold mu.
+func declaredLocked(key string) bool {
+	if v.InConfig(key) || productDeclares(key) {
+		return true
+	}
+	_, _, fromEnv := envValueFor(key)
+	return fromEnv
 }
 
 // Declared reports whether key's value was chosen — named in the config file
