@@ -124,6 +124,14 @@ func TestHarnessRouteValidationAndContext(t *testing.T) {
 			}
 		})
 	}
+	// A decision Voice cannot read is a rejected decision, not a broken
+	// classifier: the host keeps the turn and answers it in conversation.
+	for _, text := range []string{`{"kind":"spawn","command":"rm"}`, `{"kind":"spawn","reason_code_note":"because"}`, "I cannot search the web."} {
+		_, err := classifyHarnessRoute(t.Context(), cfg, LiveRouteRequest{Text: "weather"}, func(context.Context, BatchRequest) (string, error) { return text, nil })
+		if !errors.Is(err, ErrHarnessRouteRejected) {
+			t.Fatalf("%q: err=%v, want a rejected decision", text, err)
+		}
+	}
 	history := []Turn{{Role: "user", Content: "Use Denver, Colorado."}}
 	for range 12 {
 		history = append(history, Turn{Role: "assistant", Content: "Conversation context."})

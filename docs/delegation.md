@@ -908,6 +908,14 @@ where you ask for it:
 There the persona still decides through the route tool; a work decision that
 runs alongside is recorded but not acted on.
 
+A private classification request that comes back with a decision Voice cannot
+read — a field the model invented, a value it invented, or a decision it cut
+off — does not end the turn. The decision is a private hint, not the user's
+request, so the turn continues as conversation with no worker dispatched, and
+the persona is told the routing decision was rejected so it does not claim a
+lookup happened. The same holds when the classifier's own context is too large
+to route from.
+
 A persona that works inline is unchanged: it hands nothing off.
 
 ## Tiered worker limits and accounting

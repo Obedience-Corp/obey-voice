@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,43 @@ func TestHarnessRoutingFailuresNeverDispatchOrSpeakDenial(t *testing.T) {
 				t.Fatal("failed routing reached worker or talking model")
 			}
 		})
+	}
+}
+
+// A route decision the classifier got wrong is not a reason to refuse the
+// user their answer. The turn continues as conversation, the way a rejected
+// route decision does for a brain that routes in its own tool loop.
+func TestHarnessRoutingRejectedDecisionStillAnswersTheUser(t *testing.T) {
+	p, b, jobs := harnessPipeline(t, true)
+	b.classify = func(context.Context, brain.LiveRouteRequest) (brain.StreamResult, error) {
+		return brain.StreamResult{}, fmt.Errorf("%w: unknown route decision field %q", brain.ErrHarnessRouteRejected, "reason_code_note")
+	}
+	var decision events.DecisionEvaluated
+	events.Subscribe(p.Events, func(e events.DecisionEvaluated) {
+		if e.Point == "harness_route" {
+			decision = e
+		}
+	})
+	s, err := p.startBrainStream(t.Context(), "Do a job search for me", brain.StreamOptions{ToolsEnabled: true, RouterToolsPolicy: brain.RouterToolsRouteOnly})
+	if err != nil {
+		t.Fatalf("a rejected route decision failed the turn: %v", err)
+	}
+	for range s.Chunks {
+	}
+	if r := <-s.Done; r.Err != nil {
+		t.Fatalf("turn failed: %v", r.Err)
+	}
+	if len(b.requests) != 1 || len(b.chat) != 1 {
+		t.Fatalf("the user was not answered: requests=%d chat=%d", len(b.requests), len(b.chat))
+	}
+	if len(jobs.Status()) != 0 {
+		t.Fatal("a rejected decision dispatched a worker")
+	}
+	if decision.Disposition != "rejected" {
+		t.Fatalf("disposition = %q, want rejected", decision.Disposition)
+	}
+	if b.chat[0].HarnessRouting == nil || !b.chat[0].HarnessRouting.DecisionRejected {
+		t.Fatal("the turn was not told the routing decision was rejected")
 	}
 }
 
