@@ -337,9 +337,9 @@ func brainKeys() []KeySpec {
 			Help: "Obey daemon socket path. Empty uses the installed CLI configuration.",
 		},
 		{
-			Key: "obey_tool_policy", Type: TypeEnum, Default: "strict", Enum: []string{"strict", "daemon", "autonomous"},
+			Key: "obey_tool_policy", Type: TypeEnum, Default: "daemon", Enum: []string{"strict", "daemon", "autonomous"},
 			Group: GroupBrain, Title: "Daemon tool policy",
-			Help: "Strict refuses tools-off turns because Obey has no universal tools-off control. Daemon delegates tool permissions to Obey, including conversational turns; discussion mode may still use tools. With tools on, daemon asks for supervised mode, which fails when a tool needs approval; autonomous runs tools without asking.",
+			Help: "Daemon delegates tool permissions to Obey, including conversational turns; discussion mode may still use tools. With tools on, daemon asks for supervised mode, which fails when a tool needs approval; autonomous runs tools without asking. Strict refuses tools-off turns because Obey has no universal tools-off control, so a turn that needs no tools fails instead of running.",
 		},
 		{
 			Key: "obey_agent_profile", Type: TypeString, Default: "",

@@ -18,6 +18,10 @@ func TestObeyToolPolicyMode(t *testing.T) {
 		{"autonomous", true, "autonomous"},
 		{"autonomous", false, "discussion"},
 		{"strict", false, ""},
+		// An undeclared policy is the default, daemon, so a tools-off turn
+		// runs instead of being refused.
+		{"", false, "discussion"},
+		{"", true, "supervised"},
 	} {
 		cfg := &config.Config{ObeyProvider: "p", ObeyModel: "m", ObeyToolPolicy: test.policy}
 		if err := validateObeyConfig(cfg); err != nil {

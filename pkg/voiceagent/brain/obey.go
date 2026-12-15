@@ -110,10 +110,11 @@ func validateObeyConfig(cfg *config.Config) error {
 	if cfg == nil || strings.TrimSpace(cfg.ObeyProvider) == "" || strings.TrimSpace(cfg.ObeyModel) == "" {
 		return fmt.Errorf("obey requires obey_provider and obey_model configured in the daemon")
 	}
-	if cfg.ObeyToolPolicy != "" && cfg.ObeyToolPolicy != "strict" && !obeyDelegatesTools(cfg.ObeyToolPolicy) {
-		return fmt.Errorf("unsupported obey_tool_policy %q", cfg.ObeyToolPolicy)
+	switch config.ObeyToolPolicyOf(cfg) {
+	case config.ObeyToolPolicyStrict, config.ObeyToolPolicyDaemon, config.ObeyToolPolicyAutonomous:
+		return nil
 	}
-	return nil
+	return fmt.Errorf("unsupported obey_tool_policy %q", cfg.ObeyToolPolicy)
 }
 
 func checkObeyInstalled() error {
@@ -195,14 +196,15 @@ func (b *ObeyBrain) ThinkFull(ctx context.Context, input string, opts StreamOpti
 // obeyDelegatesTools reports whether the policy leaves tool permissions to the
 // daemon, so a tools-off turn may run.
 func obeyDelegatesTools(policy string) bool {
-	return policy == "daemon" || policy == "autonomous"
+	return policy == config.ObeyToolPolicyDaemon || policy == config.ObeyToolPolicyAutonomous
 }
 
 // obeyChatAgent is the agent name the daemon grants obey chat's tools.
 const obeyChatAgent = "chat"
 
 func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
-	if !tools && !obeyDelegatesTools(b.cfg.ObeyToolPolicy) {
+	policy := config.ObeyToolPolicyOf(b.cfg)
+	if !tools && !obeyDelegatesTools(policy) {
 		return nil, fmt.Errorf("obey: cannot enforce tools off: set obey_tool_policy to daemon to use daemon-managed permissions, or select another brain provider")
 	}
 	mode := "discussion"
@@ -210,7 +212,7 @@ func (b *ObeyBrain) runOptions(tools bool) (*obey.RunOptions, error) {
 		mode = "supervised"
 		// A voice run cannot answer an approval request, so supervised tool
 		// use fails; autonomous is the operator's choice to run tools unasked.
-		if b.cfg.ObeyToolPolicy == "autonomous" {
+		if policy == config.ObeyToolPolicyAutonomous {
 			mode = "autonomous"
 		}
 	}

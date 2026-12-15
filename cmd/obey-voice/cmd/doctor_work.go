@@ -28,6 +28,25 @@ func personaWorkDiags(cfg *config.Config) []config.Diagnostic {
 		bound := cfg.Clone()
 		persona.Apply(bound, p)
 		diags = append(diags, workDiag(p.ID, bound))
+		diags = append(diags, personaObeyToolPolicyDiag(p.ID, cfg, bound)...)
+	}
+	return diags
+}
+
+// personaObeyToolPolicyDiag reports a persona that selects Obey while the
+// installation's own brain is another provider. The installation's check
+// already covers its own provider, so this only speaks for the personas that
+// choose Obey on their own.
+func personaObeyToolPolicyDiag(id string, installed, bound *config.Config) []config.Diagnostic {
+	if installed == nil || bound == nil {
+		return nil
+	}
+	if config.ObeyBrainSelected(installed) || !config.ObeyBrainSelected(bound) {
+		return nil
+	}
+	diags := config.DiagnoseObeyToolPolicy(bound)
+	for i := range diags {
+		diags[i].Name = "obey-tool-policy persona " + id
 	}
 	return diags
 }
