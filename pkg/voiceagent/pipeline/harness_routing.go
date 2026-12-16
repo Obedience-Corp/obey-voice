@@ -38,6 +38,7 @@ func (p *Pipeline) startBrainStream(ctx context.Context, input string, opts brai
 	started := time.Now()
 	result, err := classifier.ClassifyLiveRoute(ctx, brain.LiveRouteRequest{Text: input, Conversation: history, WorkerTiers: opts.WorkerTiers})
 	contextLimited := errors.Is(err, brain.ErrHarnessRouteContextLimit)
+	rejected := errors.Is(err, brain.ErrHarnessRouteRejected)
 	disposition := "chat"
 	if result.Route != "" {
 		disposition = result.Route
@@ -49,8 +50,15 @@ func (p *Pipeline) startBrainStream(ctx context.Context, input string, opts brai
 		disposition = "context_limit"
 		result = brain.StreamResult{}
 	}
+	// A decision the classifier got wrong is not a reason to refuse the user
+	// their answer. The turn continues as conversation, the way a rejected
+	// route decision does for a brain that routes in its own tool loop.
+	if rejected {
+		disposition = "rejected"
+		result = brain.StreamResult{}
+	}
 	p.emit(events.DecisionEvaluated{Point: "harness_route", Disposition: disposition, Elapsed: time.Since(started), Tier: string(result.RouteTier)})
-	if err != nil && !contextLimited {
+	if err != nil && !contextLimited && !rejected {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -81,6 +89,6 @@ func (p *Pipeline) startBrainStream(ctx context.Context, input string, opts brai
 			available = available && workerErr == nil
 		}
 	}
-	opts.HarnessRouting = &brain.HarnessRouting{WorkersAvailable: available, ContextLimited: contextLimited}
+	opts.HarnessRouting = &brain.HarnessRouting{WorkersAvailable: available, ContextLimited: contextLimited, DecisionRejected: rejected}
 	return p.Brain.ThinkStream(ctx, input, opts)
 }

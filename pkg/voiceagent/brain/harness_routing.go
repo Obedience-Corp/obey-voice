@@ -29,6 +29,13 @@ type LiveRouteRequest struct {
 // work when this limit is reached, preserving the complete request and history.
 var ErrHarnessRouteContextLimit = errors.New("harness route context exceeds 128 KiB")
 
+// ErrHarnessRouteRejected marks a route decision the classifier produced that
+// does not decode to one Voice can act on: a field it invented, a value it
+// invented, or a decision it cut off. A rejected decision is not a failed
+// turn: the request is still the user's to answer, so the host continues
+// without routing work and the persona answers it in conversation.
+var ErrHarnessRouteRejected = errors.New("harness route decision rejected")
+
 // harnessRouteContextBytes is the most context one harness request carries.
 const harnessRouteContextBytes = 128 << 10
 
@@ -36,6 +43,9 @@ const harnessRouteContextBytes = 128 << 10
 type HarnessRouting struct {
 	WorkersAvailable bool
 	ContextLimited   bool
+	// DecisionRejected records that a route decision was produced but could
+	// not be read, so no worker was dispatched for this turn.
+	DecisionRejected bool
 }
 
 func harnessRoutingContext(cfg *config.Config, opts StreamOptions) string {
@@ -43,7 +53,10 @@ func harnessRoutingContext(cfg *config.Config, opts StreamOptions) string {
 		return ""
 	}
 	name := "harness-routing-chat"
-	if opts.HarnessRouting.ContextLimited {
+	switch {
+	case opts.HarnessRouting.DecisionRejected:
+		name = "harness-routing-rejected"
+	case opts.HarnessRouting.ContextLimited:
 		name = "harness-routing-context-limit"
 	}
 	return "\n\n" + systemPrompt(cfg, name, map[string]string{
@@ -102,7 +115,7 @@ func classifyHarnessRoute(ctx context.Context, cfg *config.Config, req LiveRoute
 	}
 	args, err := decodeRouteRecovery(api.ChatResponse{Done: true, Message: api.Message{Content: text}}, route.Parameters)
 	if err != nil {
-		return StreamResult{}, fmt.Errorf("classify harness route: %w", err)
+		return StreamResult{}, fmt.Errorf("%w: %w", ErrHarnessRouteRejected, err)
 	}
 	call := api.ToolCall{Function: api.ToolCallFunction{Name: "route", Arguments: args}}
 	tier, reason := routeMetadata([]api.ToolCall{call})
