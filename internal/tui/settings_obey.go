@@ -80,10 +80,7 @@ func (m settingsModel) obeyValue(key string) string {
 	case "obey_socket":
 		return m.cfg.ObeySocket
 	case "obey_tool_policy":
-		if m.cfg.ObeyToolPolicy == "" {
-			return "strict"
-		}
-		return m.cfg.ObeyToolPolicy
+		return config.ObeyToolPolicyOf(m.cfg)
 	case "obey_agent_profile":
 		return m.cfg.ObeyAgentProfile
 	}

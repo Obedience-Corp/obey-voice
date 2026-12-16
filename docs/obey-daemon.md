@@ -15,7 +15,6 @@ Configure the provider in Settings → Brain (terminal or desktop), or with:
 obey-voice config set obey_provider YOUR_DAEMON_PROVIDER
 obey-voice config set obey_model YOUR_DAEMON_MODEL
 obey-voice config set obey_camp YOUR_CAMP
-obey-voice config set obey_tool_policy daemon
 obey-voice config set brain_provider obey
 ```
 
@@ -40,24 +39,29 @@ require an Obey catalog lookup.
 
 ## Tool policy
 
-The default `obey_tool_policy: strict` refuses requests for tools-off behavior
-before starting a run. This includes ordinary voice router turns and batch
-transforms. The current SDK cannot enforce a universal tools-off switch across
-daemon providers.
-
-Set `obey_tool_policy: daemon` to delegate tool permissions to your daemon.
-Voice requests discussion mode for conversational/batch turns and supervised
-mode when its native tools gate is enabled. **Discussion mode can still use
-tools, including reading files.** It is not a substitute for a daemon permission
-policy. Voice never automatically approves an SDK approval event: it cancels
-that run with an actionable error. CLI compatibility paths without approval
-events remain subject to the caller's cancellation and CLI timeout.
+The default `obey_tool_policy: daemon` delegates tool permissions to your
+daemon. Voice requests discussion mode for conversational/batch turns and
+supervised mode when its native tools gate is enabled. **Discussion mode can
+still use tools, including reading files.** It is not a substitute for a daemon
+permission policy. Voice never automatically approves an SDK approval event: it
+cancels that run with an actionable error. CLI compatibility paths without
+approval events remain subject to the caller's cancellation and CLI timeout.
 
 Set `obey_tool_policy: autonomous` to run tools without approval. It behaves like
 `daemon`, except that Voice requests autonomous mode when its tools gate is
 enabled. Anything Voice hears can then use whatever tools the daemon gives the
 session, without asking. Autonomous mode does not add tools: which ones a session
 gets depends on its daemon capabilities.
+
+Set `obey_tool_policy: strict` to refuse requests for tools-off behavior
+before starting a run. This includes ordinary voice router turns and batch
+transforms. The current SDK cannot enforce a universal tools-off switch across
+daemon providers, so strict fails a turn rather than claim it had no tools.
+It is a fail-closed posture, not a working mode: with tiered workers, a
+persona routed through the private route classifier has every conversational
+turn refused, because the classifier runs a turn with no tools. `obey-voice
+doctor` reports that setup, for the installation's own brain and for a persona
+that selects Obey on its own, before a turn fails.
 
 When Voice's tools are on, it creates sessions with the agent name `chat`, and
 the daemon gives them the tools `obey chat` has: reading and writing files,

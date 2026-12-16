@@ -1311,7 +1311,7 @@
     {
       "key": "obey_tool_policy",
       "type": "enum",
-      "default": "strict",
+      "default": "daemon",
       "enum": [
         "strict",
         "daemon",
@@ -1320,7 +1320,7 @@
       "allows_empty": false,
       "group": "brain",
       "title": "Daemon tool policy",
-      "help": "Strict refuses tools-off turns because Obey has no universal tools-off control. Daemon delegates tool permissions to Obey, including conversational turns; discussion mode may still use tools. With tools on, daemon asks for supervised mode, which fails when a tool needs approval; autonomous runs tools without asking.",
+      "help": "Daemon delegates tool permissions to Obey, including conversational turns; discussion mode may still use tools. With tools on, daemon asks for supervised mode, which fails when a tool needs approval; autonomous runs tools without asking. Strict refuses tools-off turns because Obey has no universal tools-off control, so a turn that needs no tools fails instead of running.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": false,
