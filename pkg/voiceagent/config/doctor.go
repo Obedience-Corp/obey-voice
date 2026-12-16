@@ -45,6 +45,7 @@ func Diagnose(cfg *Config, modelsDir string, lookPath func(string) (string, erro
 
 	diags = append(diags, diagnoseBrainProvider(cfg, lookPath))
 	diags = append(diags, diagnoseWorkerProvider(cfg, lookPath))
+	diags = append(diags, DiagnoseObeyToolPolicy(cfg)...)
 
 	if provider := strings.ToLower(strings.TrimSpace(cfg.BrainProvider)); provider == "" || provider == "ollama" {
 		if cfg.OllamaNumCtx == 8192 && (cfg.ContinuityNumCtxCeil == 0 || cfg.ContinuityNumCtxCeil == 8192) {

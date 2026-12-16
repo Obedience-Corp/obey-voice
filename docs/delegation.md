@@ -184,7 +184,7 @@ follows `voice_tools_enabled` in every mode, as a legacy worker does:
 | Cursor | full agent mode with `--trust`; force and yolo stay off | `--mode ask`, Cursor's read-only ask mode rather than no tools |
 | Grok | its own tools in bypass-permissions mode, in the persona's directory | `--tools ""` |
 | Muse Spark | its native tools inside Muse's sandbox, approvals `never`, no session log | the empty preset with write, shell and web tools disabled |
-| Obey | the daemon's supervised mode | refused under the default `obey_tool_policy: strict`, since Voice cannot enforce tools off; with `daemon`, the daemon's discussion mode, whose tool permissions the daemon decides (see [Obey daemon](obey-daemon.md)) |
+| Obey | the daemon's supervised mode | with the default `obey_tool_policy: daemon`, the daemon's discussion mode, whose tool permissions the daemon decides (see [Obey daemon](obey-daemon.md)); under `strict` it is refused, since Voice cannot enforce tools off |
 | Ollama | the persona's model on the persona's Ollama host and context window, with the worker tool set and the fence below | no tools |
 
 Each job starts a new session or thread and never resumes the one the persona

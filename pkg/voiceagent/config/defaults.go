@@ -190,7 +190,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("obey_camp", "")
 	v.SetDefault("obey_socket", "")
 	v.SetDefault("obey_agent_profile", "")
-	v.SetDefault("obey_tool_policy", "strict")
+	v.SetDefault("obey_tool_policy", "daemon")
 	v.SetDefault("codex_model", "")
 	v.SetDefault("pi_model", "")
 	v.SetDefault("codex_reasoning_effort", "")

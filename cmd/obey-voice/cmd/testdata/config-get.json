@@ -311,7 +311,7 @@
       "source": "default"
     },
     "obey_tool_policy": {
-      "value": "strict",
+      "value": "daemon",
       "source": "default"
     },
     "ollama_embedding_model": {

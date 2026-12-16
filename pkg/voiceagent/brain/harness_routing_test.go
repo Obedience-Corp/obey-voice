@@ -93,7 +93,7 @@ func TestHarnessRoutingAdaptersDoNotResumeOrMutateTalkingSession(t *testing.T) {
 		if len(b.History()) != 0 {
 			t.Fatal("routing was recorded as conversation")
 		}
-		b.cfg.ObeyToolPolicy = ""
+		b.cfg.ObeyToolPolicy = "strict"
 		if _, err := b.ClassifyLiveRoute(t.Context(), req); err == nil {
 			t.Fatal("bypassed daemon policy")
 		}
