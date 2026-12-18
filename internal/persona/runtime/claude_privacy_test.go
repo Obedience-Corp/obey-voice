@@ -31,7 +31,7 @@ func TestClaudeReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 	}
 	c.say("switch to Mira")
 	requireJobPersona()
-	if _, err := coordinator.Publish(key, work.Outcome{Scope: key.Scope, JobID: key.JobID, Status: work.OutcomeSucceeded, Text: "The tax refund is 1234."}); err != nil {
+	if _, err := coordinator.Publish(key, work.Outcome{Scope: key.Scope, JobID: key.JobID, Status: work.OutcomeSucceeded, Text: "The tax refund is $1,234."}); err != nil {
 		t.Fatal(err)
 	}
 	if c.p.BackgroundPending() {
@@ -39,7 +39,7 @@ func TestClaudeReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 	}
 	c.say("What do you think?")
 	for _, req := range readClaudeRequests(t, c.log) {
-		requireOmits(t, req.Prompt, "1234", "tax notes")
+		requireOmits(t, req.Prompt, "$1,234", "tax notes")
 	}
 	if pending := coordinator.Pending(coordinator.Scope()); len(pending) != 1 {
 		t.Fatalf("Ember's result did not stay pending: %+v", pending)
@@ -57,7 +57,7 @@ func TestClaudeReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 	}
 	c.say("And the build?")
 	requireContains(t, lastClaudeRequest(t, c.log).Prompt, "The build is green.")
-	requireOmits(t, lastClaudeRequest(t, c.log).Prompt, "1234")
+	requireOmits(t, lastClaudeRequest(t, c.log).Prompt, "$1,234")
 
 	c.say("switch to Ember", "Any news?", "Anything else?")
 	requireJobPersona()
@@ -67,7 +67,7 @@ func TestClaudeReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 		for _, m := range request {
 			sent.WriteString(m.Content + "\n")
 		}
-		if strings.Contains(sent.String(), "The tax refund is 1234.") && strings.Contains(sent.String(), "result_id") {
+		if strings.Contains(sent.String(), "The tax refund is $1,234.") && strings.Contains(sent.String(), "result_id") {
 			delivered++
 		}
 	}
@@ -132,7 +132,7 @@ func TestJobStartedOnOllamaIsDeliveredToItsPersonaMovedToClaude(t *testing.T) {
 	if cfg := c.p.Agency.WorkerMigrationConfig(); cfg.ActivePersona != "ember" || cfg.BrainProvider == "claude" {
 		t.Fatalf("the job would start for %q on %q", cfg.ActivePersona, cfg.BrainProvider)
 	}
-	emberJob := publish("ember-job", "ember", "The tax refund is 1234.")
+	emberJob := publish("ember-job", "ember", "The tax refund is $1,234.")
 	miraJob := publish("mira-job", "mira", "Mira's diary says 5678.")
 
 	ember := testProfile("ember", "Ember", "ember")
@@ -146,13 +146,13 @@ func TestJobStartedOnOllamaIsDeliveredToItsPersonaMovedToClaude(t *testing.T) {
 	if len(requests) != 1 {
 		t.Fatalf("claude requests = %d", len(requests))
 	}
-	requireContains(t, requests[0].Prompt, "The tax refund is 1234.")
+	requireContains(t, requests[0].Prompt, "The tax refund is $1,234.")
 	if notices := c.hostedNotices(); len(notices) != 1 || notices[0].claudeRequests != 0 {
 		t.Fatalf("notices = %+v, want one before the request that carried the result", notices)
 	}
 	var spoken bool
 	for _, turn := range c.selector.Transcript() {
-		spoken = spoken || turn.Role == "assistant" && turn.PersonaID == "ember" && strings.Contains(turn.Content, "The tax refund is 1234.")
+		spoken = spoken || turn.Role == "assistant" && turn.PersonaID == "ember" && strings.Contains(turn.Content, "The tax refund is $1,234.")
 	}
 	if !spoken {
 		t.Fatalf("Ember on Claude did not say the result: %+v", c.selector.Transcript())
