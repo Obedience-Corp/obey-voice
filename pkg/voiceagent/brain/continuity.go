@@ -41,7 +41,7 @@ func (o *OllamaBrain) AddDelegationNote(brief, sourceRef string) string {
 func (o *OllamaBrain) projectedToolResult(tc api.ToolCall, raw string) api.Message {
 	if o.cfg != nil && o.cfg.ContinuityProjectionEnabled {
 		note := o.AddContinuityNote(raw, continuity.Provenance{ToolName: tc.Function.Name})
-		if tc.Function.Name == "read_skill" {
+		if tc.Function.Name == "read_skill" && !customAgent(o.cfg) {
 			raw = note
 		}
 	}

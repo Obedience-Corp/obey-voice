@@ -136,6 +136,9 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 		// A job_control call ends the turn wherever it appears, offered or
 		// not; the host decides what it does.
 		endAt := []string{jobControlToolName}
+		if customAgent(o.cfg) {
+			endAt = nil
+		}
 		inspectedLocally := false
 		// exchanged is set once a tool round is in history; a later hand-off
 		// must keep that exchange whole.
@@ -560,7 +563,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					}
 					// Reaching here, a background-work call was not handed off.
 					result := backgroundWorkClosed
-					if tc.Function.Name != backgroundWorkTool {
+					if sess.customOnly || tc.Function.Name != backgroundWorkTool {
 						result = sess.execute(ctx, o.workDir, tc)
 						if line := ranLine(tc, result); line != "" {
 							ran = append(ran, line)
@@ -573,7 +576,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					}
 					// read_skill is the established instruction-loading path. Preserve its
 					// full body in this turn's transient skill splice, not persisted history.
-					if tc.Function.Name == "read_skill" && o.cfg.ContinuityProjectionEnabled && !strings.Contains(skillCtx, result) {
+					if !sess.customOnly && tc.Function.Name == "read_skill" && o.cfg.ContinuityProjectionEnabled && !strings.Contains(skillCtx, result) {
 						skillCtx += "\n" + result
 					}
 					o.appendProjectedToolResult(tc, result, opts.Identity)

@@ -83,6 +83,10 @@ func resolvePrompt(cfg *config.Config, kind prompts.Kind, name string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("resolving %s prompt %q: %w", kind, name, err)
 	}
+	// A host program writes a custom agent's prompt, so braces in it are text.
+	if kind == prompts.KindPersona && customAgent(cfg) {
+		return doc.Assemble(), nil
+	}
 	env := prompts.PlaceholderEnv{}
 	if cfg != nil {
 		env.UserName = strings.TrimSpace(cfg.UserDisplayName)
