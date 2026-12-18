@@ -579,6 +579,11 @@ func toolKeys() []KeySpec {
 			Help: "Plays a short chime just before a due timer or reminder is said. Where nothing can be said, as in a text-only terminal, the terminal bell rings instead.",
 		},
 		{
+			Key: "custom_agent", Type: TypeBool, Default: false,
+			Group: GroupTools, Title: "Custom agent",
+			Help: "Runs an Ollama persona on its own prompt and your custom tools only. Built-in tools, background workers, other personas, skills and machine context are left out.",
+		},
+		{
 			Key: "voice_todos", Type: TypeBool, Default: true,
 			Group: GroupTools, Title: "Persona todo list",
 			Help: "Lets the speaking Ollama persona keep a short working checklist for the conversation, on the direct router. Each persona has its own list per session; the chat shows it when it changes.",

@@ -223,6 +223,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("voice_job_control", false)
 	v.SetDefault("voice_timers", true)
 	v.SetDefault("voice_timer_sound", true)
+	v.SetDefault("custom_agent", false)
 	v.SetDefault("voice_todos", true)
 	// Silence until asked: a worker that talks over the conversation is worse
 	// than one that is quiet about what it did.

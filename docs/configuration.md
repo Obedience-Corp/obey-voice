@@ -108,6 +108,7 @@ when you select it.
 | `voice_worker_max_concurrent` | `4` (1–8) | `VOICE_WORKER_MAX_CONCURRENT` | **Legacy mode only.** The most spawned jobs that run at the same time. Jobs on different models run side by side; jobs on the same local Ollama model run one at a time, and a local job whose model would not fit in free memory waits while another job runs (an estimate that fails open). A saved value is kept as written. Tiered Workers Settings use `voice_workers.policy.concurrent_workers` instead. See [delegation](delegation.md#which-jobs-run-together). |
 | `voice_worker_job_budget` | `0` (-1 to 86400) | `VOICE_WORKER_JOB_BUDGET` | Optional limit, in seconds, on how long a spawned job may run before it is stopped and you are told once. It applies to the configured worker in legacy mode and to a local tier's jobs in tiered mode (a paid tier uses its `runtime_seconds` instead), and `0`, the default, means no limit: a job runs until it finishes or you cancel it. A job a persona on a hosted backend does itself is held to it in both modes, and with `0` to 15 minutes. `-1` means no limit for either, on purpose, apart from a paid tier's `runtime_seconds`, or a hosted persona's own job held to its routed tier's, in tiered mode; `obey-voice doctor` warns about it in legacy mode for every persona on a hosted backend that does its own work. See [delegation](delegation.md#who-does-the-work). |
 | `voice_worker_boundary` | `true` | `VOICE_WORKER_BOUNDARY` | Keeps a spawned worker inside the directory it was launched in, or that directory's campaign root when it is inside one: its prompt says so, and the Ollama worker's file tools and shell refuse paths outside it. No campaign is needed. See [delegation](delegation.md#where-a-worker-may-go). |
+| `custom_agent` | `false` | `CUSTOM_AGENT` | Run an Ollama persona on its own prompt and your custom tools only; see [Custom agent](#custom-agent-custom_agent). |
 | `remote_tools_enabled` | `false` | | Allow network-triggered turns from `obey-voice serve` to invoke tools; keep off unless remote clients are trusted. |
 | `calibre_enabled` | `false` | `CALIBRE_ENABLED` | Opt in to Calibre library browse/search, TUI Library + picker, and `--from-library` |
 | `calibre_library_path` | empty | `CALIBRE_LIBRARY_PATH` | Calibre library path (empty uses Calibre's default library) |
@@ -1287,6 +1288,24 @@ a task. It is the persona's own plan, not your errand list.
 `VOICE_TODOS` sets it from the environment. Like the timer tool, it is not
 offered under the routed policies, to a worker, or to a persona on another
 provider.
+
+### Custom agent (`custom_agent`)
+
+`custom_agent: true` runs an Ollama persona as a voice agent you define, for a
+program that hosts Obey Voice rather than for everyday use.
+
+- **The model sees** the persona prompt, the turn instruction and the
+  conversation. Machine context, the skills menu, group-chat and picture
+  guidance, the local time and the todo list are left out.
+- **The tools are yours:** only custom tools, from the `tools` folder or
+  `mcp.json`, are offered. A call to a built-in tool such as `run_command` is
+  refused even when the model names one. `serve` still needs
+  `remote_tools_enabled: true` before any tool runs.
+- **The conversation has one persona.** Naming another one does not switch to
+  it, and background workers are off.
+
+It applies to the Ollama provider's prompt and tools. Other providers run
+their own tools and keep the prompt they build.
 
 ## STT schema migration
 

@@ -351,6 +351,10 @@ type Config struct {
 	// VoiceTimerSound plays a short chime before a due timer's spoken line,
 	// or asks a text-only display to ring its bell. On by default.
 	VoiceTimerSound bool `mapstructure:"voice_timer_sound"`
+	// CustomAgent runs the agent on its own prompt and its own tools: the
+	// model sees the persona prompt and the turn instruction, and is offered
+	// custom tools only. Other personas and background workers are left out.
+	CustomAgent bool `mapstructure:"custom_agent"`
 	// VoiceTodos offers the speaking Ollama persona the todo tool on its
 	// direct live turns: a working checklist it keeps for the conversation
 	// session. On by default.

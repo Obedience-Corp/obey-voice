@@ -28,7 +28,7 @@ func SkillsCatalogFor(ctx context.Context, cfg *config.Config, workDir string) (
 }
 
 func loadSkillsCatalog(ctx context.Context, cfg *config.Config, workDir string) ([]skills.Skill, error) {
-	if cfg == nil || !cfg.SkillsEnabled {
+	if cfg == nil || !cfg.SkillsEnabled || customAgent(cfg) {
 		return nil, nil
 	}
 	configured := cfg.SkillsDir
@@ -294,6 +294,9 @@ func ownInput(msgs []api.Message, j int) bool {
 
 // Warmup and live requests must share the same stable identity prefix.
 func (o *OllamaBrain) conversationIdentityGuidance() string {
+	if customAgent(o.cfg) {
+		return ""
+	}
 	identity := "\n" + systemPrompt(o.cfg, "conversation-history", map[string]string{"agent_name": currentAgentName(o.cfg)})
 	if o.cfg != nil && strings.TrimSpace(o.cfg.UserDisplayName) != "" {
 		identity += "\nConfigured human user: " + strings.TrimSpace(o.cfg.UserDisplayName) + "; a named message speaker takes precedence."

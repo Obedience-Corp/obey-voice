@@ -54,6 +54,8 @@ type toolSession struct {
 	singleCall bool
 	// strictLive holds a persona's live turn to strictLiveTool.
 	strictLive bool
+	// customOnly offers and runs custom tools alone.
+	customOnly bool
 	// commandTimeout bounds each run_command call in this session.
 	commandTimeout time.Duration
 	// boundary fences file and shell tools to the worker's campaign root.
@@ -190,6 +192,9 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 		return fmt.Sprintf("error: %s is unavailable under the strict worker policy; hand the work to a worker with start_background_work", name)
 	}
 	custom := s.custom.lookup(name)
+	if s.customOnly && custom == nil {
+		return fmt.Sprintf("error: unknown tool: %s", name)
+	}
 	summary := toolArgSummary(call)
 	if custom != nil {
 		summary = custom.summary(call.Function.Arguments.ToMap())
