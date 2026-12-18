@@ -25,7 +25,7 @@ func (s *Selector) conversationRoster() (*summon.Roster, []brain.GroupParticipan
 	identities := make([]summon.Identity, 0, len(profiles)+len(issues))
 	participants := make([]brain.GroupParticipant, 0, len(profiles))
 	for _, p := range profiles {
-		if p.Inactive {
+		if p.Inactive || (s.opts.Base.CustomAgent && p.ID != s.Snapshot().PersonaID) {
 			continue
 		}
 		aliases := slices.Clone(p.Aliases)

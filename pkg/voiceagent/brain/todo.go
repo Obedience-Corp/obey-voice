@@ -47,7 +47,7 @@ func (o *OllamaBrain) offersTodo(opts StreamOptions) bool {
 }
 
 func todoOffered(cfg *config.Config, opts StreamOptions) bool {
-	return opts.Todos != nil && cfg != nil && cfg.VoiceTodos && !cfg.IsWorker && opts.ToolsEnabled &&
+	return opts.Todos != nil && cfg != nil && cfg.VoiceTodos && !cfg.IsWorker && !cfg.CustomAgent && opts.ToolsEnabled &&
 		opts.effectiveRouterPolicy() == RouterToolsDirect
 }
 

@@ -119,7 +119,7 @@ func NewAgency(p *Pipeline, jobs *job.Table, worker brain.Provider, cfg *config.
 	}
 	a.narrator = NewNarrator(a)
 	if jobs != nil && cfg != nil {
-		jobs.SetEnabled(!cfg.VoiceWorkersDisabled)
+		jobs.SetEnabled(!cfg.VoiceWorkersDisabled && !cfg.CustomAgent)
 	}
 	a.notePersonaLocked(a.cfg)
 	return a

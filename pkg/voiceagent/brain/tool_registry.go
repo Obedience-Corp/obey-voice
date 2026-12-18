@@ -110,6 +110,9 @@ func init() {
 // builtinToolsFor is the built-in tools a session offers, in the order they
 // are sent. The order is part of the prompt Ollama caches.
 func builtinToolsFor(s *toolSession) api.Tools {
+	if s.customOnly {
+		return nil
+	}
 	tools := routerToolsForSession(s.routerPolicy, s.catalog, s.workerTiers, s.singleCall)
 	if s.viewImage != nil && s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, viewImageTool())

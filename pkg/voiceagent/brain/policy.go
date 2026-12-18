@@ -58,6 +58,9 @@ const (
 // There are two exceptions today — see SkillMenuApplies and ToolSurfaceApplies.
 func SystemPromptPolicy(provider string, cfg *config.Config) []PromptElement {
 	elems := []PromptElement{ElemPersona}
+	if customAgent(cfg) {
+		return append(elems, ElemTurn)
+	}
 	if environmentContextEnabled(cfg) {
 		elems = append(elems, ElemEnvironment)
 	}
@@ -72,6 +75,12 @@ func SystemPromptPolicy(provider string, cfg *config.Config) []PromptElement {
 	}
 	elems = append(elems, ElemTurn, ElemImages)
 	return elems
+}
+
+// customAgent reports whether cfg is a speaking agent that runs on its own
+// prompt and custom tools only.
+func customAgent(cfg *config.Config) bool {
+	return cfg != nil && cfg.CustomAgent && !cfg.IsWorker
 }
 
 // SkillMenuApplies reports whether a provider receives samantha's skills menu.

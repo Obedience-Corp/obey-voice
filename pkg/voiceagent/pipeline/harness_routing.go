@@ -76,7 +76,7 @@ func (p *Pipeline) startBrainStream(ctx context.Context, input string, opts brai
 		return &brain.Stream{Chunks: chunks, Done: done}, nil
 	}
 	cfg := p.Agency.currentConfig()
-	available := cfg != nil && !cfg.VoiceWorkersDisabled
+	available := cfg != nil && !cfg.VoiceWorkersDisabled && !cfg.CustomAgent
 	// A persona doing its own work needs no configured worker or tier
 	// assignment, only a policy it can run under.
 	if work := p.Agency.turnWork(ctx); work.own != nil {

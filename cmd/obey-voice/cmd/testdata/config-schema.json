@@ -1888,6 +1888,20 @@
       "editable": true
     },
     {
+      "key": "custom_agent",
+      "type": "bool",
+      "default": false,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Custom agent",
+      "help": "Runs an Ollama persona on its own prompt and your custom tools only. Built-in tools, background workers, other personas, skills and machine context are left out.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "CUSTOM_AGENT",
+      "editable": true
+    },
+    {
       "key": "delegation_enabled",
       "type": "bool",
       "default": false,

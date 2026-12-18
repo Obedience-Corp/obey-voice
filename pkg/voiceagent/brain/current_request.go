@@ -50,7 +50,7 @@ func requestReplyLine(cfg *config.Config, opts StreamOptions) string {
 // not in the system prompt, so the prompt prefix stays the same from minute
 // to minute.
 func localTimeLine(cfg *config.Config, opts StreamOptions) string {
-	if cfg == nil || !cfg.VoiceTimers || !opts.Timers {
+	if cfg == nil || !cfg.VoiceTimers || !opts.Timers || customAgent(cfg) {
 		return ""
 	}
 	now := requestClock()
@@ -65,7 +65,7 @@ func hasCurrentRequest(cfg *config.Config, opts StreamOptions) bool {
 		return false
 	}
 	if opts.Background || opts.AgentContinuation || opts.TransientHistory || opts.OmitTurnInstruction || opts.Discussion != nil ||
-		cfg.IsWorker {
+		cfg.IsWorker || customAgent(cfg) {
 		return false
 	}
 	return true

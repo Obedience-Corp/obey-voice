@@ -130,6 +130,10 @@
       "value": "",
       "source": "default"
     },
+    "custom_agent": {
+      "value": false,
+      "source": "default"
+    },
     "decision_addressee": {
       "value": true,
       "source": "default"
