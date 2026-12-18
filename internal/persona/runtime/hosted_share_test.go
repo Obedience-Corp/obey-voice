@@ -328,7 +328,7 @@ func TestHostedSharedHistoryReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 			if cfg := c.p.Agency.WorkerMigrationConfig(); cfg.ActivePersona != "mira" || cfg.BrainProvider != provider {
 				t.Fatalf("jobs would be recorded for %q on %q", cfg.ActivePersona, cfg.BrainProvider)
 			}
-			c.finishJob(emberJob, "The tax refund is 1234.")
+			c.finishJob(emberJob, "The tax refund is $1,234.")
 			if c.p.BackgroundPending() {
 				t.Fatal("Ember's result is offered to Mira")
 			}
@@ -338,7 +338,7 @@ func TestHostedSharedHistoryReceivesOnlyResultsOfJobsItStarted(t *testing.T) {
 			}
 			c.say("And the build?")
 			requireContains(t, c.lastHostedPrompt(), "The build is green.")
-			requireOmits(t, c.hostedLog(), "1234", "tax refund", "tax notes")
+			requireOmits(t, c.hostedLog(), "$1,234", "tax refund", "tax notes")
 			if !c.resultWaiting(emberJob) {
 				t.Fatal("Ember's result left without her")
 			}
@@ -362,7 +362,7 @@ func TestJobStartedOnClaudeIsDeliveredToItsPersonaMovedToCodex(t *testing.T) {
 	moved.Brain.Provider, moved.Brain.Model = "codex", ""
 	writeTestProfile(t, c.catalog.Dir, moved)
 	c.finishJob(miraJob, "The build is green.")
-	c.finishJob(emberJob, "The tax refund is 1234.")
+	c.finishJob(emberJob, "The tax refund is $1,234.")
 	c.say("Any news?")
 
 	if cfg := c.p.Agency.WorkerMigrationConfig(); cfg.BrainProvider != "codex" {
@@ -373,7 +373,7 @@ func TestJobStartedOnClaudeIsDeliveredToItsPersonaMovedToCodex(t *testing.T) {
 		t.Fatalf("codex requests = %d", len(prompts))
 	}
 	requireContains(t, prompts[0], "Check the build", "The build is green.")
-	requireOmits(t, c.hostedLog(), "1234", "tax refund", "tax notes")
+	requireOmits(t, c.hostedLog(), "$1,234", "tax refund", "tax notes")
 	var notice *hostedNoticeEvent
 	for _, n := range c.hostedNotices() {
 		if strings.Contains(n.message, "Codex") {
@@ -417,7 +417,7 @@ func TestJobStartedOnOllamaFollowsItsPersonaToAHostedBackend(t *testing.T) {
 			moved.Brain.Provider, moved.Brain.Model = provider, ""
 			writeTestProfile(t, c.catalog.Dir, moved)
 			c.finishJob(emberJob, "The build is green.")
-			c.finishJob(miraJob, "The tax refund is 1234.")
+			c.finishJob(miraJob, "The tax refund is $1,234.")
 			c.say("Any news?")
 
 			if cfg := c.p.Agency.WorkerMigrationConfig(); cfg.ActivePersona != "ember" || cfg.BrainProvider != provider {
@@ -428,7 +428,7 @@ func TestJobStartedOnOllamaFollowsItsPersonaToAHostedBackend(t *testing.T) {
 				t.Fatalf("%s requests = %d", provider, len(prompts))
 			}
 			requireContains(t, prompts[0], "Check the build", "The build is green.")
-			requireOmits(t, c.hostedLog(), "cobalt", "tax notes", "1234")
+			requireOmits(t, c.hostedLog(), "cobalt", "tax notes", "$1,234")
 
 			label := providerLabel(provider)
 			want := hostedOpening("Ember", provider, label) + " Only what is said from when it was invited is sent to " + label + ", plus jobs it started earlier and their results; earlier lines stay on this machine."
