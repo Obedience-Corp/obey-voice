@@ -36,6 +36,15 @@ func (s *Selector) Route(ctx context.Context, input string, background bool) (pi
 		admitted.Envelope = envelope
 		return admitted, nil
 	}
+	if s.opts.Base.CustomAgent {
+		// Names and @mentions are the user's words, not controls.
+		envelope, err := s.Admit(ctx)
+		if err != nil {
+			return admitted, wrapIdentityRefusalFailure(ctx, "route", err)
+		}
+		admitted.Envelope = envelope
+		return admitted, nil
+	}
 	roster, participants, err := s.conversationRoster()
 	if err != nil {
 		return admitted, wrapIdentityRefusalFailure(ctx, "route", err)

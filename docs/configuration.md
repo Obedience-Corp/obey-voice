@@ -1295,14 +1295,16 @@ provider.
 program that hosts Obey Voice rather than for everyday use.
 
 - **The model sees** the persona prompt, the turn instruction and the
-  conversation. Machine context, the skills menu, group-chat and picture
+  conversation. Braces in the persona prompt are plain text, so `{date}` is not
+  filled in. Machine context, the skills menu, group-chat and picture
   guidance, the local time and the todo list are left out.
 - **The tools are yours:** only custom tools, from the `tools` folder or
   `mcp.json`, are offered. A call to a built-in tool such as `run_command` is
   refused even when the model names one. `serve` still needs
   `remote_tools_enabled: true` before any tool runs.
-- **The conversation has one persona.** Naming another one does not switch to
-  it, and background workers are off.
+- **The conversation has one persona.** Every message goes to the model,
+  including its own name, another persona's name or an `@name`. Background
+  workers are off.
 
 It applies to the Ollama provider's prompt and tools. Other providers run
 their own tools and keep the prompt they build.

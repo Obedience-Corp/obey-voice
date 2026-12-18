@@ -109,7 +109,7 @@ func (o *OllamaBrain) offersTimer(opts StreamOptions) bool {
 
 // hostTool is the host-handled tool a batch calls, which ends the turn.
 func (o *OllamaBrain) hostTool(calls []api.ToolCall) string {
-	if callsTool(calls, jobControlToolName) {
+	if !customAgent(o.cfg) && callsTool(calls, jobControlToolName) {
 		return jobControlToolName
 	}
 	return ""
