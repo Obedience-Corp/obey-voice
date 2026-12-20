@@ -27,6 +27,7 @@ Everything else lives here.
 |------|--------|
 | [Voice stack](voice-stack.md) | Conversation pipeline, speech models, and worker routing |
 | [Serve protocol](serve-protocol.md) | Remote serve HTTPS + WebSocket contract |
+| [Python SDK](https://github.com/Obedience-Corp/obey-voice-python-sdk) | Build voice agents in Python: guide, examples, and API (separate repository) |
 | [Transcribe protocol](transcribe-protocol.md) | `obey-transcript/v1`: transcribing a file from another program |
 | [Speech worker](speech-serve.md) | Offloading speech to another computer (`speech-serve`) |
 | [Qwen3-TTS spike](qwen3-tts-spike.md) | Native Qwen3-TTS product path (worker + GGUF) |
