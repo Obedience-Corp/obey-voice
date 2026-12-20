@@ -23,6 +23,7 @@
   <a href="#audiobooks-and-narration">Audiobooks</a> ·
   <a href="#meeting-notes">Meetings</a> ·
   <a href="#scriptable-voice">Scripting</a> ·
+  <a href="#python-sdk">Python SDK</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
 
@@ -36,6 +37,7 @@
 | **[Meeting notes](#meeting-notes)** | Live transcripts, timestamped notes and bookmarks, speaker labels, and saved Markdown you can route into your workspace. |
 | **[Scripted dialogue](#scriptable-voice)** | Record two personas reading a script in their own voices, or have them generate dialogue from a scene brief. |
 | **[Speech in your own tools](#scriptable-voice)** | Batch commands, JSON results, a timed transcription protocol, and a Go library for embedding the voice agent. |
+| **[Voice agents in Python](#python-sdk)** | Give an agent your own instructions, Python functions as tools, and any model. Obey Voice does the listening and speaking. |
 
 <p align="center">
   <img src="docs/images/desktop-home.png" alt="Obey Voice desktop Home with recent conversations and workspace navigation" width="900"><br>
@@ -183,6 +185,42 @@ obey-voice render report.md --out-dir out/report --resume --json > render-result
 **Transcribe recordings from another tool.** `obey-voice transcribe --request /absolute/job/request.json --jsonl` accepts a request describing a finished 16 kHz mono WAV and streams timed transcript events. [Request format and client example](docs/transcribe-protocol.md).
 
 **Build your own interface.** Use the [Go embedding example](examples/embed/README.md) to run the voice agent inside another application, or connect a client through the [HTTPS/WebSocket serve protocol](docs/serve-protocol.md). For phone or tablet access, choose **Use on another device** in the TUI. [Remote access guide](docs/usage.md#remote-access-phone--another-device).
+
+## Python SDK
+
+Build your own voice agent in Python with the [Obey Voice Python SDK](https://github.com/Obedience-Corp/obey-voice-python-sdk). You write the instructions and tools; Obey Voice handles speech recognition, turn-taking, and speech on your machine.
+
+```bash
+pip install obey-voice-sdk
+```
+
+```python
+import asyncio
+from obey_voice import Agent
+
+
+def check_stock(item: str) -> str:
+    """Look up how many of an item are in stock."""
+    return f"4 of {item}"
+
+
+async def main() -> None:
+    agent = Agent(
+        "Robin",
+        "You run the stock room of a small cafe. Be brief.",
+        model="qwen3:8b",  # any Ollama model that supports tool calls
+        tools=[check_stock],
+    )
+    async with agent.session() as session:
+        reply = await session.ask("Do we have oat milk?")
+        print(reply.text)
+        reply.audio.save_wav("reply.wav")
+
+
+asyncio.run(main())
+```
+
+Needs Python 3.11+ and Obey Voice v0.7.0 or later. The SDK is Apache-2.0. [Guide](https://github.com/Obedience-Corp/obey-voice-python-sdk/blob/main/docs/guide.md) · [Examples](https://github.com/Obedience-Corp/obey-voice-python-sdk/tree/main/examples) · [PyPI](https://pypi.org/project/obey-voice-sdk/)
 
 ## Explore
 
