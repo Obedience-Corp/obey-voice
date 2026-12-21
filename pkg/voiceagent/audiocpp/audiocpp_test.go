@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestMain(m *testing.M) {
 	}
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	host := fs.String("host", "", "")
-	for _, name := range []string{"backend", "model", "family", "model-id", "task", "mode"} {
+	for _, name := range []string{"backend", "device", "threads", "model", "family", "model-id", "task", "mode"} {
 		fs.String(name, "", "")
 	}
 	fs.Bool("no-ui", false, "")
@@ -123,11 +124,13 @@ func TestExplainNamesACrashDuringARequest(t *testing.T) {
 	}
 }
 
+const oneGPU = `{"devices":[{"backend":"cuda","index":1,"description":"Test GPU","type":"gpu","memory":{"free_bytes":32000000000}}]}`
+
 func TestDrama3OptionsNamesWhatIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	want := func(text string) {
 		t.Helper()
-		if _, err := Drama3Options(dir); err == nil || !strings.Contains(err.Error(), text) {
+		if _, err := Drama3Options(t.Context(), dir); err == nil || !strings.Contains(err.Error(), text) {
 			t.Fatalf("error = %v, want %q", err, text)
 		}
 	}
@@ -136,7 +139,7 @@ func TestDrama3OptionsNamesWhatIsMissing(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "audiocpp_server"), nil, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "audiocpp_server"), []byte("#!/bin/sh\necho '"+oneGPU+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	want("model is not installed")
@@ -151,8 +154,12 @@ func TestDrama3OptionsNamesWhatIsMissing(t *testing.T) {
 	if err := os.Truncate(model, Drama3Bytes); err != nil { // sparse: takes no disk space
 		t.Skipf("no sparse files here: %v", err)
 	}
-	if _, err := Drama3Options(dir); err != nil {
+	o, err := Drama3Options(t.Context(), dir)
+	if err != nil {
 		t.Fatalf("complete install refused: %v", err)
+	}
+	if o.Device.Backend != "cuda" || o.Device.Index != 1 || !slices.Contains(o.SessionOptions, "moe_cpu_expert_layers=0") {
+		t.Errorf("options = %+v, want the GPU the engine listed with every layer on it", o)
 	}
 }
 

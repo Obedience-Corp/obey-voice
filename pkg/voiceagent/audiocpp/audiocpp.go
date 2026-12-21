@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ wait "$server"`
 // Options says which server binary to run and which model it loads.
 type Options struct {
 	Binary         string
+	Device         Device
 	Model          string
 	ModelID        string
 	Family         string
@@ -54,16 +56,15 @@ type Options struct {
 
 // Drama3Options resolves the installed engine and weights under modelsDir, or
 // says exactly what is missing and where it goes.
-func Drama3Options(modelsDir string) (Options, error) {
+func Drama3Options(ctx context.Context, modelsDir string) (Options, error) {
+	if runtime.GOOS == "windows" {
+		return Options{}, errors.New("drama-3 does not run on Windows yet")
+	}
 	o := Options{
 		Binary:  filepath.Join(modelsDir, EngineSubdir, "bin", "audiocpp_server"),
 		Model:   filepath.Join(modelsDir, Drama3Subdir, Drama3File),
 		ModelID: "drama-3",
 		Family:  "fish_drama3",
-		SessionOptions: []string{
-			"moe_cpu_expert_layers=0",
-			"fish_drama3.context_length=4096",
-		},
 	}
 	if info, err := os.Stat(o.Binary); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
 		return Options{}, fmt.Errorf("the audio.cpp engine is not installed: unpack the audio-cpp-native package so that %s exists", o.Binary)
@@ -75,15 +76,40 @@ func Drama3Options(modelsDir string) (Options, error) {
 	if info.Size() != Drama3Bytes {
 		return Options{}, fmt.Errorf("the Drama 3 model at %s is %d bytes, want %d: the download is incomplete or a different version", o.Model, info.Size(), int64(Drama3Bytes))
 	}
+	if o.Device, err = DetectDevice(ctx, o.Binary); err != nil {
+		return Options{}, err
+	}
+	if o.SessionOptions, err = drama3Placement(o.Device); err != nil {
+		return Options{}, err
+	}
 	return o, nil
 }
 
-// Supported reports whether audio-cpp-native ships an engine for this machine.
-func Supported() error {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		return fmt.Errorf("needs a Mac with Apple Silicon (this is %s/%s)", runtime.GOOS, runtime.GOARCH)
+// drama3Placement fits the model to the device. The model's 40 expert layers
+// can each run on the CPU instead, which is slower but frees GPU memory.
+func drama3Placement(d Device) ([]string, error) {
+	const (
+		layers     = 40
+		layerBytes = 551_000_000   // one layer's experts in the Q4_K_S file
+		workspace  = 3_000_000_000 // attention cache, codec and compute buffers
+	)
+	onCPU := 0
+	if d.Backend != "cpu" {
+		short := Drama3Bytes + workspace - d.FreeBytes
+		onCPU = int(max(0, (short+layerBytes-1)/layerBytes))
 	}
-	return nil
+	if onCPU > layers {
+		return nil, fmt.Errorf("drama-3 needs at least %.0f GB of free GPU memory and %s has %.1f GB free: close whatever else is using it", float64(Drama3Bytes+workspace-layers*layerBytes)/1e9, d.Description, float64(d.FreeBytes)/1e9)
+	}
+	options := []string{
+		fmt.Sprintf("moe_cpu_expert_layers=%d", onCPU),
+		"fish_drama3.context_length=4096",
+	}
+	if onCPU > 0 {
+		// Decode audio in pieces, so a long take needs no more memory than a short one.
+		options = append(options, "fish_drama3.codec_window_frames=32")
+	}
+	return options, nil
 }
 
 // Server is one running audiocpp_server, reachable only through a socket in a
@@ -117,7 +143,10 @@ func Start(ctx context.Context, o Options) (*Server, error) {
 	defer logFile.Close()
 
 	args := []string{
-		"--host", "unix:" + socket, "--backend", "metal", "--no-ui",
+		"--host", "unix:" + socket, "--backend", o.Device.Backend,
+		"--device", strconv.Itoa(o.Device.Index), "--no-ui",
+		// The engine's default is 4. Half leaves out hyperthreads and the desktop.
+		"--threads", strconv.Itoa(max(4, runtime.NumCPU()/2)),
 		"--model", o.Model, "--family", o.Family, "--model-id", o.ModelID,
 		"--task", "tts", "--mode", "offline",
 	}

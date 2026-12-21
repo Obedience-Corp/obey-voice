@@ -37,15 +37,21 @@ obey-voice render article.md --out-dir out/article \
 
 Drama 3 sounds more like a person telling a story, and performs cues written
 into the text: `[sighs]`, `[laughs]`, `[whispers]`, `[gasps]`. It runs natively
-on a Mac with Apple Silicon and needs about 25 GB of free memory. It works in
-`render`, `audiobook` and `narrate`, not in conversations: beside a chat model
-that is writing, it generates speech slower than it plays.
+on Apple Silicon Macs (Metal) and x86_64 Linux (NVIDIA CUDA, Vulkan or CPU);
+Windows is not supported yet. It works in `render`, `audiobook` and `narrate`,
+not in conversations: beside a chat model that is writing, it generates speech
+slower than it plays.
+
+It needs about 28 GB of free memory to run entirely on the GPU. With less, part
+of the model runs on the CPU, which is slower and uses system memory. Obey Voice
+works out the split from the GPU memory that is free when it starts.
 
 There is no installer yet. Put both parts under your
 [models folder](configuration.md) yourself:
 
-- the `audio-cpp-native` package, unpacked so that
-  `audio-cpp/bin/audiocpp_server` exists
+- the `audio-cpp-native` package for your machine, unpacked so that
+  `audio-cpp/bin/audiocpp_server` exists. The Linux packages are named
+  `cuda`, `vulkan` and `cpu`, and need glibc 2.39 or newer
 - `drama-3-backbone-8bit-experts-Q4_K_S.gguf` from
   [Jmica/Drama-3-GGUF](https://huggingface.co/Jmica/Drama-3-GGUF), in `drama-3/`
 

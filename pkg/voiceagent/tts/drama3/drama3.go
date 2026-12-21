@@ -41,9 +41,6 @@ type Provider struct {
 // New loads the configured voice, then starts the engine. The voice comes
 // first so a wrong name is reported before 25 GB are read. ctx bounds startup.
 func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func(), error) {
-	if err := audiocpp.Supported(); err != nil {
-		return nil, nil, fmt.Errorf("drama-3 %w", err)
-	}
 	modelsDir := config.ModelsDirFrom(cfg)
 	voice := config.TTSVoiceFor(cfg, config.Drama3ProviderName)
 	if voice == "" {
@@ -52,7 +49,7 @@ func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func()
 	if _, err := LoadVoice(modelsDir, voice); err != nil {
 		return nil, nil, err
 	}
-	options, err := audiocpp.Drama3Options(modelsDir)
+	options, err := audiocpp.Drama3Options(ctx, modelsDir)
 	if err != nil {
 		return nil, nil, err
 	}
