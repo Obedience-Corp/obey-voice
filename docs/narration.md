@@ -33,6 +33,39 @@ obey-voice render article.md --out-dir out/article \
   --code-blocks skip
 ```
 
+## Expressive narration with Drama 3
+
+Drama 3 sounds more like a person telling a story, and performs cues written
+into the text: `[sighs]`, `[laughs]`, `[whispers]`, `[gasps]`. It runs natively
+on a Mac with Apple Silicon and needs about 25 GB of free memory. It works in
+`render`, `audiobook` and `narrate`, not in conversations: beside a chat model
+that is writing, it generates speech slower than it plays.
+
+There is no installer yet. Put both parts under your
+[models folder](configuration.md) yourself:
+
+- the `audio-cpp-native` package, unpacked so that
+  `audio-cpp/bin/audiocpp_server` exists
+- `drama-3-backbone-8bit-experts-Q4_K_S.gguf` from
+  [Jmica/Drama-3-GGUF](https://huggingface.co/Jmica/Drama-3-GGUF), in `drama-3/`
+
+Then register a narrator from a 10 to 30 second WAV and render with it:
+
+```bash
+obey-voice voices register narrator --provider drama-3 \
+  --wav me.wav --text "exactly what the recording says" --consent
+obey-voice render story.md --out story.wav --tts-provider drama-3 --voice narrator
+obey-voice config set drama3_voice narrator   # optional default
+```
+
+Register someone else's voice only with their permission. The model can still
+drop or change a word, so listen before you publish. `--seed 2` gives another
+take of the same text; the same seed repeats a take. `--speed` is not supported.
+`voices registered` and `voices remove` also take `--provider drama-3`.
+
+Drama 3 is licensed by Fish Audio under its Community License, which has its own
+terms for commercial use and for credit; read it before you publish.
+
 ## Audiobook creation
 
 `obey-voice audiobook create` is a task-oriented wrapper over the same render

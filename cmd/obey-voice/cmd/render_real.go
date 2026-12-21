@@ -25,10 +25,12 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/render/epub"
 	"github.com/Obedience-Corp/obey-voice/internal/render/extractors"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audiocpp"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/phonon"
 	managedqwen "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/qwen"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/drama3"
 )
 
 // runRenderText is the real batch render runner: it constructs the TTS provider
@@ -257,7 +259,7 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 	if err := config.EnsureRuntimeAssets(ctx, cfg, config.AssetRequest{NeedTTS: true}, nil); err != nil {
 		return nil, nil, fmt.Errorf("render: TTS assets: %w", err)
 	}
-	provider, cleanup, err := ttsproviders.NewProvider(cfg)
+	provider, cleanup, err := newRenderProvider(ctx, cfg, opts.Seed)
 	if err != nil {
 		return nil, nil, fmt.Errorf("render: init TTS: %w", err)
 	}
@@ -266,7 +268,7 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 	}
 	return &ttsSynth{
 		provider: provider,
-		id:       synthIdentityFor(cfg),
+		id:       synthIdentityFor(cfg) + drama3Identity(cfg, opts.Seed),
 		// The voice key the selected provider actually reads. Forwarding
 		// cfg.TTSVoice unconditionally sent Kokoro's af_heart to audio8, which
 		// resolves what it is handed and refuses a voice it has never heard of
@@ -282,6 +284,15 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 	}, cleanup, nil
 }
 
+// newRenderProvider builds the engine for a batch render. Drama 3 is built here
+// rather than in the shared factory because only batch renders may use it.
+func newRenderProvider(ctx context.Context, cfg *config.Config, seed int64) (tts.Provider, func(), error) {
+	if activeTTSProviderName(cfg.TTSProvider) == config.Drama3ProviderName {
+		return drama3.New(ctx, cfg, seed)
+	}
+	return ttsproviders.NewProvider(cfg)
+}
+
 // resolveRenderTTSConfig applies the render's CLI overrides to the loaded
 // config, in memory only, and records the effective values in opts.
 func resolveRenderTTSConfig(cfg *config.Config, opts *render.Options) error {
@@ -294,6 +305,16 @@ func resolveRenderTTSConfig(cfg *config.Config, opts *render.Options) error {
 	// manifest: it renders on this computer even when conversations offload to
 	// a speech worker (spec/10 §3).
 	cfg.TTSPlace = config.TTSPlaceLocal
+	drama := activeTTSProviderName(cfg.TTSProvider) == config.Drama3ProviderName
+	if drama && cliSpeed > 0 && cliSpeed != 1 {
+		return errors.New("render: drama-3 does not support --speed; it paces itself")
+	}
+	if !drama && opts.Seed != 0 {
+		return errors.New("render: --seed is supported only by drama-3")
+	}
+	if opts.Seed < 0 {
+		return errors.New("render: --seed must be 0 or higher")
+	}
 	if strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), "qwen3-tts") {
 		// Qwen speaks at its model's own pace, so only a speed other than
 		// normal asks for something it cannot do.
@@ -379,6 +400,15 @@ func populateTTSMetadata(opts *render.Options, cfg *config.Config) {
 		opts.TTSVoice = config.TTSVoiceFor(cfg, cfg.TTSProvider)
 		return
 	}
+	if activeTTSProviderName(cfg.TTSProvider) == config.Drama3ProviderName {
+		opts.TTSModel = audiocpp.Drama3File
+		opts.TTSVoice = config.TTSVoiceFor(cfg, cfg.TTSProvider)
+		if v, err := drama3.LoadVoice(config.ModelsDirFrom(cfg), opts.TTSVoice); err == nil {
+			opts.TTSReferenceAudioSHA256 = fileIdentityHash(v.WAV())
+			opts.TTSReferenceTranscriptSHA256 = stringIdentityHash(v.Transcript)
+		}
+		return
+	}
 	opts.TTSModel = "managed"
 	opts.TTSVoice = config.TTSVoiceFor(cfg, cfg.TTSProvider)
 }
@@ -457,6 +487,19 @@ func synthIdentityFor(cfg *config.Config) string {
 	}
 	if cfg.SpeechSpeed > 0 {
 		id += "/speed=" + strconv.FormatFloat(cfg.SpeechSpeed, 'f', -1, 64)
+	}
+	return id
+}
+
+// drama3Identity is Drama 3's part of a resume key: another take, or a voice
+// registered again under the same name, must not be spliced into one file.
+func drama3Identity(cfg *config.Config, seed int64) string {
+	if activeTTSProviderName(cfg.TTSProvider) != config.Drama3ProviderName {
+		return ""
+	}
+	id := "/model=" + audiocpp.Drama3File + "/seed=" + strconv.FormatInt(seed, 10)
+	if v, err := drama3.LoadVoice(config.ModelsDirFrom(cfg), cfg.Drama3Voice); err == nil {
+		id += "/reference-audio-sha256=" + fileIdentityHash(v.WAV()) + "/reference-text-sha256=" + stringIdentityHash(v.Transcript)
 	}
 	return id
 }

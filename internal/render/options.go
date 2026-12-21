@@ -51,6 +51,7 @@ type Options struct {
 	TTSInstructionSHA256         string
 	TTSReferenceAudioSHA256      string
 	TTSReferenceTranscriptSHA256 string
+	Seed                         int64  // which take of the same text, for engines that sample
 	Title                        string // override the document title
 	Manifest                     string // manifest output path (default: OUT_DIR/manifest.json for multi-file)
 	JSON                         bool   // print a machine-readable summary

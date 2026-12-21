@@ -47,6 +47,7 @@ type RenderManifest struct {
 	TTSWorker                    string            `json:"tts_worker,omitempty"`
 	TTSMode                      string            `json:"tts_mode,omitempty"`
 	TTSVoice                     string            `json:"tts_voice,omitempty"`
+	TTSSeed                      int64             `json:"tts_seed,omitzero"`
 	TTSLanguage                  string            `json:"tts_language,omitempty"`
 	TTSInstructionSHA256         string            `json:"tts_instruction_sha256,omitempty"`
 	TTSReferenceAudioSHA256      string            `json:"tts_reference_audio_sha256,omitempty"`
@@ -61,6 +62,7 @@ func (m *RenderManifest) applyTTSMetadata(opts Options) {
 	m.TTSWorker = opts.TTSWorker
 	m.TTSMode = opts.TTSMode
 	m.TTSVoice = opts.TTSVoice
+	m.TTSSeed = opts.Seed
 	m.TTSLanguage = opts.TTSLanguage
 	m.TTSInstructionSHA256 = opts.TTSInstructionSHA256
 	m.TTSReferenceAudioSHA256 = opts.TTSReferenceAudioSHA256

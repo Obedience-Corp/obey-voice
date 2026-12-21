@@ -96,10 +96,11 @@ Scripting:
 // wrappers such as `audiobook create`, so their semantics cannot drift apart.
 func addRenderPassthroughFlags(cmd *cobra.Command, opts *render.Options) {
 	f := cmd.Flags()
-	f.StringVar(&opts.Provider, "tts-provider", "", "Use this TTS engine for this render only (kokoro|qwen3-tts|audio8|openai-speech); the saved setting is unchanged")
+	f.StringVar(&opts.Provider, "tts-provider", "", "Use this TTS engine for this render only (kokoro|qwen3-tts|audio8|openai-speech|drama-3); the saved setting is unchanged")
 	f.StringVar(&opts.Voice, "voice", "", "Override the configured TTS voice")
 	f.StringVar(&opts.Language, "language", "", "Override the configured Qwen synthesis language")
 	f.Float64Var(&opts.Speed, "speed", 0, "Override the configured speech speed")
+	f.Int64Var(&opts.Seed, "seed", 0, "Pick a different take of the same text (drama-3 only; the same seed repeats a take)")
 	f.StringVar(&opts.Manifest, "manifest", "", "Write the render manifest to PATH (default OUT_DIR/manifest.json for --out-dir)")
 	f.BoolVar(&opts.JSON, "json", false, "Print a machine-readable summary")
 	f.BoolVar(&opts.Resume, "resume", false, "Skip completed manifest entries with matching text hash")
@@ -119,9 +120,9 @@ func applyRenderProvider(cfg *config.Config, opts *render.Options) error {
 		return nil
 	}
 	name := strings.ToLower(strings.TrimSpace(opts.Provider))
-	spec, _ := config.SpecFor("tts_provider")
-	if !slices.Contains(spec.Enum, name) {
-		return fmt.Errorf("render: unknown --tts-provider %q (choose %s)", opts.Provider, strings.Join(spec.Enum, ", "))
+	engines := config.RenderTTSProviders()
+	if !slices.Contains(engines, name) {
+		return fmt.Errorf("render: unknown --tts-provider %q (choose %s)", opts.Provider, strings.Join(engines, ", "))
 	}
 	cfg.TTSProvider = name
 	opts.Provider = name
@@ -152,6 +153,9 @@ func applyVoiceOverrides(cfg *config.Config, opts *render.Options) {
 	}
 	if opts.Speed > 0 {
 		cfg.SpeechSpeed = opts.Speed
+	}
+	if strings.EqualFold(cfg.TTSProvider, config.Drama3ProviderName) {
+		cfg.SpeechSpeed = 0 // It paces itself; the shared speed default is Kokoro's.
 	}
 	opts.Speed = cfg.SpeechSpeed
 }

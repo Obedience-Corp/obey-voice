@@ -46,6 +46,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("openai_speech_backend", "auto")
 	v.SetDefault("openai_speech_native_binary", "")
 	v.SetDefault("audio8_voice", "")
+	v.SetDefault("drama3_voice", "")
 	v.SetDefault("speech_speed", 0.95)
 	v.SetDefault("playback_volume", DefaultPlaybackVolume)
 	// Empty selects Obey Voice's managed Qwen runtime. Set an explicit binary and

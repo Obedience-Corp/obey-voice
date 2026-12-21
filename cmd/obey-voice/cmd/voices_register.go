@@ -72,8 +72,9 @@ type audio8VoiceJSON struct {
 func newVoicesRegisterCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "register NAME",
-		Short: "Register a reference voice for the audio8 provider",
-		Long: `Encode a reference recording into a named audio8 voice.
+		Short: "Register a reference voice for audio8 or drama-3",
+		Long: `Turn a reference recording into a named voice for audio8, or for narration with
+--provider drama-3.
 
 A voice is a short piece of audio plus its exact transcript. Obey Voice ships
 no reference recording of any person: the audio is yours to supply, and by
@@ -86,11 +87,13 @@ voice is cloned, so --consent does not apply.
 
 Reference audio must be between 0.5 and 30 seconds. Around ten seconds is the
 useful range: the reference is prepended to every prompt, so a longer one makes
-both the one-time prime and every turn afterwards slower.
+both the one-time prime and every turn afterwards slower. Drama 3 accepts 1 to
+60 seconds; 10 to 30 works best.
 
 Examples:
   obey-voice voices register mine --wav ref.wav --text "exactly what is said" --consent
-  obey-voice voices register english --from-kokoro af_heart`,
+  obey-voice voices register english --from-kokoro af_heart
+  obey-voice voices register narrator --provider drama-3 --wav ref.wav --text "exactly what is said" --consent`,
 		Args:          cobra.ExactArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -102,6 +105,7 @@ Examples:
 	cmd.Flags().String("locale", "", "Locale of the reference audio, e.g. en-US (used to filter `voices --locale`)")
 	cmd.Flags().Bool("consent", false, "Affirm you have permission to use the voice in --wav")
 	cmd.Flags().Bool("overwrite", false, "Replace an existing voice of the same name")
+	addVoiceStoreFlag(cmd)
 	cmd.Flags().Bool("json", false, "Emit JSON")
 	return cmd
 }
@@ -109,6 +113,9 @@ Examples:
 func runVoicesRegister(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 	asJSON, _ := cmd.Flags().GetBool("json")
+	if done, err := inDrama3Store(cmd, asJSON, func() error { return registerDrama3Voice(cmd, args[0], asJSON) }); done {
+		return err
+	}
 	meta, cfg, err := registerAudio8Voice(cmd, args[0])
 	if err != nil {
 		if asJSON {
@@ -263,8 +270,8 @@ func checkReferenceFileSize(modelDir, path string) error {
 func newVoicesRegisteredCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "registered",
-		Short: "List registered audio8 voices with their provenance",
-		Long: `Show every voice registered for the audio8 provider.
+		Short: "List registered voices with their provenance",
+		Long: `Show every voice registered for audio8, or for drama-3 with --provider drama-3.
 
 Unlike ` + "`voices`" + `, which lists what can be spoken, this reports where each
 voice came from: a recording someone consented to, or audio this computer
@@ -275,12 +282,16 @@ synthesized.`,
 		RunE:          runVoicesRegistered,
 	}
 	cmd.Flags().Bool("json", false, "Emit JSON")
+	addVoiceStoreFlag(cmd)
 	return cmd
 }
 
 func runVoicesRegistered(cmd *cobra.Command, _ []string) error {
 	cmd.SilenceUsage = true
 	asJSON, _ := cmd.Flags().GetBool("json")
+	if done, err := inDrama3Store(cmd, asJSON, func() error { return listDrama3Voices(cmd, asJSON) }); done {
+		return err
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		if asJSON {
@@ -321,7 +332,7 @@ func runVoicesRegistered(cmd *cobra.Command, _ []string) error {
 func newVoicesRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove NAME",
-		Short: "Delete a registered audio8 voice",
+		Short: "Delete a registered audio8 or drama-3 voice",
 		Long: `Delete one registered voice by name.
 
 Only registered voices can be removed. The voice packaged with the export is
@@ -332,12 +343,16 @@ part of the model, not the store, and is never touched.`,
 		RunE:          runVoicesRemove,
 	}
 	cmd.Flags().Bool("json", false, "Emit JSON")
+	addVoiceStoreFlag(cmd)
 	return cmd
 }
 
 func runVoicesRemove(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 	asJSON, _ := cmd.Flags().GetBool("json")
+	if done, err := inDrama3Store(cmd, asJSON, func() error { return removeDrama3Voice(cmd, args[0], asJSON) }); done {
+		return err
+	}
 	fail := func(err error) error {
 		if asJSON {
 			return emitJSONError(cmd, err)
