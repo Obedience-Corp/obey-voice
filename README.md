@@ -208,7 +208,7 @@ async def main() -> None:
     agent = Agent(
         "Robin",
         "You run the stock room of a small cafe. Be brief.",
-        model="qwen3:8b",  # any Ollama model that supports tool calls
+        model="qwen4",  # or any Ollama model that supports tool calls
         tools=[check_stock],
     )
     async with agent.session() as session:
