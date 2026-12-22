@@ -62,3 +62,32 @@ func TestNativeEmptyFrameGapCannotDisappear(t *testing.T) {
 		t.Fatal("new epoch retained old gap", err)
 	}
 }
+
+func TestNativeHearsAMicrophoneClearedForTheListen(t *testing.T) {
+	c := audio.NewFedCapture()
+	c.Feed(make([]float32, 2*audio.ChunkSize), time.Now())
+	c.Reset()
+	c.Feed(make([]float32, 2*audio.ChunkSize), time.Now())
+	b := nativeCaptureBuffer{}
+	for range 2 {
+		frame, err := c.ReadFrame(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.append(frame)
+	}
+	if _, _, _, _, err := b.slice(0, 2*audio.ChunkSize); err != nil {
+		t.Fatal(err)
+	}
+	// Lost while listening still counts.
+	c.Reset()
+	c.Feed(make([]float32, audio.ChunkSize), time.Now())
+	frame, err := c.ReadFrame(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.append(frame)
+	if _, _, _, _, err := b.slice(0, 2*audio.ChunkSize); !errors.Is(err, utterance.ErrIncomplete) {
+		t.Fatal(err)
+	}
+}
