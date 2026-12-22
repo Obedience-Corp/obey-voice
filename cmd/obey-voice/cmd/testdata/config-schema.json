@@ -134,6 +134,20 @@
       "editable": true
     },
     {
+      "key": "drama3_voice",
+      "type": "string",
+      "default": "",
+      "allows_empty": true,
+      "group": "voice",
+      "title": "Drama 3 narrator",
+      "help": "Which registered voice `render --tts-provider drama-3` uses when --voice is not given. Register one with `obey-voice voices register NAME --provider drama-3`.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "DRAMA3_VOICE",
+      "editable": true
+    },
+    {
       "key": "input_device",
       "type": "string",
       "default": "",

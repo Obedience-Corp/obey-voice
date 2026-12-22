@@ -198,6 +198,8 @@ func TTSVoiceFor(cfg *Config, provider string) string {
 			return voice
 		}
 		return DefaultOpenAISpeechVoice
+	case Drama3ProviderName:
+		return strings.TrimSpace(cfg.Drama3Voice)
 	default:
 		return strings.TrimSpace(cfg.TTSVoice)
 	}
@@ -234,6 +236,8 @@ func TTSVoiceKeyFor(provider string) string {
 		return "audio8_voice"
 	case OpenAISpeechProviderName:
 		return "openai_speech_voice"
+	case Drama3ProviderName:
+		return "drama3_voice"
 	default:
 		return "tts_voice"
 	}
@@ -253,6 +257,8 @@ func SetTTSVoiceFor(cfg *Config, provider, voice string) {
 		cfg.Audio8Voice = voice
 	case OpenAISpeechProviderName:
 		cfg.OpenAISpeechVoice = voice
+	case Drama3ProviderName:
+		cfg.Drama3Voice = voice
 	default:
 		cfg.TTSVoice = voice
 	}

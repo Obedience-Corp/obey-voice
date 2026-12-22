@@ -271,6 +271,9 @@ func renderCommandLine(opts render.Options) string {
 	if opts.Speed > 0 {
 		parts = append(parts, "--speed", formatSpeed(opts.Speed))
 	}
+	if opts.Seed != 0 {
+		parts = append(parts, "--seed", strconv.FormatInt(opts.Seed, 10))
+	}
 	if opts.Manifest != "" {
 		parts = append(parts, "--manifest", shellQuote(opts.Manifest))
 	}

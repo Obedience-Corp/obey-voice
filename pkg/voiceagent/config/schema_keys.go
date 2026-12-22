@@ -62,6 +62,11 @@ func voiceKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
+			Key: "drama3_voice", Type: TypeString, Default: "",
+			Group: GroupVoice, Title: "Drama 3 narrator",
+			Help: "Which registered voice `render --tts-provider drama-3` uses when --voice is not given. Register one with `obey-voice voices register NAME --provider drama-3`.",
+		},
+		{
 			Key: "openai_speech_url", Type: TypeString, Default: DefaultOpenAISpeechURL,
 			Group: GroupVoice, Title: "Speech API address",
 			Help: "The OpenAI-compatible /v1 base the openai-speech engine talks to. Ollama serving Phonon is http://localhost:11434/v1.",

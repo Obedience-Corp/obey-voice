@@ -214,6 +214,10 @@
       "value": 300,
       "source": "default"
     },
+    "drama3_voice": {
+      "value": "",
+      "source": "default"
+    },
     "environment_context_enabled": {
       "value": true,
       "source": "default"

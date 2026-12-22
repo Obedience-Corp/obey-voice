@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audiocpp"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/qwen"
 )
 
@@ -30,6 +31,12 @@ func configReferencedClaims(cfg *Config, modelsDir string) ([]assetClaim, error)
 	// recording the user may no longer have. Nothing here is worth reclaiming
 	// and losing it is not recoverable.
 	claims = append(claims, pathClaim(Audio8VoicesDir(modelsDir), "registered audio8 voices"))
+	// Drama 3 is chosen per render, never in config, so no setting says whether
+	// it is in use. Its engine and 25 GB model were put there by hand.
+	claims = append(claims,
+		pathClaim(Drama3VoicesDir(modelsDir), "registered drama-3 voices"),
+		pathClaim(filepath.Join(modelsDir, audiocpp.EngineSubdir), "render --tts-provider drama-3 (engine)"),
+		pathClaim(filepath.Join(modelsDir, audiocpp.Drama3Subdir), "render --tts-provider drama-3 (model)"))
 	claims = append(claims, assetClaimFor(VADAsset(), modelsDir, "vad model silero_vad.onnx"))
 	return append(claims, speakerConfigClaims(cfg, modelsDir)...), nil
 }
