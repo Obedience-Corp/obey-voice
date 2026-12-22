@@ -33,12 +33,11 @@ func serving(t *testing.T, grace time.Duration) *Seat {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	t.Setenv("XDG_RUNTIME_DIR", dir)
-	server, err := agentlink.Listen(t.Context(), "nora", "Nora", noChat{})
+	seat := newSeat(grace)
+	server, err := agentlink.ListenAt(t.Context(), agentlink.SocketPath("nora"), "Nora", noChat{}, seat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seat := newSeat(grace)
-	server.SetSound(seat)
 	t.Cleanup(func() { server.Close(); seat.Close() })
 	return seat
 }

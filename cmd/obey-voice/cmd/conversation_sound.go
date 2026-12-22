@@ -6,7 +6,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/linksound"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent"
@@ -25,14 +24,14 @@ var conversationSound interface {
 	Follow(linksound.Follower) (stop func())
 }
 
-// takeSoundFrom has the conversations of this process use the microphone and
-// speaker of whichever device asks server for them.
-func takeSoundFrom(server *agentlink.Server) (stop func()) {
+// takeConnectedSound has the conversations of this process use the microphone
+// and speaker of whichever device takes the seat, which is to be listened
+// with.
+func takeConnectedSound() *linksound.Seat {
 	seat := linksound.NewSeat()
 	conversationSound = seat
-	server.SetSound(seat)
 	appTUI.PreviewThrough(seat.Player())
-	return seat.Close
+	return seat
 }
 
 // connectSound points a conversation being built at the connected device.

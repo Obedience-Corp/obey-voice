@@ -52,12 +52,14 @@ func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) 
 	if !supported {
 		return nil, ErrUnsupported
 	}
-	return ListenAt(ctx, SocketPath(slug), name, chat)
+	return ListenAt(ctx, SocketPath(slug), name, chat, nil)
 }
 
 // ListenAt is Listen on a socket of the caller's choosing. Its directory is
-// made if it is not there, and has to be this user's alone.
-func ListenAt(ctx context.Context, path, name string, chat Chat) (*Server, error) {
+// made if it is not there, and has to be this user's alone. sound is the
+// conversation's microphone and speaker for a device that asks to be them, or
+// nil to refuse: devices ask as soon as the socket is there.
+func ListenAt(ctx context.Context, path, name string, chat Chat, sound Sound) (*Server, error) {
 	if !supported {
 		return nil, ErrUnsupported
 	}
@@ -83,7 +85,7 @@ func ListenAt(ctx context.Context, path, name string, chat Chat) (*Server, error
 			return nil, fmt.Errorf("agentlink: listen on %s: %w", path, err)
 		}
 	}
-	s := &Server{chat: chat, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
+	s := &Server{chat: chat, sound: sound, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
 	s.wg.Add(1)
 	go s.accept()
 	return s, nil

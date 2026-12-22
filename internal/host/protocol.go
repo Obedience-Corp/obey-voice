@@ -46,6 +46,8 @@ type Conversation struct {
 	// Yours is a conversation of the device that asked. No other can be
 	// linked to.
 	Yours bool `json:"yours"`
+	// Text is a conversation that is typed only.
+	Text bool `json:"text,omitempty"`
 }
 
 // Device is a paired device.

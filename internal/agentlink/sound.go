@@ -86,22 +86,11 @@ var ErrSeatTaken = errors.New("another device has this conversation's sound now"
 // errNoSound refuses a device that asks a typed-only conversation for sound.
 var errNoSound = errors.New("this conversation is typed only")
 
-// SetSound gives the agent's conversation a microphone and speaker on
-// whichever device asks for them. Without it, asking is refused.
-func (s *Server) SetSound(sound Sound) {
-	s.mu.Lock()
-	s.sound = sound
-	s.mu.Unlock()
-}
-
 func (s *Server) takeSeat(c *client, ask Request) Seated {
-	s.mu.Lock()
-	sound := s.sound
-	s.mu.Unlock()
 	err := errNoSound
-	if sound != nil {
+	if s.sound != nil {
 		var seat Seated
-		if seat, err = sound.Take(ask, &SoundLink{c}); err == nil {
+		if seat, err = s.sound.Take(ask, &SoundLink{c}); err == nil {
 			return seat
 		}
 	}

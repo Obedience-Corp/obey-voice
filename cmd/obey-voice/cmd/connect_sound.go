@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
@@ -75,7 +76,8 @@ const (
 // until ctx ends, again after each lost connection. It ends when another
 // window has taken the sound, which it does not take back, and when the
 // conversation is typed only or over. dial's *agentlink.Final is an error
-// that trying again will not change.
+// that trying again will not change. Why it ended goes to the diagnostics
+// log: the window has the terminal.
 func lendSound(ctx context.Context, sound lender, dial func(context.Context) (*agentlink.Conn, error)) {
 	wait := soundRedialFirst
 	for ctx.Err() == nil {
@@ -84,9 +86,13 @@ func lendSound(ctx context.Context, sound lender, dial func(context.Context) (*a
 		if err == nil {
 			err = sound.Run(ctx, conn)
 			if !errors.Is(err, linksound.ErrGone) {
+				if ctx.Err() == nil {
+					fmt.Fprintln(os.Stderr, "obey-voice: this window's sound ended:", err)
+				}
 				return
 			}
 		} else if _, final := errors.AsType[*agentlink.Final](err); final {
+			fmt.Fprintln(os.Stderr, "obey-voice: this window's sound ended:", err)
 			return
 		}
 		if time.Since(began) > soundHeld {

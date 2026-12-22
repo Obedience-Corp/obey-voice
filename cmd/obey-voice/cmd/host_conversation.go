@@ -72,14 +72,17 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 	}()
 
 	chat := &appTUI.Agent{}
-	server, err := agentlink.ListenAt(ctx, spec.Socket, config.CurrentProduct().Name, chat)
+	var sound agentlink.Sound
+	if !spec.Text {
+		seat := takeConnectedSound()
+		defer seat.Close()
+		sound = seat
+	}
+	server, err := agentlink.ListenAt(ctx, spec.Socket, config.CurrentProduct().Name, chat, sound)
 	if err != nil {
 		return err
 	}
 	defer server.Close()
-	if !spec.Text {
-		defer takeSoundFrom(server)()
-	}
 	chat.State, chat.Frame, chat.Raw = server.State, server.Frame, server.Raw
 	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: true}
 

@@ -44,6 +44,7 @@ type Spec struct {
 type conversation struct {
 	id      string
 	device  Device
+	text    bool
 	started time.Time
 	socket  string
 	process *os.Process
@@ -79,7 +80,7 @@ func begin(ctx context.Context, cmd *exec.Cmd, spec Spec, logPath string) (*conv
 		return nil, fmt.Errorf("start the conversation: %w", err)
 	}
 	c := &conversation{
-		id: spec.ID, device: spec.Device, started: time.Now(), socket: spec.Socket,
+		id: spec.ID, device: spec.Device, text: spec.Text, started: time.Now(), socket: spec.Socket,
 		process: cmd.Process, lifeline: lifeline, done: make(chan struct{}),
 		links: make(map[context.Context]context.CancelCauseFunc),
 	}

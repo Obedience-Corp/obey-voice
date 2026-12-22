@@ -241,7 +241,8 @@ func openConversation(ctx context.Context, out io.Writer, client *host.Client, t
 			return "", err
 		}
 		for i := len(running) - 1; i >= 0; i-- {
-			if running[i].Yours && running[i].Links == 0 {
+			// One that is typed only has no sound to give this window.
+			if running[i].Yours && running[i].Links == 0 && (want.Text || !running[i].Text) {
 				fmt.Fprintf(out, "Returning to the conversation this device left open on %s. --new starts another.\n", to.Name)
 				return running[i].ID, nil
 			}

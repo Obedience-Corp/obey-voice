@@ -267,7 +267,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request, by Device) {
 	out := conversationList{Conversations: []Conversation{}}
 	for _, c := range s.running() {
 		if !c.over() {
-			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID})
+			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID, Text: c.text})
 		}
 	}
 	slices.SortFunc(out.Conversations, func(a, b Conversation) int { return a.Started.Compare(b.Started) })

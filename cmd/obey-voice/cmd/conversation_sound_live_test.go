@@ -68,11 +68,12 @@ func TestLiveSound(t *testing.T) {
 		}
 		defer os.RemoveAll(dir)
 		t.Setenv("XDG_RUNTIME_DIR", dir)
-		if server, err = agentlink.Listen(t.Context(), "live", "Live", &appTUI.Agent{}); err != nil {
+		seat := takeConnectedSound()
+		defer seat.Close()
+		if server, err = agentlink.ListenAt(t.Context(), agentlink.SocketPath("live"), "Live", &appTUI.Agent{}, seat); err != nil {
 			t.Fatal(err)
 		}
 		defer server.Close()
-		defer takeSoundFrom(server)()
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
