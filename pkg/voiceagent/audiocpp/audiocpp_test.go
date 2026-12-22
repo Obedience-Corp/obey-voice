@@ -150,7 +150,7 @@ func TestDrama3OptionsNamesWhatIsMissing(t *testing.T) {
 	if err := os.WriteFile(model, []byte("GGUF"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want("incomplete")
+	want("to replace it")
 	if err := os.Truncate(model, Drama3Bytes); err != nil { // sparse: takes no disk space
 		t.Skipf("no sparse files here: %v", err)
 	}

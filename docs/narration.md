@@ -46,14 +46,23 @@ of the model runs on the CPU, which is slower. Obey Voice works out the split fr
 the GPU memory that is free when it starts. With no GPU it needs 9 GB of free
 system memory, and more makes it faster.
 
-There is no installer yet. Put both parts under your
-[models folder](configuration.md) yourself:
+Install it with one command, or in the app: Settings → Voice, set Engine to
+`drama-3`, then **Install Drama 3**.
 
-- the `audio-cpp-native` package for your machine, unpacked so that
-  `audio-cpp/bin/audiocpp_server` exists. The Linux packages are named
-  `cuda`, `vulkan` and `cpu`, and need glibc 2.39 or newer
-- `drama-3-backbone-8bit-experts-Q4_K_S.gguf` from
-  [Jmica/Drama-3-GGUF](https://huggingface.co/Jmica/Drama-3-GGUF), in `drama-3/`
+```bash
+obey-voice models ensure --drama-3
+```
+
+This downloads the engine for your machine and the 24.6 GB model. You can stop it
+and run it again: it continues where it left off. Choosing `drama-3` never starts
+the download by itself. On Linux it picks the NVIDIA (`cuda`), other GPU
+(`vulkan`) or `cpu` engine; add `--engine vulkan` to choose. The Linux engines
+need glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch).
+
+The parts come from [audio-cpp-native](https://github.com/Obedience-Corp/audio-cpp-native)
+and [Jmica/Drama-3-GGUF](https://huggingface.co/Jmica/Drama-3-GGUF). An engine you
+put in `audio-cpp/` under your [models folder](configuration.md) yourself is kept
+if it works.
 
 Then register a narrator from a 10 to 30 second WAV and render with it:
 
@@ -86,8 +95,10 @@ drop or change a word, so listen before you publish. `--seed 2` gives another
 take of the same text; the same seed repeats a take. `--speed` is not supported.
 `voices registered` and `voices remove` also take `--provider drama-3`.
 
-Drama 3 is licensed by Fish Audio under its Community License, which has its own
-terms for commercial use and for credit; read it before you publish.
+Drama 3 is made by Fish Audio under its
+[Community License](https://huggingface.co/Jmica/Drama-3-GGUF/blob/main/LICENSE).
+Commercial use is free under $500,000 total yearly revenue, and what you make
+with it must show "Built with Fish Audio".
 
 ### Drama 3 in a conversation
 

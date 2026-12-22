@@ -180,7 +180,7 @@ func (m settingsModel) storageMoveBlocked() string {
 	switch {
 	case m.modelsInUse:
 		return "End the conversation or meeting first; it is reading these files"
-	case m.speechSetup.running, m.decisionSetup.running, m.qwenInstalling:
+	case m.speechSetup.running, m.drama3Setup.running, m.decisionSetup.running, m.qwenInstalling:
 		return "Wait for the model download to finish, or cancel it"
 	}
 	return ""

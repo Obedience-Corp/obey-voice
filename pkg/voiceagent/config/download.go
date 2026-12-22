@@ -40,6 +40,26 @@ var downloadClient = &http.Client{
 // downloadStallTimeout. The caller owns resp.Body and must Close it. name labels
 // the asset in error messages.
 func openDownload(ctx context.Context, url, name string) (*http.Response, error) {
+	return openDownloadFrom(ctx, url, name, 0)
+}
+
+// downloadStatusError is a server's refusal.
+type downloadStatusError struct {
+	name, url string
+	code      int
+}
+
+func (e *downloadStatusError) Error() string {
+	return fmt.Sprintf("download %s: HTTP %d for %s", e.name, e.code, e.url)
+}
+
+func (e *downloadStatusError) temporary() bool {
+	return e.code >= 500 || e.code == http.StatusTooManyRequests || e.code == http.StatusRequestTimeout
+}
+
+// openDownloadFrom is openDownload starting at a byte offset. A server that
+// cannot do that answers 200 with the whole file; callers check StatusCode.
+func openDownloadFrom(ctx context.Context, url, name string, offset int64) (*http.Response, error) {
 	reqCtx, cancel := context.WithCancel(ctx)
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
@@ -51,15 +71,18 @@ func openDownload(ctx context.Context, url, name string) (*http.Response, error)
 	if req.URL.Host == "api.github.com" {
 		req.Header.Set("Accept", "application/octet-stream")
 	}
+	if offset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
 	resp, err := downloadClient.Do(req)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("download %s: %w", name, err)
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && (offset == 0 || resp.StatusCode != http.StatusPartialContent) {
 		resp.Body.Close()
 		cancel()
-		return nil, fmt.Errorf("download %s: HTTP %d for %s", name, resp.StatusCode, url)
+		return nil, &downloadStatusError{name: name, url: url, code: resp.StatusCode}
 	}
 	resp.Body = &stallGuard{rc: resp.Body, timer: time.AfterFunc(downloadStallTimeout, cancel), cancel: cancel}
 	return resp, nil

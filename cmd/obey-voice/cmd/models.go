@@ -167,6 +167,12 @@ var modelsEnsureCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if modelsEnsureDrama3 {
+			return runEnsureDrama3(cmd, cfg, modelsEnsureDrama3Engine, modelsEnsureJSON)
+		}
+		if modelsEnsureDrama3Engine != "" {
+			return errors.New("models ensure: --engine applies to --drama-3")
+		}
 		tier, err := resolveEnsureTier(modelsEnsureTier, modelsEnsureScope.tts)
 		if err != nil {
 			return err
@@ -462,6 +468,11 @@ func init() {
 	modelsEnsureCmd.Flags().BoolVar(&modelsEnsureCatalog, "voice-catalog", false, "Download only optional Phonon voice descriptions; never installs speech models")
 	for _, flag := range []string{"tts", "stt", "vad", "speaker", "decision", "all", "tier"} {
 		modelsEnsureCmd.MarkFlagsMutuallyExclusive("voice-catalog", flag)
+	}
+	modelsEnsureCmd.Flags().BoolVar(&modelsEnsureDrama3, "drama-3", false, "Install Drama 3 expressive speech: its engine and a "+config.Drama3DownloadSize+" model")
+	modelsEnsureCmd.Flags().StringVar(&modelsEnsureDrama3Engine, "engine", "", "With --drama-3 on Linux, install this engine: cuda, vulkan or cpu (default: the best one that works)")
+	for _, flag := range []string{"tts", "stt", "vad", "speaker", "decision", "all", "tier", "voice-catalog"} {
+		modelsEnsureCmd.MarkFlagsMutuallyExclusive("drama-3", flag)
 	}
 	modelsCmd.AddCommand(newDecisionSetupCmd())
 	modelsCmd.AddCommand(modelsStatusCmd)

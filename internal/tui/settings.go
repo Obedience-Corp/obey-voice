@@ -81,6 +81,7 @@ type settingsModel struct {
 	voiceLocale   string
 	sttSetup      sttSetup
 	speechSetup   speechSetup
+	drama3Setup   drama3Setup
 	decisionSetup decisionSetup
 	storage       *storageState
 	// modelsInUse is set by the App when Settings is opened over a live
@@ -622,6 +623,8 @@ func (m settingsModel) Update(msg tea.Msg) (settingsModel, tea.Cmd) {
 		return m, m.applyStorage(msg)
 	case sttSetupProgressMsg, sttSetupDoneMsg:
 		return m, m.applySTTSetup(msg)
+	case drama3ProgressMsg, drama3DoneMsg:
+		return m, m.applyDrama3Setup(msg)
 	case speechSetupProgressMsg, speechSetupDoneMsg:
 		cmd := m.applySpeechSetup(msg)
 		return m, cmd
