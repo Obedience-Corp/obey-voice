@@ -59,6 +59,7 @@ type Scripted struct {
 	open     bool
 	once     sync.Once
 	stop     chan struct{}
+	done     chan struct{}
 	ended    sync.WaitGroup
 }
 
@@ -73,7 +74,7 @@ const (
 
 // NewScripted reads the script and starts the recordings in dir.
 func NewScripted(cfg *config.Config, client, script, dir string) (*Scripted, error) {
-	s := &Scripted{dir: dir, files: make(map[string][]float32), began: time.Now(), stop: make(chan struct{})}
+	s := &Scripted{dir: dir, files: make(map[string][]float32), began: time.Now(), stop: make(chan struct{}), done: make(chan struct{})}
 	if err := s.read(script); err != nil {
 		return nil, err
 	}
@@ -128,6 +129,16 @@ func (s *Scripted) read(script string) error {
 		s.lines = append(s.lines, line)
 	}
 	return nil
+}
+
+// ScriptDone is closed at the script's end.
+func (s *Scripted) ScriptDone() <-chan struct{} { return s.done }
+
+// Local opens the microphone and hands both ends over as this computer's own,
+// with no link between: what a conversation through one is compared with.
+func (s *Scripted) Local() (*audio.Capture, audio.Engine) {
+	s.setOpen(true)
+	return s.capture, s.player
 }
 
 // Close ends the recordings.
@@ -217,6 +228,7 @@ func (s *Scripted) follow(lines []string) {
 		}
 	}
 	s.note("script done", 0)
+	close(s.done)
 }
 
 func (s *Scripted) until(so func() bool) bool {

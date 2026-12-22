@@ -75,7 +75,7 @@ func newSeat(grace time.Duration) *Seat {
 func (s *Seat) Capture() *audio.Capture { return s.capture }
 
 // Player is the device's loudspeaker.
-func (s *Seat) Player() *Player { return s.player }
+func (s *Seat) Player() audio.Engine { return s.player }
 
 // State is what has the seat.
 type State struct {

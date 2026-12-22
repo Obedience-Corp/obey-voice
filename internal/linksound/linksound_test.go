@@ -176,11 +176,11 @@ func TestReportsComeFromTheDevice(t *testing.T) {
 	d.connect(t)
 	until(t, "the seat is held", func() bool { return seat.State().Held })
 
-	first := say(t, seat.Player(), t.Context(), 400*time.Millisecond)
-	second := say(t, seat.Player(), t.Context(), 300*time.Millisecond)
+	first := say(t, seat.player, t.Context(), 400*time.Millisecond)
+	second := say(t, seat.player, t.Context(), 300*time.Millisecond)
 	began := time.Now()
 	<-first.Started()
-	if !seat.Player().IsPlaying() {
+	if !seat.player.IsPlaying() {
 		t.Fatal("a sound the device has started is not playing")
 	}
 	if isStarted(second) {
@@ -198,7 +198,7 @@ func TestReportsComeFromTheDevice(t *testing.T) {
 	if took := time.Since(began); took < 650*time.Millisecond {
 		t.Fatalf("0.7 s of sound was over after %v", took)
 	}
-	if seat.Player().IsPlaying() {
+	if seat.player.IsPlaying() {
 		t.Fatal("still playing after the last report")
 	}
 }
@@ -208,7 +208,7 @@ func TestStopSilencesTheDeviceAndForgetsTheRest(t *testing.T) {
 	d := newDeviceUnderTest(t, "laptop", nil)
 	d.connect(t)
 	until(t, "the seat is held", func() bool { return seat.State().Held })
-	p := seat.Player()
+	p := seat.player
 
 	bound := audio.BindPlaybackContext(t.Context(), p)
 	first, second := say(t, p, bound, 10*time.Second), say(t, p, bound, time.Second)
@@ -246,8 +246,8 @@ func TestOneSoundIsTakenBackAndTheNextPlays(t *testing.T) {
 	until(t, "the seat is held", func() bool { return seat.State().Held })
 
 	ctx, cancel := context.WithCancel(t.Context())
-	first := say(t, seat.Player(), ctx, 10*time.Second)
-	second := say(t, seat.Player(), t.Context(), 200*time.Millisecond)
+	first := say(t, seat.player, ctx, 10*time.Second)
+	second := say(t, seat.player, t.Context(), 200*time.Millisecond)
 	<-first.Started()
 	cancel()
 	if r := result(t, first); !r.Interrupted {
@@ -266,7 +266,7 @@ func TestADeviceThatVanishesEndsTheReply(t *testing.T) {
 	d.connect(t)
 	until(t, "the seat is held", func() bool { return seat.State().Held })
 
-	playing := say(t, seat.Player(), t.Context(), 30*time.Second)
+	playing := say(t, seat.player, t.Context(), 30*time.Second)
 	<-playing.Started()
 	_ = d.conn.Close()
 	if r := result(t, playing); !r.Interrupted {
@@ -284,17 +284,17 @@ func TestADeviceThatVanishesEndsTheReply(t *testing.T) {
 	}
 
 	// Nobody to play to: at once, and not an error.
-	if r := result(t, say(t, seat.Player(), t.Context(), 30*time.Second)); !r.Interrupted || r.Err != nil {
+	if r := result(t, say(t, seat.player, t.Context(), 30*time.Second)); !r.Interrupted || r.Err != nil {
 		t.Fatalf("with no device = %+v", r)
 	}
-	if kind := seat.Player().SinkKind(); kind != audio.SinkNone {
+	if kind := seat.player.SinkKind(); kind != audio.SinkNone {
 		t.Fatalf("sink = %q", kind)
 	}
 
 	// It comes back, and has its microphone and the next reply.
 	d.connect(t)
 	until(t, "the microphone is open again", d.micOpen)
-	if r := result(t, say(t, seat.Player(), t.Context(), 200*time.Millisecond)); r.Err != nil || r.Interrupted {
+	if r := result(t, say(t, seat.player, t.Context(), 200*time.Millisecond)); r.Err != nil || r.Interrupted {
 		t.Fatalf("after coming back = %+v", r)
 	}
 }
@@ -308,7 +308,7 @@ func TestADeviceThatStopsAnsweringIsCutOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "the seat is held", func() bool { return seat.State().Held })
-	playing := say(t, seat.Player(), t.Context(), 200*time.Millisecond)
+	playing := say(t, seat.player, t.Context(), 200*time.Millisecond)
 	if r := result(t, playing); !r.Interrupted {
 		t.Fatalf("result = %+v", r)
 	}
@@ -320,7 +320,7 @@ func TestAFailureOnTheDeviceIsTheSoundsError(t *testing.T) {
 	conn := dial(t)
 	_ = conn.Send(agentlink.Request{Method: agentlink.MethodSound, Protocol: agentlink.Protocol, Client: "x"})
 	until(t, "the seat is held", func() bool { return seat.State().Held })
-	playing := say(t, seat.Player(), t.Context(), 200*time.Millisecond)
+	playing := say(t, seat.player, t.Context(), 200*time.Millisecond)
 	for {
 		if e, ok := conn.Next(); !ok || e.Event == agentlink.EventPlay {
 			break
@@ -337,7 +337,7 @@ func TestTheNewestDeviceHasTheSound(t *testing.T) {
 	laptop, phone := newDeviceUnderTest(t, "laptop", nil), newDeviceUnderTest(t, "phone", nil)
 	laptop.connect(t)
 	until(t, "the laptop listens", laptop.micOpen)
-	playing := say(t, seat.Player(), t.Context(), 10*time.Second)
+	playing := say(t, seat.player, t.Context(), 10*time.Second)
 	<-playing.Started()
 
 	phone.connect(t)
@@ -405,12 +405,12 @@ func TestATypedConversationRefusesSound(t *testing.T) {
 
 func TestTheVolumeIsTheDevicesTimesTheConversations(t *testing.T) {
 	seat := serving(t, reportGrace)
-	seat.Player().SetVolume(0.5)
+	seat.player.SetVolume(0.5)
 	d := newDeviceUnderTest(t, "laptop", nil)
 	d.volume = 0.5
 	d.connect(t)
 	until(t, "the first volume", func() bool { return d.player.Volume() == 0.25 })
-	seat.Player().SetVolume(2)
+	seat.player.SetVolume(2)
 	until(t, "a change", func() bool { return d.player.Volume() == 1 })
 }
 
@@ -463,7 +463,7 @@ func TestTheMicrophoneIsHeardAsALocalOneIs(t *testing.T) {
 	}
 
 	// Heard through its own speech too: it removes the echo.
-	playing := say(t, seat.Player(), t.Context(), 5*time.Second)
+	playing := say(t, seat.player, t.Context(), 5*time.Second)
 	<-playing.Started()
 	d.capture.Feed(voiceAt16k(40*time.Millisecond), time.Now())
 	if got := level(t, seat, frames); got < 0.2 {
@@ -479,7 +479,7 @@ func TestADeviceThatHearsItselfIsNotListenedToWhileItSpeaks(t *testing.T) {
 	d.connect(t)
 	until(t, "the microphone is open", d.micOpen)
 
-	playing := say(t, seat.Player(), t.Context(), 300*time.Millisecond)
+	playing := say(t, seat.player, t.Context(), 300*time.Millisecond)
 	<-playing.Started()
 	d.capture.Feed(voiceAt16k(40*time.Millisecond), time.Now())
 	if got := level(t, seat, frames); got != 0 {
@@ -584,7 +584,7 @@ func TestADeviceIsSentLittleMoreThanItNeeds(t *testing.T) {
 	if _, err := seat.take(agentlink.Request{Client: "a"}, to); err != nil {
 		t.Fatal(err)
 	}
-	say(t, seat.Player(), t.Context(), 30*time.Second)
+	say(t, seat.player, t.Context(), 30*time.Second)
 	time.Sleep(500 * time.Millisecond)
 	if got, _ := to.sent(); got < sendAhead || got > sendAhead+time.Second {
 		t.Fatalf("%v of sound was sent in half a second", got)
@@ -623,7 +623,7 @@ func TestARevokedReplyIsSilenced(t *testing.T) {
 	until(t, "the seat is held", func() bool { return seat.State().Held })
 	fence, boundary := &revocable{gone: make(chan struct{})}, &audio.FirstRenderBoundary{}
 	ctx := audio.WithPlaybackAttempt(t.Context(), audio.PlaybackAttempt{ID: "reply", CaptureEpoch: 7, Fence: fence, Render: boundary})
-	playing := say(t, seat.Player(), ctx, 10*time.Second)
+	playing := say(t, seat.player, ctx, 10*time.Second)
 	<-playing.Started()
 	if _, rendered := boundary.FirstRender(); !rendered {
 		t.Fatal("nothing marks when the reply was first heard")
@@ -650,14 +650,14 @@ func TestAStalledVoiceFailsBeforeItIsHeard(t *testing.T) {
 	stream.SetStallBudgets(100*time.Millisecond, 100*time.Millisecond)
 	_ = stream.SetSampleRate(testRate)
 	_ = stream.Write(tone(time.Second))
-	if _, err := seat.Player().PlayStream(t.Context(), stream); !errors.Is(err, audio.ErrStreamStalled) {
+	if _, err := seat.player.PlayStream(t.Context(), stream); !errors.Is(err, audio.ErrStreamStalled) {
 		t.Fatalf("err = %v", err)
 	}
 	if !d.heardLast().IsZero() {
 		t.Fatal("half a sentence was heard")
 	}
 	// The next one plays.
-	if r := result(t, say(t, seat.Player(), t.Context(), 200*time.Millisecond)); r.Err != nil || r.Interrupted {
+	if r := result(t, say(t, seat.player, t.Context(), 200*time.Millisecond)); r.Err != nil || r.Interrupted {
 		t.Fatalf("after a failure = %+v", r)
 	}
 }
@@ -672,7 +672,7 @@ func TestAStreamedVoiceIsHeardBeforeItIsFinished(t *testing.T) {
 	stream.SetIncremental(true)
 	_ = stream.SetSampleRate(testRate)
 	_ = stream.Write(tone(400 * time.Millisecond))
-	playing, err := seat.Player().PlayStream(t.Context(), stream)
+	playing, err := seat.player.PlayStream(t.Context(), stream)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -700,7 +700,7 @@ func TestADeviceSaysWhatDoesNotWork(t *testing.T) {
 		t.Fatal("nobody was told")
 	}
 	// It can still be spoken to.
-	if r := result(t, say(t, seat.Player(), t.Context(), 100*time.Millisecond)); r.Err != nil || r.Interrupted {
+	if r := result(t, say(t, seat.player, t.Context(), 100*time.Millisecond)); r.Err != nil || r.Interrupted {
 		t.Fatalf("result = %+v", r)
 	}
 }
