@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/qwen"
@@ -35,15 +36,23 @@ const (
 	maxSocketBytes = 100
 )
 
-// supervise runs the server and kills it when stdin closes, which happens
-// however Obey Voice ends: Ctrl-C, a crash or a force quit. Without it a dead
-// render would leave the model's 25 GB in memory.
+// supervise runs the server and kills it when nobody holds the write end of its
+// stdin any more, which happens however Obey Voice ends: Ctrl-C, a crash or a
+// force quit. Without it a dead render would leave the model's 25 GB in memory.
+// Each line it reads is a new user, confirmed with a file: one that arrives as
+// the last leaves gets no answer. The log stays after a crash for the users to read.
 const supervise = `exec 3<&0
 "$@" </dev/null 3<&- &
 server=$!
-(cat <&3 >/dev/null; kill -9 "$server" 2>/dev/null; rm -f s log; rmdir "$PWD" 2>/dev/null) &
+(while read -r user <&3; do : >"in.$user"; done; rm -f log; kill -9 "$server") 2>/dev/null &
+watcher=$!
 exec 3<&-
-wait "$server"`
+wait "$server"
+code=$?
+kill "$watcher" 2>/dev/null
+rm -f s users in.*
+rmdir "$PWD" 2>/dev/null
+exit "$code"`
 
 // Options says which server binary to run and which model it loads.
 type Options struct {
@@ -53,8 +62,6 @@ type Options struct {
 	ModelID        string
 	Family         string
 	SessionOptions []string
-	// Streaming makes the server send audio while it generates.
-	Streaming bool
 	// Offloaded means part of the model runs on the CPU, which makes speech
 	// slower than it plays.
 	Offloaded bool
@@ -66,9 +73,10 @@ func Drama3Options(ctx context.Context, modelsDir string) (Options, error) {
 	if runtime.GOOS == "windows" {
 		return Options{}, errors.New("drama-3 does not run on Windows yet")
 	}
+	binary, model := drama3Paths(modelsDir)
 	o := Options{
-		Binary:  filepath.Join(modelsDir, EngineSubdir, "bin", "audiocpp_server"),
-		Model:   filepath.Join(modelsDir, Drama3Subdir, Drama3File),
+		Binary:  binary,
+		Model:   model,
 		ModelID: "drama-3",
 		Family:  "fish_drama3",
 	}
@@ -131,87 +139,115 @@ func drama3Placement(d Device) ([]string, error) {
 		"fish_drama3.codec_window_frames=32"), nil
 }
 
-// Server is one running audiocpp_server, reachable only through a socket in a
-// directory private to this user.
+// JoinDrama3 connects to the Drama 3 engine every Obey Voice process shares,
+// starting it for the first one.
+func JoinDrama3(ctx context.Context, modelsDir string) (*Server, error) {
+	binary, model := drama3Paths(modelsDir)
+	return Join(ctx, binary, model, func(ctx context.Context) (Options, error) {
+		return Drama3Options(ctx, modelsDir)
+	})
+}
+
+func drama3Paths(modelsDir string) (binary, model string) {
+	return filepath.Join(modelsDir, EngineSubdir, "bin", "audiocpp_server"),
+		filepath.Join(modelsDir, Drama3Subdir, Drama3File)
+}
+
+// Server is one user's hold on a running audiocpp_server, reachable only
+// through a socket in a directory private to this account.
 type Server struct {
-	Client  *http.Client
-	dir     string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	err     error  // set before done closes
-	lastLog string // set before done closes
+	Client *http.Client
+	// Offloaded is the option the engine was started with.
+	Offloaded bool
+
+	dir, state string
+	users      *os.File // holding it keeps the engine alive
+	left       chan struct{}
+	leave      func()
+	done       chan struct{}
+	lastLog    string // set before done closes
 }
 
 // BaseURL is what requests made with Server.Client are addressed to.
 const BaseURL = "http://audiocpp"
 
-// Start launches the server and waits until the model is loaded. There is no
+func newServer(dir string, users *os.File) *Server {
+	s := &Server{dir: dir, users: users, left: make(chan struct{}), done: make(chan struct{})}
+	s.leave = sync.OnceFunc(func() {
+		close(s.left)
+		s.Client.CloseIdleConnections()
+		s.users.Close()
+	})
+	s.Client = &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(dir, "s"))
+		},
+	}}
+	go func() {
+		for {
+			select {
+			case <-s.left:
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			if ended(filepath.Join(dir, usersFile)) {
+				s.lastLog = s.logTail()
+				close(s.done)
+				return
+			}
+		}
+	}()
+	return s
+}
+
+// launch starts the server and waits until the model is loaded. There is no
 // time limit: loading 25 GB from a slow disk is slow, not stuck. ctx cancels
-// the wait; Close ends the server.
-func Start(ctx context.Context, o Options) (*Server, error) {
+// the wait.
+func launch(ctx context.Context, o Options) (*Server, error) {
 	dir, err := socketDir()
 	if err != nil {
 		return nil, err
 	}
-	socket := filepath.Join(dir, "s")
-	logFile, err := os.Create(filepath.Join(dir, "log"))
-	if err != nil {
+	fail := func(err error) (*Server, error) {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("start audio.cpp: %w", err)
 	}
+	logFile, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		return fail(err)
+	}
 	defer logFile.Close()
 
-	mode := "offline"
-	if o.Streaming {
-		mode = "streaming"
-	}
 	args := []string{
-		"--host", "unix:" + socket, "--backend", o.Device.Backend,
+		"--host", "unix:" + filepath.Join(dir, "s"), "--backend", o.Device.Backend,
 		"--device", strconv.Itoa(o.Device.Index), "--no-ui",
 		// The engine's default is 4. Half leaves out hyperthreads and the desktop.
 		"--threads", strconv.Itoa(max(4, runtime.NumCPU()/2)),
 		"--model", o.Model, "--family", o.Family, "--model-id", o.ModelID,
-		"--task", "tts", "--mode", mode,
+		"--task", "tts", "--mode", "streaming",
 	}
 	for _, option := range o.SessionOptions {
 		args = append(args, "--session-option", option)
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(runCtx, "/bin/sh", append([]string{"-c", supervise, "sh", o.Binary}, args...)...)
+	stdin, users, err := makeUsers(filepath.Join(dir, usersFile))
+	if err != nil {
+		return fail(err)
+	}
+	// The engine outlives this process when another one is using it.
+	cmd := exec.CommandContext(context.Background(), "/bin/sh", append([]string{"-c", supervise, "sh", o.Binary}, args...)...)
 	qwen.ConfigureWorkerCommand(cmd)
 	cmd.Dir = dir
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	// The kernel closes lifeline if this process dies, and supervise is reading
-	// the other end.
-	stdin, lifeline, err := os.Pipe()
-	if err != nil {
-		cancel()
-		os.RemoveAll(dir)
-		return nil, fmt.Errorf("start audio.cpp: %w", err)
-	}
-	cmd.Stdin = stdin
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, logFile, logFile
 	err = cmd.Start()
 	stdin.Close()
 	if err != nil {
-		lifeline.Close()
-		cancel()
-		os.RemoveAll(dir)
-		return nil, fmt.Errorf("start audio.cpp: %w", err)
+		users.Close()
+		return fail(err)
 	}
+	go func() { _ = cmd.Wait() }()
 
-	s := &Server{dir: dir, cancel: cancel, done: make(chan struct{})}
-	s.Client = &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		},
-	}}
-	go func() {
-		s.err = cmd.Wait()
-		s.lastLog = s.logTail() // before lifeline closes: supervise then deletes it
-		lifeline.Close()
-		close(s.done)
-	}()
-
+	s := newServer(dir, users)
+	s.Offloaded = o.Offloaded
 	for !s.healthy(ctx) {
 		select {
 		case <-ctx.Done():
@@ -242,10 +278,12 @@ func (s *Server) healthy(ctx context.Context) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// Running reports whether the server process is still alive.
+// Running reports whether this user can still make requests.
 func (s *Server) Running() bool {
 	select {
 	case <-s.done:
+		return false
+	case <-s.left:
 		return false
 	default:
 		return true
@@ -255,16 +293,22 @@ func (s *Server) Running() bool {
 // Explain adds the server's own last words to a request error when the server
 // has died, because the transport only knows that the socket closed.
 func (s *Server) Explain(err error) error {
+	wait := 500 * time.Millisecond
+	if conn, dialErr := net.Dial("unix", filepath.Join(s.dir, "s")); dialErr == nil {
+		conn.Close()
+	} else {
+		wait = 10 * time.Second // it is dead: only its last words are missing
+	}
 	select {
 	case <-s.done:
 		return errors.Join(err, s.exitError())
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(wait):
 		return err
 	}
 }
 
 func (s *Server) exitError() error {
-	return fmt.Errorf("audio.cpp exited (%w): %s", cmp.Or(s.err, errors.New("exit status 0")), s.lastLog)
+	return fmt.Errorf("audio.cpp exited: %s", cmp.Or(s.lastLog, "it left no message"))
 }
 
 func (s *Server) logTail() string {
@@ -273,12 +317,14 @@ func (s *Server) logTail() string {
 	return strings.TrimSpace(string(raw))
 }
 
-// Close stops the server, frees its memory and removes its socket.
+// Close leaves the engine. The last user out ends it and frees its memory.
 func (s *Server) Close() {
-	s.cancel()
-	<-s.done
-	s.Client.CloseIdleConnections()
-	os.RemoveAll(s.dir)
+	s.leave()
+	select {
+	case <-s.done:
+		os.RemoveAll(s.dir) // a crashed engine's log
+	default:
+	}
 }
 
 // socketDir makes a directory only this user can enter. A Unix socket path is
