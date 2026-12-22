@@ -120,6 +120,31 @@ type Request struct {
 	Enabled  bool            `json:"enabled,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
 	Image    []byte          `json:"image,omitempty"`
+
+	// Sound, on the connection that carries it (MethodSound, MethodSoundMic
+	// and MethodSoundPlayed). Samples are S16LE mono at 16 kHz.
+	EchoRemoved bool `json:"echo_removed,omitempty"`
+	// Client is the device's own name for itself, the same each time it
+	// connects. Resume asks for a seat it was cut off from, and does not
+	// take one another device has taken since.
+	Client string `json:"client,omitempty"`
+	Resume bool   `json:"resume,omitempty"`
+	PCM    []byte `json:"pcm,omitempty"`
+	// At is when the last of PCM was heard, in milliseconds on a clock of
+	// the device's own that only goes forward.
+	At int64 `json:"at,omitempty"`
+	// Raw and Residual are PCM before echo removal and after its first
+	// stage, sent around the device's own speech: what the start of an
+	// interruption is recovered from.
+	Raw      []byte `json:"raw,omitempty"`
+	Residual []byte `json:"residual,omitempty"`
+	// Gain is how much PCM was amplified, 1 when absent. NearEnd says the
+	// person is heard through the device's own speech.
+	Gain      float64 `json:"gain,omitempty"`
+	NearEnd   bool    `json:"near_end,omitempty"`
+	ID        uint64  `json:"id,omitempty"`
+	What      string  `json:"what,omitempty"`
+	Underruns int     `json:"underruns,omitempty"`
 }
 
 // Event is one line from the agent.

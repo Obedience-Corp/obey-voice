@@ -43,6 +43,7 @@ type Server struct {
 	// attaches after it.
 	ended []byte
 	told  bool
+	sound Sound
 }
 
 // Listen starts serving the product named by slug. There is one agent for a
@@ -265,6 +266,12 @@ func (s *Server) recount(terminalGone bool) {
 
 func (s *Server) serve(c *client) {
 	c.queue(event(EventHello, Hello{Protocol: Protocol, Name: s.name, PID: os.Getpid()}))
+	var seat Seated
+	defer func() {
+		if seat != nil {
+			seat.Leave()
+		}
+	}()
 	scan := bufio.NewScanner(c.conn)
 	scan.Buffer(make([]byte, 1<<16), LineLimit)
 	for scan.Scan() {
@@ -301,6 +308,23 @@ func (s *Server) serve(c *client) {
 				s.chat.Send(tui.AttachMsg{Width: r.W, Height: r.H, Profile: r.Profile, Graphics: r.Graphics, CellWidth: r.CellW, CellHeight: r.CellH})
 			} else {
 				s.recount(false)
+			}
+		case MethodSound:
+			if r.Protocol != Protocol {
+				c.queue(event(EventError, fmt.Sprintf("this speaks protocol %d and the agent speaks %d", r.Protocol, Protocol)))
+				return
+			}
+			if seat != nil {
+				seat.Leave()
+			}
+			seat = s.takeSeat(c, r)
+		case MethodSoundMic:
+			if seat != nil {
+				seat.Mic(r)
+			}
+		case MethodSoundPlayed:
+			if seat != nil {
+				seat.Played(r)
 			}
 		case MethodStop:
 			s.chat.Send(tui.ShutdownMsg())
@@ -357,6 +381,7 @@ type client struct {
 	mu        sync.Mutex
 	wake      chan struct{}
 	lines     [][]byte
+	sound     []soundLine
 	nextFrame []byte
 	nextState []byte
 	closed    bool
@@ -406,6 +431,11 @@ func (c *client) write() {
 			closed := c.closed
 			lines := c.lines
 			c.lines = nil
+			// One at a time: a sound may be stopped while it is written.
+			if len(c.sound) > 0 {
+				lines = append(lines, c.sound[0].line)
+				c.sound = c.sound[1:]
+			}
 			if closed {
 				// Only what must arrive: a refusal, or that the person left.
 				c.nextState, c.nextFrame = nil, nil

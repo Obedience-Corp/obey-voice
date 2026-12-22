@@ -429,6 +429,10 @@ type Config struct {
 	RuntimeEnvOmitDate  bool           `mapstructure:"-"`
 	RuntimeEnvOmitBrain bool           `mapstructure:"-"`
 
+	// RuntimeRemoteSound says the conversation's microphone and speaker are
+	// those of a connected device, not this computer's. Runtime only.
+	RuntimeRemoteSound bool `mapstructure:"-"`
+
 	// IsWorker marks the config WorkerBrainConfig hands to a spawned worker,
 	// so a brain can tell a background job from the live conversation.
 	// Runtime only, never persisted.

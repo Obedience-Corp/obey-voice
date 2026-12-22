@@ -98,6 +98,10 @@ type Options struct {
 	// Capture replaces the local microphone. Same reasoning: serve substitutes a
 	// network ingress for a capture device, so the seam is demonstrated, not
 	// speculative.
+	//
+	// One that is also an audio.FrameSource is listened to as the local
+	// microphone would be: New builds speech recognition on it when none is
+	// injected.
 	Capture pipeline.CaptureMonitor
 
 	// Worker replaces the async job brain New would construct from
@@ -433,14 +437,17 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 			}
 		}
 
-		var localCapture *audio.Capture
+		// frames is what speech recognition reads: the local microphone, or an
+		// injected one that delivers frames.
+		var frames audio.FrameSource
 		if opts.Capture != nil {
 			// The host owns injected capture lifetime; New must neither start a
 			// device nor stop the source during cleanup.
 			p.Capture = opts.Capture
+			frames, _ = opts.Capture.(audio.FrameSource)
 		} else {
 			stage("Opening the microphone")
-			localCapture = audio.NewCaptureWithDevice(cfg.InputDevice)
+			localCapture := audio.NewCaptureWithDevice(cfg.InputDevice)
 			// Every TUI entry point into the conversation goes through
 			// tui.Run, which redirects file descriptor 2 into the diagnostics
 			// log; the headless paths own stderr outright.
@@ -454,6 +461,7 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 			}
 			cleanups = append(cleanups, localCapture.Stop)
 			p.Capture = localCapture
+			frames = localCapture
 		}
 
 		if !opts.Silent && frontend != nil {
@@ -505,12 +513,10 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 			p.Input = opts.Input
 		} else if opts.InputFactory != nil {
 			var source audio.FrameSource
-			if localCapture != nil {
-				endable := audio.NewFinalizable(localCapture)
+			if frames != nil {
+				endable := audio.NewFinalizable(frames)
 				source = endable
 				p.Utterance = endable
-			} else {
-				source, _ = opts.Capture.(audio.FrameSource)
 			}
 			if source == nil {
 				cleanup()
@@ -525,15 +531,15 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 		} else if opts.STT != nil {
 			p.STT = opts.STT
 		} else {
-			if localCapture == nil {
+			if frames == nil {
 				cleanup()
-				return nil, nil, fmt.Errorf("voiceagent: an injected Capture requires an injected STT provider")
+				return nil, nil, fmt.Errorf("voiceagent: an injected Capture that is not an audio.FrameSource requires an injected STT provider")
 			}
 			stage("Loading speech recognition")
 			// The recogniser reads the microphone through a wrapper the
 			// pipeline can finalize, so a talk key can end a turn the way
 			// serve's voice_end ends a network one.
-			endable := audio.NewFinalizable(localCapture)
+			endable := audio.NewFinalizable(frames)
 			sttProvider, sttCleanup, err := stt.NewProvider(withAcousticNames(cfg, nameGate, logf), endable, sttVAD)
 			if err != nil {
 				cleanup()
