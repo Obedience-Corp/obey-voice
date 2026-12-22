@@ -35,7 +35,7 @@ func (a App) onSettingsDone(msg settingsDoneMsg) (tea.Model, tea.Cmd) {
 	// a quick return can misclassify a paused voice turn as session shutdown.
 	voiceChanged := a.settingsVoiceState != voiceSettingsState(a.cfg)
 	a.settingsVoiceState = ""
-	if target == screenConversation && a.runtime != nil && a.runtime.Voice && a.cfg != nil &&
+	if target == screenConversation && a.runtime != nil && a.runtime.Voice && a.cfg != nil && !soundElsewhere() &&
 		a.cfg.InputDevice != a.runtime.InputDevice {
 		a.conversation.setStatus("Switching microphone…", false)
 		return a, switchMicrophone(a.runCtx, a.runtime, a.cfg.InputDevice, resumeVoice, voiceChanged)

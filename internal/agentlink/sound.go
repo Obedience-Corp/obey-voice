@@ -6,7 +6,7 @@ import "errors"
 // them on a connection of their own, so that a large picture never delays
 // the voice. One connection at a time holds them, the audio seat.
 //
-//	device -> conversation: sound, sound_mic, sound_played
+//	device -> conversation: sound, sound_mic, sound_played, sound_notice
 //	conversation -> device: seat, play, stop, volume, seat_lost
 //
 // The bare names "audio" and "mic" are already the desktop app's switches for
@@ -22,6 +22,9 @@ const (
 	// MethodSoundPlayed reports on a sound: ID, What, Underruns, and Text saying
 	// why one failed.
 	MethodSoundPlayed = "sound_played"
+	// MethodSoundNotice is something wrong with the device's sound, in Text,
+	// for the person to read in the chat.
+	MethodSoundNotice = "sound_notice"
 )
 
 const (
@@ -73,6 +76,7 @@ type Sound interface {
 type Seated interface {
 	Mic(Request)
 	Played(Request)
+	Notice(text string)
 	Leave()
 }
 

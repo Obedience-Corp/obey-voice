@@ -1,0 +1,76 @@
+//go:build !integration
+
+package cmd
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/linksound"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
+
+// lender is this computer's microphone and speaker: linksound.Device.
+type lender interface {
+	Run(context.Context, *agentlink.Conn) error
+	Close() error
+}
+
+// thisSound is the microphone and speaker of the computer the person is at,
+// or files in their place for a test or a demo.
+func thisSound() (lender, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	// Each window is a device of its own: two on one computer contend for a
+	// conversation's sound as two computers would.
+	name := rand.Text()
+	if connectSoundScript != "" {
+		return linksound.NewScripted(cfg, name, connectSoundScript, connectSoundOut)
+	}
+	return linksound.NewDevice(cfg, name)
+}
+
+const (
+	soundRedialFirst = 250 * time.Millisecond
+	soundRedialMax   = 5 * time.Second
+	// soundHeld is how long a connection has to last for the next to be
+	// tried at once.
+	soundHeld = 10 * time.Second
+)
+
+// lendSound gives the conversation this computer's microphone and speaker
+// until ctx ends, again after each lost connection. It ends when another
+// window has taken the sound, which it does not take back, and when the
+// conversation is typed only or over. dial's *agentlink.Final is an error
+// that trying again will not change.
+func lendSound(ctx context.Context, sound lender, dial func(context.Context) (*agentlink.Conn, error)) {
+	wait := soundRedialFirst
+	for ctx.Err() == nil {
+		began := time.Now()
+		conn, err := dial(ctx)
+		if err == nil {
+			err = sound.Run(ctx, conn)
+			if !errors.Is(err, linksound.ErrGone) {
+				return
+			}
+		} else if _, final := errors.AsType[*agentlink.Final](err); final {
+			return
+		}
+		if time.Since(began) > soundHeld {
+			wait = soundRedialFirst
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, soundRedialMax)
+	}
+}
+
+var connectSoundScript, connectSoundOut string

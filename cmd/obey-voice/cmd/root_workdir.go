@@ -20,6 +20,8 @@ var resolvedWorkDirSource string
 // loaded config, so every brain the CLI builds grounds itself in the same
 // folder no matter what the cwd is by the time it is built.
 //
+// It also marks a config whose conversation has its sound on another device.
+//
 // A stamped config reads as an explicit setting afterwards, which is why the
 // surfaces that report provenance (paths, doctor, serve's banner) resolve it
 // before or without the stamp rather than from a config that has been through
@@ -28,6 +30,9 @@ func stampWorkDir(cfg *config.Config) {
 	if cfg != nil && resolvedWorkDir != "" {
 		cfg.WorkDir = resolvedWorkDir
 		cfg.WorkDirSource = resolvedWorkDirSource
+	}
+	if cfg != nil {
+		cfg.RuntimeRemoteSound = conversationSound != nil
 	}
 }
 

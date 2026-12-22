@@ -760,7 +760,7 @@ func startPipeline(_ *config.Config, resumeSession *session.Session) error {
 // cannot be expressed as voiceagent.Options, that is the library's problem to
 // fix, not the CLI's to work around.
 func buildPipeline(ctx context.Context, cfg *config.Config, bus *events.Bus, text, silent bool, liveTTS *voiceagent.LiveTTSManager, stage func(string)) (*pipeline.Pipeline, func(), error) {
-	agent, cleanup, err := voiceagent.New(ctx, voiceagent.Options{
+	opts := voiceagent.Options{
 		Config:   cfg,
 		Events:   bus,
 		TextOnly: text,
@@ -772,7 +772,9 @@ func buildPipeline(ctx context.Context, cfg *config.Config, bus *events.Bus, tex
 		// gate (saying so) where the library would refuse to start.
 		ExternalAddressing: true,
 		Logf:               func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
-	})
+	}
+	connectSound(&opts, cfg)
+	agent, cleanup, err := voiceagent.New(ctx, opts)
 	if err != nil {
 		return nil, nil, err
 	}

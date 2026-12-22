@@ -326,6 +326,10 @@ func (s *Server) serve(c *client) {
 			if seat != nil {
 				seat.Played(r)
 			}
+		case MethodSoundNotice:
+			if seat != nil {
+				seat.Notice(r.Text)
+			}
 		case MethodStop:
 			s.chat.Send(tui.ShutdownMsg())
 		case MethodDetach:

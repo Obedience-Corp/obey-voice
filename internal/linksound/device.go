@@ -38,8 +38,6 @@ var ErrGone = errors.New("the connection to the conversation ended")
 // elsewhere. The microphone is open only while the conversation has said this
 // device has its sound.
 type Device struct {
-	// Notice is told, in words for the person, what does not work. May be nil.
-	Notice func(string)
 	// Trace is told what happens, for tests and demos. May be nil.
 	Trace func(what string, id uint64)
 
@@ -150,7 +148,8 @@ func (d *Device) Run(ctx context.Context, conn *agentlink.Conn) error {
 			}
 			d.discardWaiting()
 			if err := d.openMic(ctx); err != nil {
-				d.notice(fmt.Sprintf("This computer's microphone could not be opened (%v). You can still type and listen.", err))
+				d.trace("mic failed", 0)
+				_ = conn.Send(agentlink.Request{Method: agentlink.MethodSoundNotice, Text: fmt.Sprintf("The microphone of the computer you are at could not be opened (%v). You can still type and listen.", err)})
 				continue
 			}
 			open = true
@@ -187,12 +186,6 @@ func (d *Device) setVolume(data []byte) {
 	var s agentlink.Seat
 	if json.Unmarshal(data, &s) == nil {
 		d.player.SetVolume(d.volume * s.Volume)
-	}
-}
-
-func (d *Device) notice(text string) {
-	if d.Notice != nil {
-		d.Notice(text)
 	}
 }
 

@@ -512,9 +512,11 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 		if opts.Input != nil {
 			p.Input = opts.Input
 		} else if opts.InputFactory != nil {
-			var source audio.FrameSource
-			if frames != nil {
-				endable := audio.NewFinalizable(frames)
+			source := frames
+			// A host's own source is passed on as it is: ending an utterance
+			// early is the host's business there.
+			if capture, ok := frames.(*audio.Capture); ok {
+				endable := audio.NewFinalizable(capture)
 				source = endable
 				p.Utterance = endable
 			}

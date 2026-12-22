@@ -18,6 +18,10 @@ func (m settingsModel) inputRows() []settingRow {
 		applies: "applies when returning to the conversation",
 		help:    "Which microphone it listens to.",
 	}
+	if soundElsewhere() {
+		row.disabled, row.reason = true, soundElsewhereReason
+		return []settingRow{row}
+	}
 	if m.devicesLoading {
 		row.disabled = true
 		row.reason = "Discovering audio devices…"
@@ -37,7 +41,9 @@ func (m settingsModel) outputRows() []settingRow {
 		applies: appliesNextConversation,
 		help:    "Which loudspeaker it comes out of. Previews use it now.",
 	}
-	if m.devicesLoading {
+	if soundElsewhere() {
+		speaker.disabled, speaker.reason = true, soundElsewhereReason
+	} else if m.devicesLoading {
 		speaker.disabled = true
 		speaker.reason = "Discovering audio devices…"
 	} else {

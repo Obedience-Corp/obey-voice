@@ -11,8 +11,10 @@ package linksound
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
@@ -33,7 +35,8 @@ const (
 	// taken to be how this network is: slow to answer is better than deaf.
 	relearnAfter = 10 * time.Second
 	// maxPiece is the most microphone sound one line may carry.
-	maxPiece = 2 * audio.SampleRate
+	maxPiece  = 2 * audio.SampleRate
+	maxNotice = 400 // characters
 	// echoTail is how long a device that does not remove echo is not
 	// listened to after it has finished speaking: its loudspeaker is behind
 	// its report, and the room rings.
@@ -55,14 +58,14 @@ type Seat struct {
 	holder *hold
 
 	followMu  sync.Mutex // held while followers are told, so in order
-	followers map[int]func(held bool)
+	followers map[int]Follower
 	nextID    int
 }
 
 func NewSeat() *Seat { return newSeat(reportGrace) }
 
 func newSeat(grace time.Duration) *Seat {
-	s := &Seat{capture: audio.NewFedCapture(), front: &frontend{}, player: newPlayer(grace), followers: make(map[int]func(bool))}
+	s := &Seat{capture: audio.NewFedCapture(), front: &frontend{}, player: newPlayer(grace), followers: make(map[int]Follower)}
 	s.capture.SetFrontend(s.front)
 	return s
 }
@@ -74,22 +77,40 @@ func (s *Seat) Capture() *audio.Capture { return s.capture }
 // Player is the device's loudspeaker.
 func (s *Seat) Player() *Player { return s.player }
 
-// Held says whether a device has the seat.
-func (s *Seat) Held() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.holder != nil
+// State is what has the seat.
+type State struct {
+	// Held is false with no device: nothing is heard or said.
+	Held bool
+	// EchoRemoved is whether the person can be heard over the device's own
+	// speech, and so interrupt it.
+	EchoRemoved bool
 }
 
-// Follow calls told with whether a device has the seat, now and each time
-// that changes, until the returned function is called. told may take its
-// time: it is never waited for.
-func (s *Seat) Follow(told func(held bool)) (stop func()) {
+// Follower is a conversation built on the seat.
+type Follower struct {
+	// Changed is told what has the seat, at first and each time that changes.
+	Changed func(State)
+	// Notice is told, in words for the person, what is wrong with the sound.
+	Notice func(string)
+}
+
+func (s *Seat) State() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.holder == nil {
+		return State{}
+	}
+	return State{Held: true, EchoRemoved: s.holder.echoRemoved}
+}
+
+// Follow tells f until the returned function is called. No device waits for
+// it, so it may take its time.
+func (s *Seat) Follow(f Follower) (stop func()) {
 	s.followMu.Lock()
 	id := s.nextID
 	s.nextID++
-	s.followers[id] = told
-	told(s.Held())
+	s.followers[id] = f
+	f.Changed(s.State())
 	s.followMu.Unlock()
 	return func() {
 		s.followMu.Lock()
@@ -104,9 +125,19 @@ func (s *Seat) changed() {
 		defer s.followMu.Unlock()
 		// As it is by now: a device that came and went at once is told of
 		// as whatever is so in the end.
-		held := s.Held()
-		for _, told := range s.followers {
-			told(held)
+		state := s.State()
+		for _, f := range s.followers {
+			f.Changed(state)
+		}
+	}()
+}
+
+func (s *Seat) notice(text string) {
+	go func() {
+		s.followMu.Lock()
+		defer s.followMu.Unlock()
+		for _, f := range s.followers {
+			f.Notice(text)
 		}
 	}()
 }
@@ -154,6 +185,9 @@ func (s *Seat) take(ask agentlink.Request, link link) (*hold, error) {
 	s.mu.Unlock()
 	if before != nil {
 		before.link.Lost()
+		if before.client != ask.Client {
+			s.notice("The microphone and speaker are now those of the window that was opened last. To have them back in another, connect again there.")
+		}
 	}
 	s.changed()
 	return h, nil
@@ -269,6 +303,22 @@ func (h *hold) late(at int64, now time.Time) bool {
 
 // Played is a report on a sound.
 func (h *hold) Played(r agentlink.Request) { h.seat.player.played(h.link, r) }
+
+// Notice is the device's word on its own microphone or speaker.
+func (h *hold) Notice(text string) {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
+	if runes := []rune(text); len(runes) > maxNotice {
+		text = string(runes[:maxNotice])
+	}
+	if text != "" {
+		h.seat.notice(text)
+	}
+}
 
 // Leave gives the seat up, if it is still this device's.
 func (h *hold) Leave() { h.seat.leave(h) }

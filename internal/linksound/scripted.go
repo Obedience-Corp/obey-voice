@@ -93,7 +93,6 @@ func NewScripted(cfg *config.Config, client, script, dir string) (*Scripted, err
 	s.Device = newDevice(audio.NewFedCapture(), playback.NewVirtualPlayer(s.heard), frontend, client)
 	s.Device.volume = config.PlaybackVolumeOf(cfg)
 	s.Trace = s.note
-	s.Notice = func(text string) { s.note(text, 0) }
 	s.openMic = func(context.Context) error { s.setOpen(true); return nil }
 	s.closeMic = func() { s.setOpen(false) }
 	s.ended.Go(s.hear)

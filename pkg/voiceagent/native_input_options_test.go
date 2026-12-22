@@ -96,3 +96,23 @@ func TestNewFinalizedInputFactoryFailureAndCaptureBoundary(t *testing.T) {
 		}
 	}
 }
+
+// A capture fed by a connected device is a microphone in every way: a talk
+// key can end its turn.
+func TestNewTreatsAFedCaptureAsAMicrophone(t *testing.T) {
+	var got audio.FrameSource
+	agent, cleanup, err := New(t.Context(), Options{
+		Config: &config.Config{}, Events: events.NewBus(), Brain: &stubBrain{}, Worker: &stubBrain{}, Capture: audio.NewFedCapture(), Silent: true,
+		InputFactory: func(source audio.FrameSource, _ *audio.VAD) (utterance.Provider, error) {
+			got = source
+			return &fixtureInput{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if _, ok := got.(*audio.Finalizable); !ok || agent.Utterance == nil {
+		t.Fatalf("source = %T, utterance = %v", got, agent.Utterance)
+	}
+}
