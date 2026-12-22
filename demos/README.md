@@ -1,5 +1,17 @@
 # Demos
 
+## add-voice.gif — a new Drama 3 voice from the Personas form
+
+`just demo-add-voice` records choosing a microphone and a script, reading it
+aloud, checking the words, and naming the voice. It is the real Personas form
+with a simulated microphone, recogniser and speaker and a throwaway voice
+folder, so nothing is recorded or played.
+
+![Adding a voice](add-voice.gif)
+
+See [Add a voice](../docs/narration.md#add-a-voice). The reproducible source is
+`add-voice.tape`.
+
 ## chat-images.gif — image and GIF attachments
 
 `just demo-chat-images` records image-path paste, bitmap import, removable draft

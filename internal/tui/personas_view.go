@@ -26,7 +26,12 @@ func (m personasModel) View() string {
 		b.WriteString("\n")
 	}
 
-	if m.formMode != "" {
+	if m.addVoice.active() {
+		for _, line := range m.addVoice.lines(m.formBoxWidth()) {
+			b.WriteString(ansi.Truncate(line, width, "…"))
+			b.WriteString("\n")
+		}
+	} else if m.formMode != "" {
 		// Keep the active field and footer reachable as optional audio fields expand.
 		for _, line := range m.visibleFormLines() {
 			b.WriteString(ansi.Truncate(line, width, "…"))
@@ -56,8 +61,12 @@ func (m personasModel) View() string {
 	}
 	help := "  ↑/↓ • enter switch • p preview/stop • x enable/disable • e edit • n create • m model • d delete • esc back"
 	switch {
+	case m.addVoice.active():
+		help = m.addVoice.help()
 	case m.formMode != "" && m.promptOpen:
 		help = "  esc NORMAL • :w back to form • :wq save • ctrl+j save • :q discard"
+	case m.formMode != "" && m.formRow == formRowVoice && m.canAddVoice():
+		help = "  ↑/↓ move • ←/→ change • a add a voice • p preview/stop • ctrl+j save • esc cancel"
 	case m.formMode != "" && m.formRow == formRowVoice:
 		help = "  ↑/↓ move • ←/→ change • p preview/stop • enter edit prompt • ctrl+j save • esc cancel"
 	case m.formMode != "":

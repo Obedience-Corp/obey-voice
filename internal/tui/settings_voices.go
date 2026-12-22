@@ -22,6 +22,41 @@ func (m *settingsModel) loadVoiceCatalog() tea.Cmd {
 	return func() tea.Msg { return settingsVoicesMsg(fetch()) }
 }
 
+func (m settingsModel) addVoiceRows() []settingRow {
+	if activeTTSProvider(m.cfg) != config.Drama3ProviderName {
+		return nil
+	}
+	return []settingRow{{
+		name: "Add a voice…", kind: rowAction, verb: "start",
+		help: "Copy a voice from a recording: read a short script aloud, or choose an audio file.",
+		run: func(m *settingsModel) tea.Cmd {
+			m.cancelPreview()
+			m.message = ""
+			return m.addVoice.open(m.cfg)
+		},
+	}}
+}
+
+func (m settingsModel) updateAddVoice(msg tea.Msg) (settingsModel, tea.Cmd) {
+	var cmd tea.Cmd
+	var result addVoiceResult
+	m.addVoice, cmd, result = m.addVoice.Update(msg)
+	if result.preview != "" {
+		m.message = "Preparing preview…"
+		return m, m.startSettingsPreview(tts.Voice{Name: result.preview})
+	}
+	if result.closed || result.stopPreview {
+		m.cancelPreview()
+		m.message = ""
+		m.buildVoiceItems()
+		m.clampCursor()
+	}
+	if result.use != "" {
+		return m, m.selectVoice(tts.Voice{Name: result.use})
+	}
+	return m, cmd
+}
+
 // applyVoiceCatalog lands a fetch; a failure keeps the static list and the
 // Voice heading says why.
 func (m *settingsModel) applyVoiceCatalog(msg settingsVoicesMsg) {

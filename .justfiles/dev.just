@@ -105,6 +105,14 @@ demo-chat-images:
     go test -c -o bin/chat-media.test ./internal/tui
     vhs demos/chat-images.tape
 
+# Add a Drama 3 voice from the Personas form, with a simulated microphone.
+[no-cd]
+demo-add-voice:
+    mkdir -p bin
+    go test -c -o bin/add-voice.test ./internal/tui
+    vhs demos/add-voice.tape
+    just _optimize-demo-gif demos/add-voice.gif
+
 # Review the picture panel (/image, copy, save) with a fake clipboard and viewer.
 [no-cd]
 demo-picture-actions:

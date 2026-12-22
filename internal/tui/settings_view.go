@@ -156,6 +156,8 @@ func padRight(s string, width int) string {
 func (m settingsModel) contentLines() []string {
 	var lines []string
 	switch {
+	case m.addVoice.active():
+		lines = m.addVoice.lines(max(min(m.contentWidth()-2, 78), 24))
 	case m.enroll.active:
 		lines = m.enrollOverlayLines()
 	case m.confirmRemoveVoice != "":
@@ -370,6 +372,8 @@ func (m settingsModel) detailLine() string {
 // footerHelp names the keys that apply right now.
 func (m settingsModel) footerHelp() string {
 	switch {
+	case m.addVoice.active():
+		return m.addVoice.help()
 	case m.enroll.active:
 		return "  recording your voice • esc cancel"
 	case m.confirmRemoveVoice != "":

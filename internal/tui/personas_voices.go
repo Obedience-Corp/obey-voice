@@ -5,6 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Obedience-Corp/obey-voice/internal/persona"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
 
@@ -113,6 +115,9 @@ func (m personasModel) selectedVoiceEntry() (tts.Voice, bool) {
 // about the selected voice, or the catalog's own notice.
 func (m personasModel) voiceDetail() string {
 	provider := m.effectiveStackTTSProvider()
+	if m.canAddVoice() {
+		return "a: add a voice from a recording"
+	}
 	if m.voices.loading && liveVoiceCatalogProvider(provider) {
 		return m.voices.note(provider)
 	}
@@ -122,6 +127,31 @@ func (m personasModel) voiceDetail() string {
 		}
 	}
 	return m.voices.notice
+}
+
+// canAddVoice reports whether the form's engine speaks in voices copied from a
+// recording made here.
+func (m personasModel) canAddVoice() bool {
+	return m.audioDraft.value.Mode != persona.AudioNative &&
+		strings.EqualFold(strings.TrimSpace(m.effectiveStackTTSProvider()), config.Drama3ProviderName)
+}
+
+func (m personasModel) updateAddVoice(msg tea.Msg) (personasModel, tea.Cmd) {
+	var cmd tea.Cmd
+	var result addVoiceResult
+	m.addVoice, cmd, result = m.addVoice.Update(msg)
+	switch {
+	case result.preview != "":
+		return m, m.startVoicePreview(m.cfg, persona.TTS{Provider: config.Drama3ProviderName, Voice: result.preview})
+	case result.closed, result.stopPreview:
+		m.preview.cancel()
+		m.message = m.formRowHelp()
+	}
+	if result.use != "" {
+		m.selectedVoice = result.use
+		m.message = "Voice set to " + result.use + " · ctrl+j saves the persona"
+	}
+	return m, cmd
 }
 
 // formInnerWidth is the text budget inside a form box.

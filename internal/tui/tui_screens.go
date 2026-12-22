@@ -140,6 +140,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		a.settings.closePreview()
 		a.settings.cancelObeyCatalog()
 		a.settings.cancelEnroll()
+		a.settings.addVoice.close()
 		a.settings.voices.reset()
 		if target != screenSettings {
 			a.settings.storage.stop()
@@ -147,6 +148,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 	}
 	if a.screen == screenPersonas && target != screenPersonas {
 		a.personas.preview.close()
+		a.personas.addVoice.close()
 		a.personas.cancelAudioSetup()
 		a.personas.cancelBrainModels()
 		if target == screenConversation && a.personasResumeVoice {
@@ -171,6 +173,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		// Replacing the model must not orphan an in-flight preview or player.
 		a.settings.closePreview()
 		a.settings.cancelEnroll()
+		a.settings.addVoice.close()
 		freshWorkers, workerLoadErr := config.LoadWithoutHooks()
 		if workerLoadErr == nil && a.cfg != nil {
 			a.cfg.VoiceWorkers = freshWorkers.VoiceWorkers.Clone()
@@ -265,6 +268,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		// outgoing one's in-flight model scan its cancel instead of
 		// dropping the func on the floor.
 		a.personas.preview.close()
+		a.personas.addVoice.close()
 		a.personas.cancelAudioSetup()
 		a.personas.cancelBrainModels()
 		a.personas.cancelVoiceCatalog()
@@ -400,6 +404,8 @@ func (a App) onQuit(msg quitMsg) (tea.Model, tea.Cmd) {
 	a.personas.preview.close()
 	a.personas.cancelAudioSetup()
 	a.settings.cancelEnroll()
+	a.settings.addVoice.close()
+	a.personas.addVoice.close()
 	a.remote.stop()
 	if err := a.stopMeetingRuntime(); err != nil {
 		a.fatalErr = errors.Join(a.fatalErr, err)

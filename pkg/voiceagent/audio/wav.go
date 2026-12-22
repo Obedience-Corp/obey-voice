@@ -8,7 +8,8 @@ import (
 	"os"
 )
 
-// ReadWAVFloat32 reads a mono 16-bit PCM WAV file into float32 samples.
+// ReadWAVFloat32 reads a WAV as mono float32 samples: 16, 24 or 32-bit PCM, or
+// 32-bit float.
 func ReadWAVFloat32(path string) ([]float32, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -31,7 +32,7 @@ func ReadWAVFloat32(path string) ([]float32, int, error) {
 	}
 
 	var sampleRate int
-	var bitsPerSample uint16
+	var audioFormat, bitsPerSample uint16
 	var channels uint16
 	var data []byte
 
@@ -66,12 +67,12 @@ func ReadWAVFloat32(path string) ([]float32, int, error) {
 			if len(payload) < 16 {
 				return nil, 0, fmt.Errorf("invalid fmt chunk")
 			}
-			audioFormat := binary.LittleEndian.Uint16(payload[0:2])
+			audioFormat = binary.LittleEndian.Uint16(payload[0:2])
 			channels = binary.LittleEndian.Uint16(payload[2:4])
 			sampleRate = int(binary.LittleEndian.Uint32(payload[4:8]))
 			bitsPerSample = binary.LittleEndian.Uint16(payload[14:16])
-			if audioFormat != 1 {
-				return nil, 0, fmt.Errorf("unsupported wav format %d", audioFormat)
+			if audioFormat == wavFormatExtensible && len(payload) >= 26 {
+				audioFormat = binary.LittleEndian.Uint16(payload[24:26])
 			}
 		case "data":
 			data = payload
@@ -90,12 +91,14 @@ func ReadWAVFloat32(path string) ([]float32, int, error) {
 	if channels == 0 {
 		return nil, 0, fmt.Errorf("invalid wav channel count 0")
 	}
-	if bitsPerSample != 16 {
-		return nil, 0, fmt.Errorf("unsupported wav bit depth %d", bitsPerSample)
+	decode, err := wavSampleDecoder(audioFormat, bitsPerSample)
+	if err != nil {
+		return nil, 0, err
 	}
 
-	frameBytes := int(channels) * 2
-	if frameBytes == 0 || len(data)%frameBytes != 0 {
+	sampleBytes := int(bitsPerSample) / 8
+	frameBytes := int(channels) * sampleBytes
+	if len(data)%frameBytes != 0 {
 		return nil, 0, fmt.Errorf("wav data length %d is not a whole number of %d-channel frames", len(data), channels)
 	}
 	frames := len(data) / frameBytes
@@ -103,17 +106,44 @@ func ReadWAVFloat32(path string) ([]float32, int, error) {
 	// Downmix multi-channel captures to mono by averaging so crackle analysis
 	// and fixture loaders can share one reader. Stereo device-output.wav from
 	// the player is the common multi-channel case.
-	scale := 1.0 / float32(math.MaxInt16) / float32(channels)
-	for i := 0; i < frames; i++ {
+	for i := range samples {
 		var sum float32
 		base := i * frameBytes
-		for ch := 0; ch < int(channels); ch++ {
-			s := int16(binary.LittleEndian.Uint16(data[base+ch*2:]))
-			sum += float32(s)
+		for ch := range int(channels) {
+			sum += decode(data[base+ch*sampleBytes:])
 		}
-		samples[i] = sum * scale
+		samples[i] = sum / float32(channels)
 	}
 	return samples, sampleRate, nil
+}
+
+const (
+	wavFormatPCM        = 1
+	wavFormatFloat      = 3
+	wavFormatExtensible = 0xFFFE
+)
+
+// wavSampleDecoder reads one sample of the given format. Field recorders save
+// 24-bit or 32-bit float, whose samples may exceed 1.0.
+func wavSampleDecoder(format, bits uint16) (func([]byte) float32, error) {
+	switch {
+	case format == wavFormatPCM && bits == 16:
+		return func(b []byte) float32 {
+			return float32(int16(binary.LittleEndian.Uint16(b))) / float32(math.MaxInt16)
+		}, nil
+	case format == wavFormatPCM && bits == 24:
+		return func(b []byte) float32 {
+			return float32(int32(uint32(b[0])<<8|uint32(b[1])<<16|uint32(b[2])<<24)) / (1 << 31)
+		}, nil
+	case format == wavFormatPCM && bits == 32:
+		return func(b []byte) float32 { return float32(int32(binary.LittleEndian.Uint32(b))) / (1 << 31) }, nil
+	case format == wavFormatFloat && bits == 32:
+		return func(b []byte) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(b)) }, nil
+	case format != wavFormatPCM && format != wavFormatFloat:
+		return nil, fmt.Errorf("unsupported wav format %d", format)
+	default:
+		return nil, fmt.Errorf("unsupported wav bit depth %d", bits)
+	}
 }
 
 // WriteWAVFloat32 writes mono float32 PCM to a 16-bit PCM WAV file.
