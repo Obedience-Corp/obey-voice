@@ -87,6 +87,18 @@ demo-settings-sidebar: build
     just _optimize-demo-gif demos/settings-sidebar.gif
     ls -lh demos/settings-sidebar.gif
 
+# Two devices with conversations of their own on one computer: pairing, and a
+# cut network coming back. Real host and windows, scripted model, needs tmux.
+# Also writes bin/host-window.mp4.
+demo-host-window: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR -u TMUX \
+        CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor \
+        vhs demos/host-window.tape
+    ls -lh demos/host-window.gif bin/host-window.mp4
+
 # Muse Spark Settings: Model lists the Muse catalog and saves the choice.
 # Stand-in muse with an invented catalog; no inference or audio.
 demo-muse-settings: build

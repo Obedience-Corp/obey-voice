@@ -83,6 +83,8 @@ windows at once, and saves and ends its conversations.
 [Tailscale](https://tailscale.com), use `--bind` with this computer's Tailscale
 address. An address that is not private is refused without `--allow-public`.
 
+If this computer has a firewall, it has to let port 7263 in.
+
 On the local network the host announces itself, so that a device finds it again
 when its address changes. `--no-mdns` turns that off.
 
