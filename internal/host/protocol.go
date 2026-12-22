@@ -31,8 +31,7 @@ type StartRequest struct {
 	Continue bool   `json:"continue,omitempty"`
 	WorkDir  string `json:"work_dir,omitempty"`
 	Persona  string `json:"persona,omitempty"`
-	// Text asks for a conversation without sound, which is the only kind
-	// there is so far.
+	// Text asks for a conversation without sound: typed only.
 	Text bool `json:"text,omitempty"`
 }
 

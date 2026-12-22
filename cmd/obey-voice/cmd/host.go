@@ -128,7 +128,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) error {
 		Command: func(spec host.Spec) *exec.Cmd {
 			cmd := exec.Command(exe, "host", "conversation",
 				"--id", spec.ID, "--socket", spec.Socket, "--device", spec.Device.ID, "--device-name", spec.Device.Name,
-				"--resume", spec.Session, "--work-dir", spec.WorkDir, "--persona", spec.Persona, "--idle", flags.idle.String())
+				"--resume", spec.Session, "--work-dir", spec.WorkDir, "--persona", spec.Persona, "--text="+strconv.FormatBool(spec.Text), "--idle", flags.idle.String())
 			// Ctrl+C here is for the host, which has them end in order.
 			detach(cmd)
 			return cmd

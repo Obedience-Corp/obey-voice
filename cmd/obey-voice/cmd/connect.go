@@ -34,7 +34,9 @@ var connectCmd = &cobra.Command{
 	Short: "Use Obey Voice on another computer, from this one",
 	Long: `Open Obey Voice on another of your computers, in this terminal. It is the app
 as it is there: its conversations, personas, settings, workers and files.
-Typing only, for now: neither computer's microphone or speaker is used.
+You talk to it and hear it at this computer: its microphone and speaker are the
+ones used, chosen in Obey Voice's settings here. With --text you type only, and
+no microphone is opened.
 
 On the other computer, run "obey-voice host". It prints the command to pair
 this one with it, once:
@@ -85,6 +87,12 @@ func init() {
 	flags.BoolVar(&connectWant.Continue, "continue", false, "Open the newest saved conversation")
 	flags.StringVar(&connectWant.WorkDir, "work-dir", "", "Folder on the other computer for the conversation to work in")
 	flags.StringVar(&connectWant.Persona, "persona", "", "Start with this persona")
+	flags.BoolVar(&connectWant.Text, "text", false, "Type only: use neither the microphone nor the speaker")
+	flags.StringVar(&connectSoundScript, "sound-script", "", "For tests and demos: a script of WAV files to hear in place of the microphone")
+	flags.StringVar(&connectSoundOut, "sound-out", "", "With --sound-script: folder for what was heard and played")
+	_ = flags.MarkHidden("sound-script")
+	_ = flags.MarkHidden("sound-out")
+	connectCmd.MarkFlagsRequiredTogether("sound-script", "sound-out")
 	flags.BoolVar(&connectNew, "new", false, "Start a new conversation even if one is waiting for this device")
 	flags.BoolVar(&connectLines, "lines", false, "Debug obey-voice serve line by line, with --token")
 	flags.StringVar(&connectCACert, "ca-cert", "", "With --lines: PEM CA or server certificate to trust in addition to system roots")
@@ -162,22 +170,27 @@ func runConnect(ctx context.Context, out io.Writer, who string) error {
 		return explain(err, to, program)
 	}
 
-	closed, err := agentlink.Window{
-		Elsewhere: to.Name,
-		Dial: func(ctx context.Context) (*agentlink.Conn, error) {
-			link, err := client.Link(ctx, id)
-			if err == nil {
-				var conn *agentlink.Conn
-				if conn, err = agentlink.Open(ctx, link); err == nil {
-					return conn, nil
-				}
+	dial := func(ctx context.Context) (*agentlink.Conn, error) {
+		link, err := client.Link(ctx, id)
+		if err == nil {
+			var conn *agentlink.Conn
+			if conn, err = agentlink.Open(ctx, link); err == nil {
+				return conn, nil
 			}
-			if final := explain(err, to, program); final != err {
-				return nil, &agentlink.Final{Err: final}
-			}
-			return nil, err
-		},
-	}.Run(ctx)
+		}
+		if final := explain(err, to, program); final != err {
+			return nil, &agentlink.Final{Err: final}
+		}
+		return nil, err
+	}
+	stopSound := func() {}
+	if !connectWant.Text {
+		if stopSound, err = useThisSound(ctx, dial); err != nil {
+			return fmt.Errorf("%w. With --text you can type without sound", err)
+		}
+	}
+	closed, err := agentlink.Window{Elsewhere: to.Name, Dial: dial}.Run(ctx)
+	stopSound()
 	if err != nil {
 		return err
 	}
@@ -222,8 +235,7 @@ func openThere(ctx context.Context, out io.Writer, client *host.Client, to host.
 
 func openConversation(ctx context.Context, out io.Writer, client *host.Client, to host.Known) (string, error) {
 	want := connectWant
-	want.Text = true
-	if !connectNew && want == (host.StartRequest{Text: true}) {
+	if !connectNew && want == (host.StartRequest{Text: want.Text}) {
 		running, err := client.Conversations(ctx)
 		if err != nil {
 			return "", err

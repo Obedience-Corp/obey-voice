@@ -11,6 +11,7 @@ import (
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/linksound"
+	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
@@ -34,6 +35,32 @@ func thisSound() (lender, error) {
 		return linksound.NewScripted(cfg, name, connectSoundScript, connectSoundOut)
 	}
 	return linksound.NewDevice(cfg, name)
+}
+
+// useThisSound lends the conversation dial reaches this computer's microphone
+// and speaker until stop.
+func useThisSound(ctx context.Context, dial func(context.Context) (*agentlink.Conn, error)) (stop func(), err error) {
+	sound, err := thisSound()
+	if err != nil {
+		return nil, err
+	}
+	// The window is about to own the terminal.
+	restore, err := appTUI.DiagnosticsToLog()
+	if err != nil {
+		return nil, errors.Join(err, sound.Close())
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lendSound(ctx, sound, dial)
+	}()
+	return func() {
+		cancel()
+		<-done
+		_ = sound.Close()
+		_ = restore()
+	}, nil
 }
 
 const (

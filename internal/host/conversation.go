@@ -36,6 +36,8 @@ type Spec struct {
 	Session string
 	WorkDir string
 	Persona string
+	// Text is a conversation without sound.
+	Text bool
 }
 
 // conversation is one running process and the links to it.

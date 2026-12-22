@@ -332,7 +332,7 @@ func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string
 	defer s.starting.Done()
 
 	id := newID()
-	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona}
+	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona, Text: want.Text}
 	logs := filepath.Join(s.opts.Credentials.Dir, "logs", time.Now().Format("20060102-150405")+"-"+id+".log")
 	c, err := begin(ctx, s.opts.Command(spec), spec, logs)
 	if err != nil {
