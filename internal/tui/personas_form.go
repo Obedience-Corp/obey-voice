@@ -356,6 +356,10 @@ func (m personasModel) updateForm(msg tea.KeyMsg) (personasModel, tea.Cmd) {
 	switch {
 	case isPersonaFormSaveKey(key):
 		return m.submitForm()
+	case key == "a" && m.formRow == formRowVoice && m.canAddVoice():
+		m.preview.cancel()
+		m.message = ""
+		return m, m.addVoice.open(m.cfg)
 	case key == "p" && m.formRow == formRowVoice:
 		if m.audioDraft.value.Mode == persona.AudioNative {
 			m.message = "Native voice uses quiet setup; Standard preview is inactive"

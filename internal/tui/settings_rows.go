@@ -119,6 +119,7 @@ func (m settingsModel) sectionRows() []settingRow {
 		rows := append(m.ttsRows(), m.speechCatalogRows()...)
 		rows = append(rows, m.voiceFilterRows()...)
 		rows = append(rows, m.voiceRows()...)
+		rows = append(rows, m.addVoiceRows()...)
 		rows = append(rows, m.speechSetupRows()...)
 		return append(rows, m.languageRows()...)
 	case sectionQwen:

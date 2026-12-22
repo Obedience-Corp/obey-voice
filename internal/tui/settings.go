@@ -133,6 +133,7 @@ type settingsModel struct {
 	// the conversation's own capture graph when one is running — enrollment
 	// records on the graph live analysis verifies on, never a second mic
 	// pipeline. A nil captureFor means no microphone is reachable from here.
+	addVoice        addVoiceModel
 	captureFor      func() (speaker.CaptureSource, func(), error)
 	enrollmentStore func() (*speaker.Enrollment, error)
 	speakerEngine   func(ctx context.Context) (speaker.Engine, func(), error)
@@ -530,6 +531,9 @@ func (m settingsModel) activeModel() string {
 }
 
 func (m settingsModel) Update(msg tea.Msg) (settingsModel, tea.Cmd) {
+	if _, key := msg.(tea.KeyMsg); isAddVoiceMsg(msg) || (key && m.addVoice.active()) {
+		return m.updateAddVoice(msg)
+	}
 	switch msg := msg.(type) {
 	case obeyCatalogMsg:
 		return m.receiveObeyCatalog(msg), nil

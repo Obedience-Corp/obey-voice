@@ -64,6 +64,23 @@ obey-voice render story.md --out story.wav --tts-provider drama-3 --voice narrat
 obey-voice config set drama3_voice narrator   # optional default
 ```
 
+#### Add a voice
+
+You can also do this inside the app. In the Personas form, set TTS to `drama-3`,
+move to Voice and press `a`; or choose **Add a voice…** in Settings → Voice.
+
+- **Record it now:** pick a microphone and a script, read it aloud, and press
+  enter. The copy picks up your mood as well as your voice, so there is a
+  relaxed, an excited and a storytelling script.
+- **Use a recording:** give the path of an audio file. 16, 24 and 32-bit WAV
+  work directly; other formats, such as a phone's m4a, need `ffmpeg`. Longer
+  recordings are cut at a pause within the first 20 to 30 seconds.
+
+Silence is trimmed, the volume is evened out, and you are told if the recording
+is too quiet, noisy or distorted. The words are written down with your speech
+recognition so you can correct them. The recording is stored only on this
+computer, under `models_dir/drama-3-voices`.
+
 Register someone else's voice only with their permission. The model can still
 drop or change a word, so listen before you publish. `--seed 2` gives another
 take of the same text; the same seed repeats a take. `--speed` is not supported.

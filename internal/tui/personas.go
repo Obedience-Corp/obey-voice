@@ -100,7 +100,8 @@ type personasModel struct {
 	voices      voiceCatalog
 	voiceLocale string
 
-	preview voicePreview
+	preview  voicePreview
+	addVoice addVoiceModel
 
 	listPersonas         func() ([]*persona.Profile, error)
 	usePersona           func(*config.Config, string) error
@@ -243,6 +244,9 @@ func (m personasModel) visibleRows() int {
 }
 
 func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
+	if _, key := msg.(tea.KeyMsg); isAddVoiceMsg(msg) || (key && m.addVoice.active()) {
+		return m.updateAddVoice(msg)
+	}
 	switch msg := msg.(type) {
 	case personaAudioSetupMsg:
 		m.receiveAudioSetup(msg)
