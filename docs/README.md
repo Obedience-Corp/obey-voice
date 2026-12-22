@@ -28,6 +28,7 @@ Everything else lives here.
 |------|--------|
 | [Voice stack](voice-stack.md) | Conversation pipeline, speech models, and worker routing |
 | [Serve protocol](serve-protocol.md) | Remote serve HTTPS + WebSocket contract |
+| [Sound from another computer](connected-sound.md) | `connect`: whose microphone and speaker, reconnecting, protocol, file-backed test device |
 | [Python SDK](https://github.com/Obedience-Corp/obey-voice-python-sdk) | Build voice agents in Python: guide, examples, and API (separate repository) |
 | [Transcribe protocol](transcribe-protocol.md) | `obey-transcript/v1`: transcribing a file from another program |
 | [Speech worker](speech-serve.md) | Offloading speech to another computer (`speech-serve`) |
