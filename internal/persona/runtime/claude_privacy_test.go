@@ -133,7 +133,7 @@ func TestJobStartedOnOllamaIsDeliveredToItsPersonaMovedToClaude(t *testing.T) {
 		t.Fatalf("the job would start for %q on %q", cfg.ActivePersona, cfg.BrainProvider)
 	}
 	emberJob := publish("ember-job", "ember", "The tax refund is $1,234.")
-	miraJob := publish("mira-job", "mira", "Mira's diary says 5678.")
+	miraJob := publish("mira-job", "mira", "Mira's diary mentions the fern.")
 
 	ember := testProfile("ember", "Ember", "ember")
 	ember.Brain.Provider, ember.Brain.Model = "claude", ""
@@ -160,7 +160,7 @@ func TestJobStartedOnOllamaIsDeliveredToItsPersonaMovedToClaude(t *testing.T) {
 
 	c.say("Anything else?")
 	for _, req := range readClaudeRequests(t, c.log) {
-		requireOmits(t, req.Prompt, "5678", "task mira-job")
+		requireOmits(t, req.Prompt, "the fern", "task mira-job")
 	}
 	for _, r := range coordinator.Pending(scope) {
 		waiting := r.State == work.Pending || r.State == work.Ready

@@ -136,7 +136,9 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 	}
 	defer answer.Close()
 	buf := make([]byte, 32<<10)
-	held, wrote := 0, false
+	held, made, playing := 0, 0, false
+	start := newLead(body.Input)
+	var waiting []float32
 	for {
 		n, readErr := answer.Read(buf[held:])
 		n += held
@@ -147,9 +149,20 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 		if held = n % 2; held == 1 {
 			buf[0] = buf[n-1]
 		}
+		made += len(samples)
+		if len(samples) > 0 && !playing {
+			waiting = append(waiting, samples...)
+			samples = nil
+			playing = start.ready(time.Now(), float64(made)/chatSampleRate)
+		}
+		if playing || readErr != nil {
+			samples, waiting = append(waiting, samples...), nil
+		}
 		if len(samples) > 0 {
-			wrote = true
 			if err := out.Write(samples); err != nil {
+				if ctx.Err() != nil {
+					return fail(tts.ProviderErrorCanceled, ctx.Err())
+				}
 				return err
 			}
 		}
@@ -159,7 +172,7 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 			return p.transportError(ctx, readErr)
 		case held != 0:
 			return fail(tts.ProviderErrorMalformed, errors.New("the engine's audio ended in the middle of a sample"))
-		case !wrote:
+		case made == 0:
 			return fail(tts.ProviderErrorMalformed, errors.New("the engine returned no audio"))
 		default:
 			return nil
@@ -183,14 +196,14 @@ func (p *Provider) FirstAudioGrace() time.Duration {
 	return p.FirstAudioGraceForChars(tts.TypicalSegmentChars)
 }
 
-// FirstAudioGraceForChars allows for a request queued behind another one, and
-// for the slowest measured machine: 0.5x real time with a whole sentence to
-// finish first.
+// FirstAudioGraceForChars allows for a sentence held until it can play through
+// and queued behind another, on a GPU busy with other work. It only catches an
+// engine that hangs: one that dies fails its request at once.
 func (p *Provider) FirstAudioGraceForChars(chars int) time.Duration {
 	if chars <= 0 {
 		chars = tts.TypicalSegmentChars
 	}
-	return 20*time.Second + time.Duration(3*float64(chars)/tts.SpeechCharsPerSecond*float64(time.Second))
+	return 2*time.Minute + time.Duration(6*float64(chars)/tts.SpeechCharsPerSecond*float64(time.Second))
 }
 
 // Capabilities describes what the engine can do.
