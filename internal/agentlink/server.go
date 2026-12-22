@@ -42,6 +42,7 @@ type Server struct {
 	// ended is the last line every terminal is sent, latched for one that
 	// attaches after it.
 	ended []byte
+	told  bool
 }
 
 // Listen starts serving the product named by slug. There is one agent for a
@@ -179,10 +180,17 @@ func (s *Server) End(how Ended) {
 	s.ended = line
 	for c := range s.clients {
 		if c.terminal {
-			c.terminal = false
+			c.terminal, s.told = false, true
 			c.queue(line)
 		}
 	}
+}
+
+// Told says whether a terminal has been sent what End said.
+func (s *Server) Told() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.told
 }
 
 // Copy puts something on the clipboard of the computer each window is on.
@@ -273,6 +281,7 @@ func (s *Server) serve(c *client) {
 			s.mu.Lock()
 			if r.Method == MethodAttach && s.ended != nil {
 				c.queue(s.ended)
+				s.told = true
 				s.mu.Unlock()
 				break
 			}

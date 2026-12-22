@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Claims says which conversation process has which saved conversation open.
@@ -51,17 +52,23 @@ func (c Claims) Take(session string, by Holder) (*Claim, error) {
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	for {
+	for tries := 0; ; tries++ {
 		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return nil, err
 		}
 		if err := lockFile(file); err != nil {
-			defer file.Close()
+			holder := read(file)
+			_ = file.Close()
 			if !errors.Is(err, errLocked) {
 				return nil, fmt.Errorf("claim conversation %s: %w", session, err)
 			}
-			return nil, &HeldError{read(file)}
+			// Holder locks it for an instant to see whether it can.
+			if tries < 5 {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+			return nil, &HeldError{holder}
 		}
 		// Whoever had it removes the file as they let go, and may have done
 		// so between the open and the lock: this one would then be a lock on

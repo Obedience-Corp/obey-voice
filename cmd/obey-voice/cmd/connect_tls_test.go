@@ -138,7 +138,7 @@ func TestConnectCommandAuthenticatesBeforeSendingToken(t *testing.T) {
 			if err := os.WriteFile(caFile, certPEM, 0600); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"-test.run=^TestConnectCommandChild$", "--", "connect", strings.TrimPrefix(server.URL, "https://"), "--token", "synthetic-connect-token"}
+			args := []string{"-test.run=^TestConnectCommandChild$", "--", "connect", "--lines", strings.TrimPrefix(server.URL, "https://"), "--token", "synthetic-connect-token"}
 			if tc.trusted {
 				args = append(args, "--ca-cert", caFile)
 			}

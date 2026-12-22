@@ -244,6 +244,9 @@ func (g *Agent) hold(session string) {
 	g.mu.Unlock()
 }
 
+// Session is the ID of the conversation the agent has, or had last.
+func (g *Agent) Session() string { return g.held() }
+
 func (g *Agent) held() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()

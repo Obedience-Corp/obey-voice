@@ -17,8 +17,8 @@ import (
 // long it waits for the answer. A network that drops a connection without
 // closing it is noticed by this and nothing else.
 const (
-	pingEvery = 5 * time.Second
-	pingWait  = 15 * time.Second
+	pingEvery = 4 * time.Second
+	pingWait  = 8 * time.Second
 )
 
 // pump joins a link to a conversation's socket until either ends. A message

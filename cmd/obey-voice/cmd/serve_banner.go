@@ -204,7 +204,7 @@ func printServeDetails(addr string, creds *netapi.Credentials, cfg *config.Confi
 	} else {
 		fmt.Fprintln(serveHumanOut, dimStyle.Render("  Mode: LAN / same network (mDNS when enabled)"))
 	}
-	fmt.Fprintln(serveHumanOut, dimStyle.Render("  Debug: obey-voice connect "+addr+" --token <token>"))
+	fmt.Fprintln(serveHumanOut, dimStyle.Render("  Debug: obey-voice connect --lines "+addr+" --token <token>"))
 	fmt.Fprintln(serveHumanOut, dimStyle.Render("  Local full voice on this machine: run `obey-voice` (TUI), not serve"))
 	fmt.Fprintln(serveHumanOut)
 }
