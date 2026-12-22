@@ -266,11 +266,30 @@ func TestADeviceThatVanishesEndsTheReply(t *testing.T) {
 	d.connect(t)
 	until(t, "the seat is held", func() bool { return seat.State().Held })
 
-	playing := say(t, seat.player, t.Context(), 30*time.Second)
+	reply := seat.player.BindPlaybackContext(t.Context())
+	playing := say(t, seat.player, reply, 30*time.Second)
 	<-playing.Started()
+	// The next sentence is still being made when the device goes.
+	unmade := audio.NewPCMStream(reply)
+	made := make(chan error, 1)
+	go func() {
+		p, err := seat.player.PlayStream(reply, unmade)
+		if err == nil {
+			<-p.Done()
+		}
+		made <- err
+	}()
+	until(t, "the next sentence is being made", func() bool {
+		seat.player.mu.Lock()
+		defer seat.player.mu.Unlock()
+		return len(seat.player.working) == 2
+	})
 	_ = d.conn.Close()
 	if r := result(t, playing); !r.Interrupted {
 		t.Fatalf("result = %+v", r)
+	}
+	if err := <-made; err != nil {
+		t.Fatalf("the sentence being made = %v", err)
 	}
 	if err := <-d.ended; !errors.Is(err, ErrGone) {
 		t.Fatalf("Run = %v", err)
@@ -294,6 +313,9 @@ func TestADeviceThatVanishesEndsTheReply(t *testing.T) {
 	// It comes back, and has its microphone and the next reply.
 	d.connect(t)
 	until(t, "the microphone is open again", d.micOpen)
+	if r := result(t, say(t, seat.player, reply, 200*time.Millisecond)); r.Err != nil || !r.Interrupted {
+		t.Fatalf("the rest of the reply that was cut off = %+v", r)
+	}
 	if r := result(t, say(t, seat.player, t.Context(), 200*time.Millisecond)); r.Err != nil || r.Interrupted {
 		t.Fatalf("after coming back = %+v", r)
 	}

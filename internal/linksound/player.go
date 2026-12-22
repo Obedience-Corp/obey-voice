@@ -50,7 +50,9 @@ type Player struct {
 	volume float64
 	// epoch changes when everything is stopped, as in playback.Player: what
 	// was admitted before does not play after.
-	epoch   uint64
+	epoch uint64
+	// changed is epoch as it was when a device last came or went.
+	changed uint64
 	closed  bool
 	lastID  uint64
 	working map[*sound]struct{} // every sound not yet finished
@@ -120,18 +122,25 @@ func (p *Player) PlayStream(ctx context.Context, stream *audio.PCMStream) (*audi
 	}
 	p.mu.Lock()
 	generation, bound := audio.PlaybackGeneration(ctx, p)
-	if p.closed || (bound && generation != p.epoch) {
+	if p.closed {
 		p.mu.Unlock()
 		cancel()
 		go stream.Drain(producer)
 		return nil, context.Canceled
 	}
-	if p.link == nil {
+	if p.link == nil || (bound && generation < p.changed) {
 		// Not an error: the reply is there to read, and nobody was cut off.
+		// One begun with another device, or none, stays text to its end.
 		p.finishLocked(s, audio.PlaybackResult{Interrupted: true})
 		p.mu.Unlock()
 		go stream.Drain(producer)
 		return audio.NewPlayback(s.startedCh, s.doneCh), nil
+	}
+	if bound && generation != p.epoch {
+		p.mu.Unlock()
+		cancel()
+		go stream.Drain(producer)
+		return nil, context.Canceled
 	}
 	epoch := p.epoch
 	p.working[s] = struct{}{}
@@ -164,6 +173,8 @@ func (p *Player) PlayStream(ctx context.Context, stream *audio.PCMStream) (*audi
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
+	case producer.Err() == nil && epoch < p.changed:
+		return audio.NewPlayback(s.startedCh, s.doneCh), nil
 	case ctx.Err() != nil || s.over || epoch != p.epoch:
 		p.finishLocked(s, audio.PlaybackResult{Interrupted: true})
 		return nil, context.Canceled
@@ -302,7 +313,7 @@ func (p *Player) attach(l link) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.stopLocked()
-	p.link = l
+	p.link, p.changed = l, p.epoch
 	if l != nil {
 		l.Seat(agentlink.Seat{Volume: p.volume})
 	}
