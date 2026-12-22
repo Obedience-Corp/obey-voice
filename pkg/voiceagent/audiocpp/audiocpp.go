@@ -91,7 +91,7 @@ func drama3Placement(d Device) ([]string, error) {
 	const (
 		layers     = 40
 		layerBytes = 551_000_000   // one layer's experts in the Q4_K_S file
-		workspace  = 3_000_000_000 // attention cache, codec and compute buffers
+		workspace  = 4_000_000_000 // 3 GB of caches and buffers measured, and 1 GB for other apps
 		besideGPU  = 4_000_000_000 // system memory to have free when the GPU does the rest
 		cpuOnly    = 9_000_000_000 // the same with no GPU: 7.1 GB measured
 	)

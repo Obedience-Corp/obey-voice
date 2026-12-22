@@ -42,7 +42,7 @@ Windows is not supported yet. It works in `render`, `audiobook` and `narrate`,
 not in conversations: beside a chat model that is writing, it generates speech
 slower than it plays.
 
-It needs about 28 GB of free memory to run entirely on the GPU. With less, part
+It needs about 29 GB of free memory to run entirely on the GPU. With less, part
 of the model runs on the CPU, which is slower. Obey Voice works out the split from
 the GPU memory that is free when it starts. With no GPU it needs 9 GB of free
 system memory, and more makes it faster.
