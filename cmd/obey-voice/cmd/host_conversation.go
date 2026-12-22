@@ -84,7 +84,7 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 	}
 	defer server.Close()
 	chat.State, chat.Frame, chat.Raw = server.State, server.Frame, server.Raw
-	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: true}
+	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: spec.Text}
 
 	err = runHostChat(ctx, spec, chat, idle, server.Clients, cancel)
 	ended := agentlink.Ended{}
