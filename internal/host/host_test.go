@@ -6,13 +6,21 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -147,14 +155,22 @@ func (r *running) code(t *testing.T) string {
 	return code
 }
 
+func client(t *testing.T, known Known) *Client {
+	t.Helper()
+	c, err := NewClient(known)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func (r *running) paired(t *testing.T, name string) (*Client, Known) {
 	t.Helper()
 	known, err := Pair(t.Context(), r.address, r.code(t), name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(known)
-	t.Cleanup(client.Close)
+	client := client(t, known)
 	return client, known
 }
 
@@ -167,13 +183,13 @@ func (r *running) granted(t *testing.T, name string) (*Client, Known) {
 	return client, known
 }
 
-func wantRefusal(t *testing.T, err error, status int, code string) *Refusal {
+func wantRefusal(t *testing.T, err error, status int, code string) Refusal {
 	t.Helper()
 	refusal, ok := errors.AsType[*Refusal](err)
 	if !ok || refusal.Status != status || refusal.Code != code {
 		t.Fatalf("got %v (%+v), want %d %s", err, refusal, status, code)
 	}
-	return refusal
+	return *refusal
 }
 
 func say(t *testing.T, link net.Conn, line string) string {
@@ -226,7 +242,7 @@ func TestDevicesHaveConversationsOfTheirOwn(t *testing.T) {
 	_, err = tablet.Link(t.Context(), mine)
 	other := wantRefusal(t, err, http.StatusNotFound, CodeNoConversation)
 	_, err = tablet.Link(t.Context(), "0123456789ab")
-	if none := wantRefusal(t, err, http.StatusNotFound, CodeNoConversation); *none != *other {
+	if none := wantRefusal(t, err, http.StatusNotFound, CodeNoConversation); none != other {
 		t.Errorf("another device's: %+v, none: %+v", other, none)
 	}
 }
@@ -273,8 +289,7 @@ func TestUnpairedDevicesAreRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			stranger := known
 			stranger.Token = token
-			client := NewClient(stranger)
-			defer client.Close()
+			client := client(t, stranger)
 			_, err := client.Start(t.Context(), StartRequest{})
 			wantRefusal(t, err, http.StatusUnauthorized, CodeUnpaired)
 			_, err = client.Conversations(t.Context())
@@ -496,8 +511,7 @@ func TestAnotherComputerIsToldNothing(t *testing.T) {
 		}
 	}()
 	known.Address = listener.Addr().String()
-	client := NewClient(known)
-	defer client.Close()
+	client := client(t, known)
 	if _, err := Pair(t.Context(), known.Address, r.code(t), "laptop"); !errors.Is(err, ErrOtherComputer) {
 		t.Errorf("pair: %v", err)
 	}
@@ -571,16 +585,30 @@ func TestClaims(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	for _, bad := range []string{"", "../x", "a/b", ".x"} {
-		if _, err := claims.Take(bad, by); err == nil {
-			t.Errorf("claimed %q", bad)
-		}
+	if _, err := claims.Take("", by); err == nil {
+		t.Error("claimed nothing")
+	}
+	outside, err := claims.Take("../../x", by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer outside.Release()
+	if files, _ := filepath.Glob(filepath.Join(claims.Dir, "*.open")); len(files) != 1 {
+		t.Errorf("a claim is kept outside its directory: %q", files)
 	}
 }
 
 func TestKnownHosts(t *testing.T) {
 	known := KnownHosts{Dir: filepath.Join(t.TempDir(), "connect")}
-	desk := Known{Name: "desk", Address: "192.0.2.7:7263", Fingerprint: strings.Repeat("ab", 32), Token: "secret", DeviceID: "1"}
+	creds, err := netapi.LoadOrCreateCredentials(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := os.ReadFile(filepath.Join(creds.Dir, "cert.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desk := Known{Name: "desk", Address: "192.0.2.7:7263", Certificate: string(cert), Token: "secret", DeviceID: "1"}
 	if err := known.Save(desk); err != nil {
 		t.Fatal(err)
 	}
@@ -618,4 +646,72 @@ func TestRefusalIsJSON(t *testing.T) {
 	if want := `{"code":"not_granted","error":"no","command":"run this"}`; err != nil || string(data) != want {
 		t.Errorf("%s, %v", data, err)
 	}
+}
+
+// The address is not part of who the host is, and neither is what its
+// certificate happens to name.
+func TestACertificateIsTrustedWhereverItIs(t *testing.T) {
+	for name, names := range map[string]x509.Certificate{
+		"only an address": {IPAddresses: []net.IP{net.ParseIP("192.0.2.7")}},
+		"only an IPv6":    {IPAddresses: []net.IP{net.ParseIP("2001:db8::7")}},
+		"another name":    {DNSNames: []string{"not a name", "desk.example"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cert, known := certified(t, names, time.Now().Add(time.Hour))
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/pair" {
+					reply(w, http.StatusOK, paired{Token: "token", Host: "desk", Device: Device{ID: "1", Name: "laptop"}})
+					return
+				}
+				reply(w, http.StatusOK, conversationList{})
+			}))
+			server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+			server.StartTLS()
+			defer server.Close()
+			address := server.Listener.Addr().String()
+			code, err := JoinCode("123456", known.Fingerprint())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := Pair(t.Context(), address, code, "laptop")
+			if err != nil || got.Fingerprint() != known.Fingerprint() {
+				t.Fatalf("paired with %+v, %v", got, err)
+			}
+			_, port, _ := net.SplitHostPort(address)
+			got.Address = net.JoinHostPort("localhost", port)
+			if _, err := client(t, got).Conversations(t.Context()); err != nil {
+				t.Errorf("at another address: %v", err)
+			}
+		})
+	}
+}
+
+func TestACertificateOutOfItsTimeIsNotAnotherComputer(t *testing.T) {
+	cert, known := certified(t, x509.Certificate{DNSNames: []string{"localhost"}}, time.Now().Add(-time.Minute))
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	server.StartTLS()
+	defer server.Close()
+	known.Address = server.Listener.Addr().String()
+	_, err := client(t, known).Conversations(t.Context())
+	if err == nil || errors.Is(err, ErrOtherComputer) || !strings.Contains(err.Error(), "clock") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func certified(t *testing.T, template x509.Certificate, until time.Time) (tls.Certificate, Known) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template.SerialNumber = big.NewInt(1)
+	template.NotBefore, template.NotAfter = until.Add(-2*time.Hour), until
+	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
+		Known{Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), Token: "token"}
 }

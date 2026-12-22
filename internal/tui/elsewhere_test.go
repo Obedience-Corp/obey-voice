@@ -23,7 +23,7 @@ func startElsewhere(t *testing.T, fail error) (*agentRun, *[]Copied) {
 		State:     func(s DesktopState) { r.mu.Lock(); r.state = s; r.mu.Unlock() },
 		Frame:     func(view string) { r.mu.Lock(); r.frames++; r.lastView = view; r.mu.Unlock() },
 		Left:      func() { r.mu.Lock(); r.left++; r.mu.Unlock() },
-		Elsewhere: &Elsewhere{Copy: func(c Copied) { r.mu.Lock(); copied = append(copied, c); r.mu.Unlock() }, Bell: func() {}},
+		Elsewhere: &Elsewhere{Copy: func(c Copied) { r.mu.Lock(); copied = append(copied, c); r.mu.Unlock() }, Bell: func() {}, TypingOnly: true},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.stop = cancel
@@ -45,6 +45,14 @@ func startElsewhere(t *testing.T, fail error) (*agentRun, *[]Copied) {
 func TestQuittingElsewhereEndsTheConversation(t *testing.T) {
 	r, _ := startElsewhere(t, nil)
 	r.until("a conversation on the screen", func() bool { return r.state.SessionID == "new-1" && !r.state.Busy && r.frames > 0 })
+	r.until("the screen says it is typing only", func() bool { return strings.Contains(r.lastView, "typing only") })
+	r.mu.Lock()
+	for _, wrong := range []string{"mic off", "audio n/a", "speakers", "^G", "^O"} {
+		if strings.Contains(r.lastView, wrong) {
+			t.Errorf("a typed conversation shows %q:\n%s", wrong, r.lastView)
+		}
+	}
+	r.mu.Unlock()
 	r.agent.Send(DetachMsg())
 	r.agent.Send(WatchMsg(0))
 	time.Sleep(50 * time.Millisecond)

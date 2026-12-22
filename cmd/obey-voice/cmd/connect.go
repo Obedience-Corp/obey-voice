@@ -136,17 +136,20 @@ func runConnect(ctx context.Context, out io.Writer, who string) error {
 		return err
 	}
 
-	client := host.NewClient(to)
-	defer func() { client.Close() }()
+	client, err := host.NewClient(to)
+	if err != nil {
+		return err
+	}
 	id, err := openThere(ctx, out, client, to)
 	if err != nil && !isRefusal(err) && ctx.Err() == nil {
 		// Computers change address. One that answers with the same
 		// certificate is the same computer.
-		if address, _ := netapi.FindHost(ctx, to.Fingerprint, 3*time.Second); address != "" && address != to.Address {
+		if address, _ := netapi.FindHost(ctx, to.Fingerprint(), 3*time.Second); address != "" && address != to.Address {
 			moved := to
 			moved.Address = address
-			client.Close()
-			client = host.NewClient(moved)
+			if client, err = host.NewClient(moved); err != nil {
+				return err
+			}
 			if id, err = openThere(ctx, out, client, to); err == nil {
 				if to, err = known.Move(to, address); err != nil {
 					fmt.Fprintf(out, "Could not remember the new address of %s: %v\n", to.Name, err)

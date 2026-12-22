@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,11 +31,33 @@ type Known struct {
 	// Either finds it again.
 	Name    string `json:"name"`
 	Address string `json:"address"`
-	// Fingerprint is the SHA-256 of the host's certificate. Nothing is sent
-	// to a server that does not hold it.
-	Fingerprint string `json:"fingerprint"`
+	// Certificate is the host's own, as PEM. Nothing is sent to a server that
+	// does not hold it.
+	Certificate string `json:"certificate"`
 	Token       string `json:"token"`
 	DeviceID    string `json:"device_id"`
+}
+
+func (k Known) certificate() (*x509.Certificate, error) {
+	block, _ := pem.Decode([]byte(k.Certificate))
+	if block == nil || block.Type != "CERTIFICATE" {
+		return nil, errors.New("the certificate remembered for that computer cannot be read. Pair with it again")
+	}
+	return x509.ParseCertificate(block.Bytes)
+}
+
+// Fingerprint is the SHA-256 of the host's certificate, in hex.
+func (k Known) Fingerprint() string {
+	cert, err := k.certificate()
+	if err != nil {
+		return ""
+	}
+	return fingerprint(cert)
+}
+
+func fingerprint(cert *x509.Certificate) string {
+	sum := sha256.Sum256(cert.Raw)
+	return hex.EncodeToString(sum[:])
 }
 
 // KnownHosts remembers hosts in a directory, one file for each address. The
@@ -135,8 +160,8 @@ func parseKnown(data []byte) (host Known, err error) {
 	if err := json.Unmarshal(data, &host); err != nil {
 		return host, fmt.Errorf("read a remembered computer: %w", err)
 	}
-	if host.Address == "" || host.Token == "" || len(host.Fingerprint) != 2*sha256.Size {
-		return host, errors.New("a remembered computer is missing its address, token or fingerprint. Pair with it again")
+	if host.Address == "" || host.Token == "" || host.Fingerprint() == "" {
+		return host, errors.New("a remembered computer is missing its address, token or certificate. Pair with it again")
 	}
 	return host, nil
 }
@@ -145,21 +170,56 @@ func parseKnown(data []byte) (host Known, err error) {
 // it. Nothing was sent to it.
 var ErrOtherComputer = errors.New("a different computer answered at that address, so nothing was sent to it")
 
-// client is for one server, which it recognises by its certificate alone: the
-// certificate is self-signed and the address may change. The check is part of
-// the handshake, before any request is written.
-func client(accept func(sum [sha256.Size]byte) bool) *http.Client {
+// certificateAt is the certificate of the server at an address. It is asked
+// for with nothing trusted, so the handshake always ends there: the server
+// has shown its certificate, and has been sent nothing.
+func certificateAt(ctx context.Context, address string) (*x509.Certificate, error) {
+	name, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	dialer := tls.Dialer{
+		NetDialer: &net.Dialer{Timeout: dialWait},
+		Config:    &tls.Config{MinVersion: tls.VersionTLS12, ServerName: name, RootCAs: x509.NewCertPool()},
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*dialWait)
+	defer cancel()
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err == nil {
+		_ = conn.Close()
+		return nil, errors.New("a server was trusted with nothing to trust it by")
+	}
+	if unknown, ok := errors.AsType[*tls.CertificateVerificationError](err); ok && len(unknown.UnverifiedCertificates) > 0 {
+		return unknown.UnverifiedCertificates[0], nil
+	}
+	return nil, err
+}
+
+const dialWait = 10 * time.Second
+
+// clientFor is for the one server that holds this certificate, wherever it
+// is: the certificate is the only one trusted, and the name asked for is one
+// of its own rather than the address, which may change.
+func clientFor(cert *x509.Certificate) (*http.Client, error) {
+	name := ownName(cert)
+	if name == "" {
+		return nil, errors.New("the host's certificate names no computer")
+	}
+	only := x509.NewCertPool()
+	only.AddCert(cert)
 	return &http.Client{
 		Transport: &http.Transport{
 			// No proxy: this is a computer of the user's own.
-			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-			TLSHandshakeTimeout: 10 * time.Second,
-			IdleConnTimeout:     30 * time.Second,
+			DialContext:         (&net.Dialer{Timeout: dialWait}).DialContext,
+			TLSHandshakeTimeout: dialWait,
+			// A kept connection may be one the network has dropped since.
+			DisableKeepAlives: true,
 			TLSClientConfig: &tls.Config{
-				MinVersion:         tls.VersionTLS12,
-				InsecureSkipVerify: true, // VerifyConnection below, on every connection
+				MinVersion: tls.VersionTLS12,
+				ServerName: name,
+				RootCAs:    only,
 				VerifyConnection: func(state tls.ConnectionState) error {
-					if len(state.PeerCertificates) == 0 || !accept(sha256.Sum256(state.PeerCertificates[0].Raw)) {
+					if len(state.PeerCertificates) == 0 || !state.PeerCertificates[0].Equal(cert) {
 						return ErrOtherComputer
 					}
 					return nil
@@ -167,12 +227,25 @@ func client(accept func(sum [sha256.Size]byte) bool) *http.Client {
 			},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+func ownName(cert *x509.Certificate) string {
+	names := slices.Clone(cert.DNSNames)
+	for _, ip := range cert.IPAddresses {
+		names = append(names, ip.String())
 	}
+	for _, name := range names {
+		if cert.VerifyHostname(name) == nil {
+			return name
+		}
+	}
+	return ""
 }
 
 // Pair exchanges the code a host printed for a token of this device's own.
-// The code is only sent once the server has shown the certificate the code
-// itself describes.
+// The code is only sent to the server whose certificate the code itself
+// describes.
 func Pair(ctx context.Context, address, code, device string) (Known, error) {
 	address, err := WithPort(address)
 	if err != nil {
@@ -182,12 +255,21 @@ func Pair(ctx context.Context, address, code, device string) (Known, error) {
 	if err != nil {
 		return Known{}, err
 	}
-	known := Known{Address: address}
-	server := client(func(sum [sha256.Size]byte) bool {
-		known.Fingerprint = hex.EncodeToString(sum[:])
-		return matches(sum)
-	})
-	defer server.CloseIdleConnections()
+	cert, err := certificateAt(ctx, address)
+	if err != nil {
+		return Known{}, err
+	}
+	if !matches(sha256.Sum256(cert.Raw)) {
+		return Known{}, ErrOtherComputer
+	}
+	server, err := clientFor(cert)
+	if err != nil {
+		return Known{}, err
+	}
+	known := Known{
+		Address:     address,
+		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})),
+	}
 	var answer paired
 	if err := call(ctx, server, known, http.MethodPost, "/v1/pair", pairRequest{Code: digits, DeviceName: device}, &answer); err != nil {
 		return Known{}, err
@@ -209,14 +291,17 @@ type Client struct {
 }
 
 // NewClient does not connect yet.
-func NewClient(host Known) *Client {
-	return &Client{host: host, server: client(func(sum [sha256.Size]byte) bool {
-		return strings.EqualFold(host.Fingerprint, hex.EncodeToString(sum[:]))
-	})}
+func NewClient(host Known) (*Client, error) {
+	cert, err := host.certificate()
+	if err != nil {
+		return nil, err
+	}
+	server, err := clientFor(cert)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{host: host, server: server}, nil
 }
-
-// Close lets go of idle connections. Links stay open.
-func (c *Client) Close() { c.server.CloseIdleConnections() }
 
 // Conversations are the ones running on the host.
 func (c *Client) Conversations(ctx context.Context) ([]Conversation, error) {
@@ -256,16 +341,22 @@ func call(ctx context.Context, server *http.Client, host Known, method, path str
 	}
 	response, err := server.Do(r)
 	if err != nil {
-		return unwrapURL(err)
+		return unanswered(err, host)
 	}
 	defer response.Body.Close()
 	return answered(response, answer)
 }
 
-// unwrapURL drops the request from an error's text. The person knows which
-// computer they asked for.
-func unwrapURL(err error) error {
+// unanswered says why there was no answer. The request itself is left out of
+// it: the person knows which computer they asked for.
+func unanswered(err error, host Known) error {
 	if errors.Is(err, ErrOtherComputer) {
+		return ErrOtherComputer
+	}
+	if refused, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		if len(refused.UnverifiedCertificates) > 0 && fingerprint(refused.UnverifiedCertificates[0]) == host.Fingerprint() {
+			return fmt.Errorf("this is the right computer, but its certificate is not valid now. Check the clock of both: %w", refused.Err)
+		}
 		return ErrOtherComputer
 	}
 	if wrapped, ok := errors.AsType[*url.Error](err); ok {
@@ -307,10 +398,7 @@ func (c *Client) Link(ctx context.Context, conversation string) (net.Conn, error
 		if response != nil && response.StatusCode != http.StatusSwitchingProtocols {
 			return nil, answered(response, nil)
 		}
-		if errors.Is(err, ErrOtherComputer) {
-			return nil, ErrOtherComputer
-		}
-		return nil, err
+		return nil, unanswered(err, c.host)
 	}
 	alive, stop := context.WithCancel(context.Background())
 	l := &link{Conn: websocket.NetConn(alive, ws, websocket.MessageText), ws: ws, stop: stop}

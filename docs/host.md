@@ -92,7 +92,7 @@ when its address changes. `--no-mdns` turns that off.
 
 - All traffic is encrypted. The letters in the pairing code are the start of the
   fingerprint of the host's certificate. The device checks them before it sends
-  the code, and remembers the whole fingerprint: it sends nothing to a computer
+  the code, and remembers the certificate itself: it sends nothing to a computer
   that does not hold that certificate.
 - The code works once, for ten minutes, and guesses are limited.
 - Being paired allows nothing. Access is checked on every request and for as

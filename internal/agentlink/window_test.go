@@ -235,3 +235,37 @@ func TestConversationSocketsFit(t *testing.T) {
 		t.Errorf("socket %q", path)
 	}
 }
+
+// An attempt that a dying network has swallowed neither fails nor succeeds.
+// The ones after it do not wait for it, and it is dropped when one succeeds.
+func TestAStuckAttemptHoldsNothingUp(t *testing.T) {
+	serving(t)
+	var mu sync.Mutex
+	dials, dropped := 0, make(chan struct{})
+	window := Window{Elsewhere: "desk", Dial: func(ctx context.Context) (*Conn, error) {
+		mu.Lock()
+		dials++
+		n := dials
+		mu.Unlock()
+		if n == 1 {
+			<-ctx.Done()
+			close(dropped)
+			return nil, ctx.Err()
+		}
+		return Dial(ctx, "nora")
+	}}
+	began := time.Now()
+	conn, err := window.redial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if took := time.Since(began); took > dialPatience/2 {
+		t.Errorf("took %s", took)
+	}
+	select {
+	case <-dropped:
+	case <-time.After(patience(t)):
+		t.Error("the stuck attempt is still going")
+	}
+}

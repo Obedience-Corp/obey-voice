@@ -305,7 +305,7 @@ func (m conversationModel) View() string {
 	if badge := m.brainBadgeLabel(); badge != "" {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
-	if badge := ttsBadgeLabel(m.cfg); badge != "" {
+	if badge := ttsBadgeLabel(m.cfg); badge != "" && !m.typingOnly {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
 	left += "  " + m.renderTabs()
@@ -360,7 +360,11 @@ func (m conversationModel) View() string {
 	if cue := m.workCue(); cue != "" {
 		footerLeft += thinkStyle.Render(cue) + " "
 	}
-	footerLeft += micChip + " " + outChip
+	if m.typingOnly {
+		footerLeft += chipMutedStyle.Render("typing only")
+	} else {
+		footerLeft += micChip + " " + outChip
+	}
 	if m.journalIncomplete {
 		footerLeft += " " + chipMutedStyle.Render("Diagnostic history incomplete")
 	}
@@ -391,7 +395,7 @@ func (m conversationModel) View() string {
 	case "lab":
 		footerLeft += " " + chipStyle.Render("lab")
 	}
-	if m.liveSpeakerStatsKnown {
+	if m.liveSpeakerStatsKnown && !m.typingOnly {
 		footerLeft += " " + renderLiveSpeakerFooterNamed(m.liveSpeakerStats, m.displaySpeakerLabel(m.liveSpeakerStats.LastLabel))
 	}
 	activeViewport := m.activeViewport()
@@ -400,6 +404,10 @@ func (m conversationModel) View() string {
 	}
 	// Help goes after the chips so truncation drops help first.
 	footerHelp, compactHelp, minimalHelp := m.footerHelpTiers()
+	if m.typingOnly {
+		silent := strings.NewReplacer("^G mic  ^O audio  ", "", "^G  ^O  ", "")
+		footerHelp, compactHelp, minimalHelp = silent.Replace(footerHelp), silent.Replace(compactHelp), silent.Replace(minimalHelp)
+	}
 	footerText := footerLeft
 	switch {
 	case m.width >= lipgloss.Width(footerLeft)+lipgloss.Width(footerHelp)+4:

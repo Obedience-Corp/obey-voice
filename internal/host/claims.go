@@ -1,12 +1,13 @@
 package host
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -36,19 +37,19 @@ func (e *HeldError) Error() string {
 
 var errLocked = errors.New("locked")
 
-func (c Claims) path(session string) (string, error) {
-	if session == "" || strings.ContainsAny(session, `/\`) || strings.HasPrefix(session, ".") {
-		return "", fmt.Errorf("invalid session ID %q", session)
-	}
-	return filepath.Join(c.Dir, session+".open"), nil
+// path is named after the session without using its ID, which comes from a
+// request, as a file name.
+func (c Claims) path(session string) string {
+	sum := sha256.Sum256([]byte(session))
+	return filepath.Join(c.Dir, hex.EncodeToString(sum[:])+".open")
 }
 
 // Take claims a session for a conversation, or says who has it: *HeldError.
 func (c Claims) Take(session string, by Holder) (*Claim, error) {
-	path, err := c.path(session)
-	if err != nil {
-		return nil, err
+	if session == "" {
+		return nil, errors.New("no session to claim")
 	}
+	path := c.path(session)
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -94,11 +95,7 @@ func (c Claims) Take(session string, by Holder) (*Claim, error) {
 
 // Holder is who has a session open, if anyone does.
 func (c Claims) Holder(session string) (Holder, bool) {
-	path, err := c.path(session)
-	if err != nil {
-		return Holder{}, false
-	}
-	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	file, err := os.OpenFile(c.path(session), os.O_RDWR, 0)
 	if err != nil {
 		return Holder{}, false
 	}

@@ -88,10 +88,19 @@ func (w Window) Run(ctx context.Context, options ...tea.ProgramOption) (Closed, 
 	return view.closed, nil
 }
 
-// How soon a lost connection is dialled again.
+// How soon a lost connection is dialled again. The network is most likely to
+// be back soon, and someone is watching.
 const (
 	redialFirst = 250 * time.Millisecond
-	redialMax   = 5 * time.Second
+	redialSoon  = 2 * time.Second
+	redialLater = 5 * time.Second
+	// redialSoonFor is how long redialSoon is the longest wait.
+	redialSoonFor = time.Minute
+	// dialPatience is how long one attempt may take, and dialsAtOnce how
+	// many may be under way: one that a dying network has swallowed does not
+	// hold up the next, and one on a slow network has time to succeed.
+	dialPatience = 15 * time.Second
+	dialsAtOnce  = 4
 )
 
 // follow shows what the agent sends, on this connection and the ones after it.
@@ -109,22 +118,66 @@ func (w Window) follow(ctx context.Context, conn *Conn, p *tea.Program) {
 			return
 		}
 		p.Send(lostMsg{})
-		for wait := redialFirst; ; wait = min(wait*2, redialMax) {
-			next, err := w.Dial(ctx)
+		next, err := w.redial(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				p.Send(closedMsg{err: err})
+			}
+			return
+		}
+		conn = next
+		p.Send(linkedMsg{newLink(ctx, conn)})
+	}
+}
+
+// redial dials until there is a connection, or until Dial says it is no use
+// or ctx ends, which are the only errors.
+func (w Window) redial(ctx context.Context) (*Conn, error) {
+	// Ends the attempts still under way when one has succeeded.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type dialled struct {
+		conn *Conn
+		err  error
+	}
+	results := make(chan dialled)
+	dial := func() {
+		one, done := context.WithTimeout(ctx, dialPatience)
+		defer done()
+		conn, err := w.Dial(one)
+		select {
+		case results <- dialled{conn, err}:
+		case <-ctx.Done():
 			if err == nil {
-				conn = next
-				p.Send(linkedMsg{newLink(ctx, conn)})
-				break
+				_ = conn.Close()
 			}
-			var final *Final
-			if errors.As(err, &final) {
-				p.Send(closedMsg{err: final.Err})
-				return
+		}
+	}
+	started, wait, dialling := time.Now(), redialFirst, 0
+	next := time.NewTimer(0)
+	defer next.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-next.C:
+			if dialling < dialsAtOnce {
+				dialling++
+				go dial()
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(wait):
+			next.Reset(wait)
+			longest := redialSoon
+			if time.Since(started) > redialSoonFor {
+				longest = redialLater
+			}
+			wait = min(wait*2, longest)
+		case result := <-results:
+			dialling--
+			if result.err == nil {
+				return result.conn, nil
+			}
+			if final, ok := errors.AsType[*Final](result.err); ok {
+				return nil, final.Err
 			}
 		}
 	}
