@@ -1,5 +1,5 @@
 // Package audiocpp runs the native audio.cpp server Obey Voice uses for
-// Drama 3 narration. The engine comes from the audio-cpp-native package.
+// Drama 3 speech. The engine comes from the audio-cpp-native package.
 package audiocpp
 
 import (
@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,11 @@ type Options struct {
 	ModelID        string
 	Family         string
 	SessionOptions []string
+	// Streaming makes the server send audio while it generates.
+	Streaming bool
+	// Offloaded means part of the model runs on the CPU, which makes speech
+	// slower than it plays.
+	Offloaded bool
 }
 
 // Drama3Options resolves the installed engine and weights under modelsDir, or
@@ -82,8 +88,12 @@ func Drama3Options(ctx context.Context, modelsDir string) (Options, error) {
 	if o.SessionOptions, err = drama3Placement(o.Device); err != nil {
 		return Options{}, err
 	}
+	o.Offloaded = !slices.Contains(o.SessionOptions, allOnGPU)
 	return o, nil
 }
+
+// allOnGPU is the placement option when no expert layer runs on the CPU.
+const allOnGPU = "moe_cpu_expert_layers=0"
 
 // drama3Placement fits the model to the machine. The model's 40 expert layers
 // can each run on the CPU instead, which is slower but frees GPU memory.
@@ -151,13 +161,17 @@ func Start(ctx context.Context, o Options) (*Server, error) {
 	}
 	defer logFile.Close()
 
+	mode := "offline"
+	if o.Streaming {
+		mode = "streaming"
+	}
 	args := []string{
 		"--host", "unix:" + socket, "--backend", o.Device.Backend,
 		"--device", strconv.Itoa(o.Device.Index), "--no-ui",
 		// The engine's default is 4. Half leaves out hyperthreads and the desktop.
 		"--threads", strconv.Itoa(max(4, runtime.NumCPU()/2)),
 		"--model", o.Model, "--family", o.Family, "--model-id", o.ModelID,
-		"--task", "tts", "--mode", "offline",
+		"--task", "tts", "--mode", mode,
 	}
 	for _, option := range o.SessionOptions {
 		args = append(args, "--session-option", option)

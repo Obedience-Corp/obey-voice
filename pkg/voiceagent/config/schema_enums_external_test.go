@@ -6,6 +6,7 @@
 package config_test
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -40,7 +41,9 @@ func TestSchemaEnumsMatchOwningPackages(t *testing.T) {
 		want  []string
 	}{
 		{"tts_provider", "tts.Providers", ttsProviders},
-		{"voice_fallback_provider", "tts.Providers+disabled", append(append([]string{}, ttsProviders...), "disabled")},
+		{"voice_fallback_provider", "tts.Providers+disabled", append(slices.DeleteFunc(slices.Clone(ttsProviders), func(p string) bool {
+			return p == config.Drama3ProviderName // too heavy to keep loaded as a spare
+		}), "disabled")},
 		{"tts_voice", "tts.VoiceNames", tts.VoiceNames()},
 		{"brain_provider", "brain.Providers", brainProviders},
 		{"qwen_tts_voice", "qwen.SelectableVoices", qwenVoices},

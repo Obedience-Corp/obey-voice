@@ -33,14 +33,13 @@ obey-voice render article.md --out-dir out/article \
   --code-blocks skip
 ```
 
-## Expressive narration with Drama 3
+## Expressive speech with Drama 3
 
 Drama 3 sounds more like a person telling a story, and performs cues written
 into the text: `[sighs]`, `[laughs]`, `[whispers]`, `[gasps]`. It runs natively
 on Apple Silicon Macs (Metal) and x86_64 Linux (NVIDIA CUDA, Vulkan or CPU);
-Windows is not supported yet. It works in `render`, `audiobook` and `narrate`,
-not in conversations: beside a chat model that is writing, it generates speech
-slower than it plays.
+Windows is not supported yet. It works in `render`, `audiobook`, `narrate`
+and [conversations](#drama-3-in-a-conversation).
 
 It needs about 29 GB of free memory to run entirely on the GPU. With less, part
 of the model runs on the CPU, which is slower. Obey Voice works out the split from
@@ -72,6 +71,24 @@ take of the same text; the same seed repeats a take. `--speed` is not supported.
 
 Drama 3 is licensed by Fish Audio under its Community License, which has its own
 terms for commercial use and for credit; read it before you publish.
+
+### Drama 3 in a conversation
+
+Give a persona a registered voice, in the Personas form or with:
+
+```bash
+obey-voice persona edit <id> --tts-provider drama-3 --voice narrator
+```
+
+The persona is told which cues it can perform, so it can laugh, sigh, whisper or
+sing when you ask. The cues stay visible in the chat text.
+
+The model loads when the conversation starts and keeps about 25 GB of memory
+until it ends. When the persona's chat model runs in Ollama on the same machine,
+speech waits until the model stops writing, because the two together are too slow
+to play without gaps. Another heavy GPU job can still cause gaps. When part of
+Drama 3 runs on the CPU, it makes speech slower than it plays: each sentence
+waits until it is complete, with pauses between sentences.
 
 ## Audiobook creation
 

@@ -18,7 +18,7 @@ import (
 
 // ttsProviderEnum mirrors tts.Providers().
 func ttsProviderEnum() []string {
-	return []string{"kokoro", "qwen3-tts", "audio8", OpenAISpeechProviderName}
+	return []string{"kokoro", "qwen3-tts", "audio8", OpenAISpeechProviderName, Drama3ProviderName}
 }
 
 // ttsFallbackEnum is the engines NewTTSSet will actually construct as a

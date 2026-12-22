@@ -294,12 +294,14 @@ func Diagnose(cfg *Config, modelsDir string, lookPath func(string) (string, erro
 				Remediation: "install the Audio8 ONNX export into " + dir + " (obey-voice does not download it; snapshot " + Audio8SnapshotRepo + " @ " + Audio8SnapshotRev + ")",
 			})
 		}
+	} else if strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), Drama3ProviderName) {
+		diags = append(diags, drama3Diagnostic(cfg, modelsDir))
 	} else {
 		diags = append(diags, Diagnostic{
 			Name:        "tts-provider",
 			Severity:    SeverityWarn,
 			Detail:      fmt.Sprintf("tts_provider %q is not a known provider", cfg.TTSProvider),
-			Remediation: "set tts_provider=kokoro, tts_provider=qwen3-tts (with its native worker and model configured), tts_provider=audio8 (with the Audio8 export installed), or tts_provider=openai-speech (Phonon via Ollama 0.40.9+)",
+			Remediation: "set tts_provider=kokoro, tts_provider=qwen3-tts (with its native worker and model configured), tts_provider=audio8 (with the Audio8 export installed), tts_provider=openai-speech (Phonon via Ollama 0.40.9+), or tts_provider=drama-3 (with its engine and model installed)",
 		})
 	}
 

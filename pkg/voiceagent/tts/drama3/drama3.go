@@ -1,7 +1,6 @@
 // Package drama3 speaks through Fish Audio's Drama 3, run by the native
-// audio.cpp engine. It is for narration written to a file: the model performs
-// inline cues such as [sighs] and [laughs], but is too heavy to share a GPU
-// with a chat model that is writing a reply.
+// audio.cpp engine. The model performs inline cues such as [sighs] and
+// [laughs]. New is for narration written to a file, NewChat for conversations.
 package drama3
 
 import (
@@ -36,17 +35,15 @@ type Provider struct {
 	explain   func(error) error
 	running   func() bool
 	close     func()
+	chat      *chatEngine // nil for narration
+	yields    bool
 }
 
 // New loads the configured voice, then starts the engine. The voice comes
 // first so a wrong name is reported before 25 GB are read. ctx bounds startup.
 func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func(), error) {
-	modelsDir := config.ModelsDirFrom(cfg)
-	voice := config.TTSVoiceFor(cfg, config.Drama3ProviderName)
-	if voice == "" {
-		return nil, nil, errors.New("drama-3 needs a voice: register a recording with `obey-voice voices register NAME --provider drama-3 --wav FILE --text \"what it says\" --consent`, then pass --voice NAME")
-	}
-	if _, err := LoadVoice(modelsDir, voice); err != nil {
+	modelsDir, voice, err := configuredVoice(cfg)
+	if err != nil {
 		return nil, nil, err
 	}
 	options, err := audiocpp.Drama3Options(ctx, modelsDir)
@@ -63,6 +60,16 @@ func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func()
 		explain: server.Explain, running: server.Running, close: server.Close,
 	}
 	return p, p.close, nil
+}
+
+func configuredVoice(cfg *config.Config) (modelsDir, voice string, err error) {
+	modelsDir = config.ModelsDirFrom(cfg)
+	voice = config.TTSVoiceFor(cfg, config.Drama3ProviderName)
+	if voice == "" {
+		return "", "", errors.New("drama-3 needs a voice: register a recording with `obey-voice voices register NAME --provider drama-3 --wav FILE --text \"what it says\" --consent`, then choose NAME for the persona or pass --voice NAME")
+	}
+	_, err = LoadVoice(modelsDir, voice)
+	return modelsDir, voice, err
 }
 
 // Available reports whether the engine is still running.
@@ -95,6 +102,8 @@ type speechRequest struct {
 	Seed          int64    `json:"seed"`
 	VoiceRef      voiceRef `json:"voice_ref"`
 	ReferenceText string   `json:"reference_text"`
+	Format        string   `json:"response_format,omitempty"`
+	StreamFormat  string   `json:"stream_format,omitempty"`
 }
 
 type voiceRef struct {
@@ -102,8 +111,9 @@ type voiceRef struct {
 	Path string `json:"path"`
 }
 
-// SynthesizeRequest generates the whole segment before returning, so a failure
-// is an error here rather than audio that stops early.
+// SynthesizeRequest speaks one segment. For narration it generates the whole
+// segment before returning, so a failure is an error here rather than audio
+// that stops early; in a conversation the audio streams as it is made.
 func (p *Provider) SynthesizeRequest(ctx context.Context, req tts.SynthesisRequest) (tts.SynthesisResult, error) {
 	if req.Speed != 0 && req.Speed != 1 {
 		return tts.SynthesisResult{}, fail(tts.ProviderErrorInput, errors.New("speech speed is not supported"))
@@ -120,49 +130,70 @@ func (p *Provider) SynthesizeRequest(ctx context.Context, req tts.SynthesisReque
 	if text == "" {
 		return tts.SynthesisResult{}, fail(tts.ProviderErrorInput, errors.New("text is empty"))
 	}
-	samples, rate, err := p.speak(ctx, speechRequest{
+	body := speechRequest{
 		Model: "drama-3", Input: text, Seed: p.seed,
 		VoiceRef: voiceRef{Type: "path", Path: voice.WAV()}, ReferenceText: voice.Transcript,
-	})
-	if err != nil {
-		return tts.SynthesisResult{}, err
 	}
-	stream := audio.NewPCMStream(ctx)
-	if err := stream.SetSampleRate(rate); err != nil {
-		return tts.SynthesisResult{}, err
+	stream, rate := audio.NewPCMStream(ctx), chatSampleRate
+	if p.chat != nil {
+		if err := p.stream(ctx, stream, body); err != nil {
+			return tts.SynthesisResult{}, err
+		}
+	} else {
+		var samples []float32
+		if samples, rate, err = p.speak(ctx, body); err != nil {
+			return tts.SynthesisResult{}, err
+		}
+		if err := stream.SetSampleRate(rate); err != nil {
+			return tts.SynthesisResult{}, err
+		}
+		go func() { stream.CloseWithError(stream.Write(samples)) }()
 	}
-	go func() { stream.CloseWithError(stream.Write(samples)) }()
 	return tts.SynthesisResult{
 		Stream: stream, SampleRate: rate,
 		Provider: config.Drama3ProviderName, Model: audiocpp.Drama3File, Voice: voice.Name,
 	}, nil
 }
 
-func (p *Provider) speak(ctx context.Context, body speechRequest) ([]float32, int, error) {
+// post sends one request and returns the body of a successful answer.
+func (p *Provider) post(ctx context.Context, body speechRequest) (io.ReadCloser, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+"/v1/audio/speech", bytes.NewReader(payload))
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return nil, 0, p.transportError(ctx, err)
+		return nil, p.transportError(ctx, err)
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp.Body, nil
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, p.transportError(ctx, err)
+	}
+	kind := tts.ProviderErrorWorker
+	if resp.StatusCode < 500 {
+		kind = tts.ProviderErrorInput
+	}
+	return nil, fail(kind, fmt.Errorf("%s: %s", resp.Status, serverMessage(raw)))
+}
+
+func (p *Provider) speak(ctx context.Context, body speechRequest) ([]float32, int, error) {
+	answer, err := p.post(ctx, body)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer answer.Close()
+	raw, err := io.ReadAll(io.LimitReader(answer, maxResponseBytes+1))
 	if err != nil {
 		return nil, 0, p.transportError(ctx, err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		kind := tts.ProviderErrorWorker
-		if resp.StatusCode < 500 {
-			kind = tts.ProviderErrorInput
-		}
-		return nil, 0, fail(kind, fmt.Errorf("%s: %s", resp.Status, serverMessage(raw)))
 	}
 	if len(raw) > maxResponseBytes {
 		return nil, 0, fail(tts.ProviderErrorMalformed, errors.New("the engine returned more audio than one segment can hold"))
