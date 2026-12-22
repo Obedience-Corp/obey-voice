@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
 )
 
 // An assistant that is one long-lived agent runs the chat with no terminal
@@ -37,6 +39,9 @@ type Agent struct {
 	// Left is told when the person at the window asked to leave. The agent
 	// has already let go of the window. It may call Send.
 	Left func()
+	// Elsewhere is set when the window is on another computer. Nil is an
+	// agent that outlives its windows on this one.
+	Elsewhere *Elsewhere
 
 	mu      sync.Mutex
 	program *tea.Program
@@ -138,11 +143,16 @@ func (g *Agent) looking() (WatchMsg, *AttachMsg) {
 // *BuildError, for the caller to try again.
 func (g *Agent) Run(ctx context.Context, cfg *config.Config, build RuntimeBuilder) error {
 	_, err := runApp(cfg, build, nil, true, false, func(app App) (tea.Model, error) {
-		app.leave = func() tea.Msg {
-			g.mu.Lock()
-			g.window = nil
-			g.mu.Unlock()
-			return detachMsg{asked: true}
+		if g.Elsewhere != nil {
+			app.elsewhere = g.Elsewhere
+			app = g.Elsewhere.apply(app)
+		} else {
+			app.leave = func() tea.Msg {
+				g.mu.Lock()
+				g.window = nil
+				g.mu.Unlock()
+				return detachMsg{asked: true}
+			}
 		}
 		model := desktopModel{
 			app: app, publish: g.State,
@@ -165,6 +175,11 @@ func (g *Agent) Run(ctx context.Context, cfg *config.Config, build RuntimeBuilde
 		stop := context.AfterFunc(ctx, func() { p.Send(shutdownMsg{}) })
 		defer stop()
 		final, err := p.Run()
+		if g.Elsewhere != nil && g.Frame != nil {
+			// Saving can take seconds, and the window shows the last screen
+			// until it is told of the end.
+			g.Frame("\n  Saving the conversation…\n")
+		}
 		// The app as it ended, which after a change of session is not the
 		// one this started with: its conversation is the one to save.
 		if m, ok := final.(desktopModel); ok {
@@ -177,15 +192,50 @@ func (g *Agent) Run(ctx context.Context, cfg *config.Config, build RuntimeBuilde
 
 // keepRunning is the last word on what ends an agent. Screens that end a
 // terminal app by quitting it outright mean the person is done with the
-// window; only the app's own shutdown stops the program.
+// window; only the app's own shutdown stops the program. An agent that is one
+// person's conversation ends when they are done with it.
 func keepRunning(model tea.Model, msg tea.Msg) tea.Msg {
 	if _, quit := msg.(tea.QuitMsg); !quit {
 		return msg
 	}
-	if m, ok := model.(desktopModel); ok && !m.app.quitting {
+	if m, ok := model.(desktopModel); ok && !m.app.quitting && m.app.leave != nil {
 		return detachMsg{asked: true}
 	}
 	return msg
+}
+
+// Working says whether there is something running that ending the agent would
+// cut short: a reply, a job, or a conversation being built. One that does not
+// answer is working.
+func (g *Agent) Working(ctx context.Context) bool {
+	g.mu.Lock()
+	running := g.program != nil
+	g.mu.Unlock()
+	if !running {
+		return false
+	}
+	answer := make(chan bool, 1)
+	// Aside: Send waits for a chat that is busy.
+	go g.Send(workingMsg{answer})
+	select {
+	case working := <-answer:
+		return working
+	case <-ctx.Done():
+		return true
+	}
+}
+
+type workingMsg struct{ answer chan<- bool }
+
+func (m desktopModel) working() bool {
+	c := m.app.conversation
+	if m.app.returnToMenu || c.startup.active || c.turnState != turnIdle || c.compactStage != "" {
+		return true
+	}
+	rt := m.runtime()
+	return rt != nil && rt.Pipeline != nil && slices.ContainsFunc(rt.Pipeline.Workers(), func(w pipeline.WorkerInfo) bool {
+		return w.State == "queued" || w.Active()
+	})
 }
 
 func (g *Agent) hold(session string) {
@@ -250,6 +300,9 @@ func (m *desktopModel) agentUpdate(msg tea.Msg) (handled bool, cmd tea.Cmd) {
 		return false, nil
 	}
 	switch msg := msg.(type) {
+	case workingMsg:
+		msg.answer <- m.working()
+		return true, nil
 	case agentStartedMsg:
 		watchers, window := w.looking()
 		w.watchers = max(int(watchers), 0)
@@ -336,6 +389,10 @@ func (m *desktopModel) agentAfter() tea.Cmd {
 		}
 	}
 	var cmd tea.Cmd
+	if a.leave == nil {
+		// The window comes back to the screen it was on.
+		w.restore = false
+	}
 	if w.restore && !w.attached && !a.quitting && !a.returnToMenu {
 		// Tried once for each window that closes: a conversation that
 		// cannot be built must not be built again and again.

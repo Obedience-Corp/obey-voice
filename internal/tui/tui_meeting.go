@@ -11,6 +11,11 @@ import (
 )
 
 func (a App) onStartMeeting(msg startMeetingMsg) (tea.Model, tea.Cmd) {
+	if a.elsewhere != nil {
+		a.screen = screenLauncher
+		a.launcher = a.launcher.withBanner("A meeting records the microphone of the computer it runs on. Start it there", true)
+		return a, nil
+	}
 	if a.settings.storage.moving() {
 		a.launcher = a.launcher.withBanner(modelsMoveBusy, true)
 		return a, nil

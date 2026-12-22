@@ -82,6 +82,14 @@ type BuildError struct{ Err error }
 func (e *BuildError) Error() string { return e.Err.Error() }
 func (e *BuildError) Unwrap() error { return e.Err }
 
+// SessionOpenError is a saved conversation that another conversation process
+// has open. Nothing is wrong with it: the app goes back to its menu.
+type SessionOpenError struct{ Where string }
+
+func (e *SessionOpenError) Error() string {
+	return fmt.Sprintf("That conversation is open on %s. End it there first, or start a new one here", e.Where)
+}
+
 // PersonaBindingError identifies a startup failure caused by an unavailable
 // or invalid persona binding. App can return to the chooser while preserving
 // the fatal handling for unrelated runtime construction failures.

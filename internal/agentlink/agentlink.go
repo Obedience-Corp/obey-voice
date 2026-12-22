@@ -35,9 +35,9 @@ const (
 	// writeTimeout is how long a client may take to read a line before it
 	// is dropped. The agent never waits on a window.
 	writeTimeout = 5 * time.Second
-	// lineLimit is the longest line either end reads: a pasted picture is
-	// the largest thing sent.
-	lineLimit = 32 << 20
+	// LineLimit is the longest line either end reads: a pasted picture, in
+	// base64, is the largest thing sent.
+	LineLimit = 48 << 20
 )
 
 var (
@@ -63,6 +63,20 @@ func SocketPath(slug string) string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", slug, os.Getuid()), socketName)
 }
 
+// ConversationSocket is where the conversation named by id is served, for a
+// host that runs one process for each. A socket's path has to fit in about a
+// hundred bytes, and macOS's temporary directory uses half of them: one that
+// does not fit goes in /tmp, in a directory just as private.
+func ConversationSocket(id string) string {
+	const dir, longest = "ov-host", 100
+	name := id + ".sock"
+	path := filepath.Join(filepath.Dir(SocketPath(dir)), name)
+	if len(path) > longest {
+		path = filepath.Join("/tmp", fmt.Sprintf("%s-%d", dir, os.Getuid()), name)
+	}
+	return path
+}
+
 // Methods a client sends. Any other method is a desktop action of that
 // kind, with Text, Enabled, Paths and Image as the desktop bridge takes them.
 const (
@@ -84,7 +98,9 @@ const (
 	EventFrame = "frame" // the chat's drawn screen, a string
 	EventRaw   = "raw"   // bytes for the terminal as they are: pictures, to a window that asked for them
 	EventState = "state" // tui.DesktopState
-	EventLeft  = "left"  // the person at the window asked to leave
+	EventLeft  = "left"  // the person at the window asked to leave; Ended, if the conversation is over
+	EventCopy  = "copy"  // tui.Copied: put this on the window's own clipboard
+	EventBell  = "bell"  // ring the window's terminal
 	EventError = "error" // a string; the request was refused
 )
 
@@ -117,6 +133,14 @@ type Hello struct {
 	Protocol int    `json:"protocol"`
 	Name     string `json:"name"`
 	PID      int    `json:"pid"`
+}
+
+// Ended is a conversation that is over, not only its window.
+type Ended struct {
+	// Why it could not go on. Empty when the person ended it.
+	Why string `json:"why,omitempty"`
+	// Saved is the session to resume, when there is one.
+	Saved string `json:"saved,omitempty"`
 }
 
 func event(kind string, data any) []byte {
