@@ -185,6 +185,9 @@ func (p *Pipeline) synthesizeSegmentObserved(ctx context.Context, loopDone <-cha
 	if firstRealAudio {
 		p.stopBackchannel()
 	}
+	if !usedFallback {
+		p.limitReplyGap(ctx, stream, gate.lastEnded())
+	}
 	playback, err := p.Player.PlayStream(ctx, stream)
 	if err != nil {
 		p.traceSpan(trace, observation.attemptID, "synthesis", "end", "failed", observation.synthStarted, time.Now(), &index, &observation.attemptID)
@@ -238,14 +241,51 @@ func (p *Pipeline) synthesizeSegmentObserved(ctx context.Context, loopDone <-cha
 
 	handedOff = true
 	frozenTrace := events.TraceFromContext(ctx)
-	go watchPlayback(loopDone, sentence, index, usedFallback, playbackObservation{
+	ended := make(chan struct{})
+	gate.playing(ended)
+	observed := playbackObservation{
 		traceEvent: func(event playbackEvent) { p.tracePlayback(&turnMetrics{trace: frozenTrace}, event) },
 		attemptID:  observation.attemptID, engine: observation.engine, textReady: work.textReady, queuedAt: work.queuedAt,
 		synthStarted: synthStarted, stream: stream,
 		warmState: observation.warmState, wholeSentence: observation.wholeSentence,
 		exclusions: observation.exclusions,
-	}, engineElapsed, playback, audioStarted, out)
+	}
+	go func() {
+		defer close(ended)
+		watchPlayback(loopDone, sentence, index, usedFallback, observed, engineElapsed, playback, audioStarted, out)
+	}()
 	return segmentSynthesisOutcome{enqueued: true}
+}
+
+// errReplyGap is written for the person waiting: it is shown to them.
+type errReplyGap struct{ limit time.Duration }
+
+func (e errReplyGap) Error() string {
+	return fmt.Sprintf("the voice engine made no sound for %.0f seconds; another program may be using the GPU or most of the memory", e.limit.Seconds())
+}
+
+func (errReplyGap) Unwrap() error { return audio.ErrStreamStalled }
+
+// limitReplyGap gives stream's sentence up when the reply has been quiet for too
+// long since the one before it, so the fallback voice can finish the reply.
+func (p *Pipeline) limitReplyGap(ctx context.Context, stream *audio.PCMStream, previous <-chan struct{}) {
+	primary, fallback := p.responseTTS(ctx)
+	limit := tts.ReplyGapLimitOf(primary)
+	if limit <= 0 || previous == nil || !p.canUseFallback(ctx, primary, fallback) {
+		return
+	}
+	go func() {
+		select {
+		case <-previous:
+		case <-ctx.Done():
+			return
+		}
+		select {
+		case <-time.After(limit):
+			stream.Abandon(errReplyGap{limit})
+		case <-ctx.Done():
+		}
+	}()
 }
 
 func synthesisFailureEvent(sentence string, index int, observation synthesisObservation, err error) *playbackEvent {

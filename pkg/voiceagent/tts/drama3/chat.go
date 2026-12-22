@@ -44,6 +44,15 @@ func chatModelIsHere(cfg *config.Config) bool {
 
 // streamInto fills out while the engine generates.
 func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body speechRequest) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-out.Abandoned():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	_, done, err := p.turn(ctx, true)
 	if err != nil {
 		return p.transportError(ctx, err)
@@ -106,6 +115,15 @@ func (p *Provider) ModelTier() string { return "" }
 // writing. Measured on an M4 Max, sharing the GPU cut speech from 1.3x to
 // 0.65x real time.
 func (p *Provider) YieldsToChatModel() bool { return p.yields }
+
+// ReplyGapLimit is far above the pause between sentences on a free GPU. An
+// engine partly on the CPU is always slow, so it has no limit.
+func (p *Provider) ReplyGapLimit() time.Duration {
+	if p.offloaded {
+		return 0
+	}
+	return 10 * time.Second
+}
 
 // FirstAudioGrace is the stall budget for a segment of unstated length.
 func (p *Provider) FirstAudioGrace() time.Duration {

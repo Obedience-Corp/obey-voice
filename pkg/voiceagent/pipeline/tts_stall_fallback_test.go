@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -159,5 +161,89 @@ func TestPlayFallbackRescuesAStalledPrimary(t *testing.T) {
 	}
 	if got := fallback.Texts(); len(got) != 1 || got[0] != "the sentence that stalled" {
 		t.Fatalf("fallback spoke %q, want the stalled sentence", got)
+	}
+}
+
+// quietTTS speaks its first sentence and then never makes a sound.
+type quietTTS struct {
+	fakeTTS
+	limit   time.Duration
+	stopped chan struct{}
+}
+
+func (q *quietTTS) ReplyGapLimit() time.Duration { return q.limit }
+
+func (q *quietTTS) Synthesize(ctx context.Context, text string) (*audio.PCMStream, error) {
+	if len(q.Texts()) == 0 {
+		return q.fakeTTS.Synthesize(ctx, text)
+	}
+	stream := audio.NewPCMStream(ctx)
+	go func() {
+		<-stream.Abandoned()
+		close(q.stopped)
+	}()
+	return stream, nil
+}
+
+func TestAReplyThatGoesQuietIsFinishedByTheFallback(t *testing.T) {
+	const played = 300 * time.Millisecond
+	primary := &quietTTS{limit: 200 * time.Millisecond, stopped: make(chan struct{})}
+	fallback := &fakeTTS{}
+	player := newFakePlayer(played)
+	defer player.Close()
+	p := &Pipeline{TTS: primary, TTSFallback: fallback, Player: player}
+
+	var started atomic.Bool
+	var stick fallbackLatch
+	loopDone := make(chan struct{})
+	defer close(loopDone)
+	gate, out := newOrderGate(), make(chan playbackEvent, 16)
+	began := time.Now()
+	for i, sentence := range []string{"One.", "Two.", "Three."} {
+		now := time.Now()
+		outcome := p.synthesizeSegmentObserved(t.Context(), loopDone, synthWork{sentence: sentence, index: i, textReady: now, queuedAt: now}, gate, &started, out, &stick)
+		if !outcome.enqueued {
+			t.Fatalf("%q was not spoken", sentence)
+		}
+		if i == 1 {
+			if waited := time.Since(began); waited < played+primary.limit {
+				t.Errorf("gave up after %v, while the first sentence still played", waited)
+			}
+		}
+	}
+	<-primary.stopped
+	if got := fallback.Texts(); !slices.Equal(got, []string{"Two.", "Three."}) {
+		t.Errorf("fallback spoke %q", got)
+	}
+}
+
+func TestOnlyAQuietGapWithAFallbackIsLimited(t *testing.T) {
+	ended := make(chan struct{})
+	close(ended)
+	quiet := &quietTTS{limit: 20 * time.Millisecond}
+	for name, tt := range map[string]struct {
+		p        *Pipeline
+		previous <-chan struct{}
+		spoken   bool
+	}{
+		"first sentence":  {&Pipeline{TTS: quiet, TTSFallback: &fakeTTS{}}, nil, false},
+		"no fallback":     {&Pipeline{TTS: quiet}, ended, false},
+		"no limit":        {&Pipeline{TTS: &fakeTTS{}, TTSFallback: &fakeTTS{}}, ended, false},
+		"already playing": {&Pipeline{TTS: quiet, TTSFallback: &fakeTTS{}}, ended, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream := audio.NewPCMStream(t.Context())
+			if tt.spoken {
+				if err := errors.Join(stream.SetSampleRate(24000), stream.Write([]float32{0})); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.p.limitReplyGap(t.Context(), stream, tt.previous)
+			select {
+			case <-stream.Abandoned():
+				t.Error("the sentence was given up")
+			case <-time.After(100 * time.Millisecond):
+			}
+		})
 	}
 }

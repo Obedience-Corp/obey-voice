@@ -186,6 +186,30 @@ func TestInterruptingFreesTheEngine(t *testing.T) {
 	}
 }
 
+func TestGivingUpOnASentenceFreesTheEngine(t *testing.T) {
+	begun, dropped := make(chan struct{}), make(chan struct{})
+	p := chatProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(make([]byte, 200)) // far too little to start playing
+		flush(t, w)
+		close(begun)
+		<-r.Context().Done()
+		close(dropped)
+	})
+	stream, err := p.Synthesize(t.Context(), "A sentence nobody will hear, because the GPU is busy.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-begun
+	if !stream.Abandon(context.DeadlineExceeded) {
+		t.Fatal("could not give up on a silent sentence")
+	}
+	select {
+	case <-dropped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the engine is still making it")
+	}
+}
+
 func TestSpeechYieldsOnlyToAModelOnThisMachine(t *testing.T) {
 	for _, tt := range []struct {
 		provider, host, model string
