@@ -1,9 +1,11 @@
 # Sound from another computer
 
-`obey-voice connect <computer>` opens a conversation that runs on another of
-your computers. You talk to it and hear it at the computer you are at: that
-one's microphone and speaker are used, and never those of the computer the
-conversation runs on.
+[Back to docs](README.md)
+
+`obey-voice connect <computer>` ([Obey Voice on another computer](host.md)) opens
+a conversation that runs on another of your computers. You talk to it and hear
+it at the computer you are at: that one's microphone and speaker are used, and
+never those of the computer the conversation runs on.
 
 ```bash
 obey-voice connect desk          # Talk

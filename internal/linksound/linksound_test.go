@@ -471,6 +471,31 @@ func TestTheMicrophoneIsHeardAsALocalOneIs(t *testing.T) {
 	}
 }
 
+// An interruption is counted in callbacks, so two that arrive here as one
+// make it slower to hear.
+func TestACallbackIsNotKeptForTheNext(t *testing.T) {
+	seat := serving(t, reportGrace)
+	d := newDeviceUnderTest(t, "laptop", nil)
+	d.connect(t)
+	until(t, "the microphone is open", d.micOpen)
+	id, frames := seat.Capture().SubscribeFrames(64)
+	defer seat.Capture().Unsubscribe(id)
+
+	callback := voiceAt16k(20 * time.Millisecond)
+	callback = callback[:len(callback)-4]
+	for range 10 {
+		d.capture.Feed(slices.Clone(callback), time.Now())
+		select {
+		case frame := <-frames:
+			if len(frame.Samples) != len(callback) {
+				t.Fatalf("%d samples arrived from a callback of %d", len(frame.Samples), len(callback))
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a callback did not arrive by itself")
+		}
+	}
+}
+
 func TestADeviceThatHearsItselfIsNotListenedToWhileItSpeaks(t *testing.T) {
 	seat := serving(t, reportGrace)
 	d := newDeviceUnderTest(t, "laptop", nil)

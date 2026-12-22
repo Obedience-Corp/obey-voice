@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	// micPiece is the least microphone sound sent at a time. Callbacks of 20
-	// ms and more go as they come.
-	micPiece = audio.SampleRate / 50
+	// micPiece is the least microphone sound sent at a time. It is under 20
+	// ms so that a 20 ms callback a sample short does not wait for the next:
+	// an interruption is counted in pieces.
+	micPiece = audio.SampleRate * 15 / 1000
 	// micWaiting is how many callbacks may wait for the network before the
 	// oldest is dropped.
 	micWaiting = 50
