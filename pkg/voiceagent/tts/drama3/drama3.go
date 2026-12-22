@@ -19,13 +19,12 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/textclean"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/wav"
 )
 
-// maxResponseBytes bounds one segment's WAV: over an hour of 44.1 kHz mono.
+// maxResponseBytes bounds one segment's audio: over an hour of 44.1 kHz mono.
 const maxResponseBytes = 512 << 20
 
-// Provider sends one request at a time to its own audio.cpp server.
+// Provider speaks through the audio.cpp engine all of Obey Voice shares.
 type Provider struct {
 	modelsDir string
 	voice     string
@@ -34,32 +33,43 @@ type Provider struct {
 	client    *http.Client
 	explain   func(error) error
 	running   func() bool
-	close     func()
-	chat      *chatEngine // nil for narration
+	// turn waits for the engine to be free.
+	turn  func(ctx context.Context, live bool) (context.Context, func(), error)
+	close func()
+	// live providers speak in a conversation, others make narration.
+	live bool
+	// offloaded engines make speech slower than it plays.
+	offloaded bool
 	yields    bool
 }
 
-// New loads the configured voice, then starts the engine. The voice comes
-// first so a wrong name is reported before 25 GB are read. ctx bounds startup.
+// New is for narration. It loads the configured voice, then joins the engine.
+// The voice comes first so a wrong name is reported before 25 GB are read. ctx
+// bounds startup.
 func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func(), error) {
+	p, err := join(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.seed = seed
+	return p, p.close, nil
+}
+
+func join(ctx context.Context, cfg *config.Config) (*Provider, error) {
 	modelsDir, voice, err := configuredVoice(cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	options, err := audiocpp.Drama3Options(ctx, modelsDir)
+	server, err := audiocpp.JoinDrama3(ctx, modelsDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, fail(tts.ProviderErrorUnavailable, err)
 	}
-	server, err := audiocpp.Start(ctx, options)
-	if err != nil {
-		return nil, nil, fmt.Errorf("drama-3: %w", err)
-	}
-	p := &Provider{
-		modelsDir: modelsDir, voice: voice, seed: seed,
+	return &Provider{
+		modelsDir: modelsDir, voice: voice,
 		base: audiocpp.BaseURL, client: server.Client,
-		explain: server.Explain, running: server.Running, close: server.Close,
-	}
-	return p, p.close, nil
+		explain: server.Explain, running: server.Running, turn: server.Turn,
+		close: server.Close, offloaded: server.Offloaded,
+	}, nil
 }
 
 func configuredVoice(cfg *config.Config) (modelsDir, voice string, err error) {
@@ -102,8 +112,8 @@ type speechRequest struct {
 	Seed          int64    `json:"seed"`
 	VoiceRef      voiceRef `json:"voice_ref"`
 	ReferenceText string   `json:"reference_text"`
-	Format        string   `json:"response_format,omitempty"`
-	StreamFormat  string   `json:"stream_format,omitempty"`
+	Format        string   `json:"response_format"`
+	StreamFormat  string   `json:"stream_format"`
 }
 
 type voiceRef struct {
@@ -133,24 +143,25 @@ func (p *Provider) SynthesizeRequest(ctx context.Context, req tts.SynthesisReque
 	body := speechRequest{
 		Model: "drama-3", Input: text, Seed: p.seed,
 		VoiceRef: voiceRef{Type: "path", Path: voice.WAV()}, ReferenceText: voice.Transcript,
+		Format: "pcm", StreamFormat: "audio",
 	}
-	stream, rate := audio.NewPCMStream(ctx), chatSampleRate
-	if p.chat != nil {
-		if err := p.stream(ctx, stream, body); err != nil {
-			return tts.SynthesisResult{}, err
-		}
+	stream := audio.NewPCMStream(ctx)
+	if err := stream.SetSampleRate(sampleRate); err != nil {
+		return tts.SynthesisResult{}, err
+	}
+	if p.live {
+		// Slower than playback, a sentence has to be complete before it starts.
+		stream.SetIncremental(!p.offloaded)
+		go func() { stream.CloseWithError(p.streamInto(ctx, stream, body)) }()
 	} else {
-		var samples []float32
-		if samples, rate, err = p.speak(ctx, body); err != nil {
-			return tts.SynthesisResult{}, err
-		}
-		if err := stream.SetSampleRate(rate); err != nil {
+		samples, err := p.speak(ctx, body)
+		if err != nil {
 			return tts.SynthesisResult{}, err
 		}
 		go func() { stream.CloseWithError(stream.Write(samples)) }()
 	}
 	return tts.SynthesisResult{
-		Stream: stream, SampleRate: rate,
+		Stream: stream, SampleRate: sampleRate,
 		Provider: config.Drama3ProviderName, Model: audiocpp.Drama3File, Voice: voice.Name,
 	}, nil
 }
@@ -185,24 +196,54 @@ func (p *Provider) post(ctx context.Context, body speechRequest) (io.ReadCloser,
 	return nil, fail(kind, fmt.Errorf("%s: %s", resp.Status, serverMessage(raw)))
 }
 
-func (p *Provider) speak(ctx context.Context, body speechRequest) ([]float32, int, error) {
+// speak makes one whole segment, starting it again when a conversation needed
+// the engine in the middle.
+func (p *Provider) speak(ctx context.Context, body speechRequest) ([]float32, error) {
+	for {
+		turn, done, err := p.turn(ctx, false)
+		if err != nil {
+			return nil, p.transportError(ctx, err)
+		}
+		samples, err := p.collect(turn, body)
+		yielded := audiocpp.Yielded(turn)
+		done()
+		if err == nil || !yielded || ctx.Err() != nil {
+			return samples, err
+		}
+	}
+}
+
+func (p *Provider) collect(ctx context.Context, body speechRequest) ([]float32, error) {
 	answer, err := p.post(ctx, body)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer answer.Close()
 	raw, err := io.ReadAll(io.LimitReader(answer, maxResponseBytes+1))
-	if err != nil {
-		return nil, 0, p.transportError(ctx, err)
+	switch {
+	case err != nil:
+		return nil, p.transportError(ctx, err)
+	case len(raw) > maxResponseBytes:
+		return nil, fail(tts.ProviderErrorMalformed, errors.New("the engine returned more audio than one segment can hold"))
+	case len(raw) == 0:
+		return nil, fail(tts.ProviderErrorMalformed, errNoAudio)
+	case len(raw)%2 != 0:
+		return nil, fail(tts.ProviderErrorMalformed, errHalfSample)
 	}
-	if len(raw) > maxResponseBytes {
-		return nil, 0, fail(tts.ProviderErrorMalformed, errors.New("the engine returned more audio than one segment can hold"))
+	return pcm16(raw), nil
+}
+
+var (
+	errNoAudio    = errors.New("the engine returned no audio")
+	errHalfSample = errors.New("the engine's audio ended in the middle of a sample")
+)
+
+func pcm16(raw []byte) []float32 {
+	samples := make([]float32, len(raw)/2)
+	for i := range samples {
+		samples[i] = float32(int16(binary.LittleEndian.Uint16(raw[2*i:]))) / 32768
 	}
-	samples, rate, err := decodeWAV(raw)
-	if err != nil {
-		return nil, 0, fail(tts.ProviderErrorMalformed, err)
-	}
-	return samples, rate, nil
+	return samples
 }
 
 func (p *Provider) transportError(ctx context.Context, err error) error {
@@ -226,23 +267,4 @@ func serverMessage(raw []byte) string {
 		return body.Error.Message
 	}
 	return strings.TrimSpace(string(raw[:min(len(raw), 500)]))
-}
-
-func decodeWAV(raw []byte) ([]float32, int, error) {
-	format, err := wav.ReadWAVFormat(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil {
-		return nil, 0, err
-	}
-	if format.Channels != 1 {
-		return nil, 0, fmt.Errorf("the engine returned %d channels, want 1", format.Channels)
-	}
-	if format.Frames() == 0 {
-		return nil, 0, errors.New("the engine returned no audio")
-	}
-	pcm := raw[format.DataOffset : format.DataOffset+format.DataBytes]
-	samples := make([]float32, format.Frames())
-	for i := range samples {
-		samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
-	}
-	return samples, format.SampleRate, nil
 }

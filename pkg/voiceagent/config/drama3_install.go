@@ -58,7 +58,10 @@ func drama3Engine(platform string, size int64, sha256Hex string) pinnedFile {
 
 var drama3Release = drama3Install{
 	engines: map[string]pinnedFile{
-		"darwin-arm64": drama3Engine("darwin-arm64", 10453333, "dd94e0df5ae0661b1b7fab2766c7480a1c7536470f3c330fe8d8a3d0bacbccdb"),
+		"darwin-arm64":       drama3Engine("darwin-arm64", 10453333, "dd94e0df5ae0661b1b7fab2766c7480a1c7536470f3c330fe8d8a3d0bacbccdb"),
+		"linux-amd64-cpu":    drama3Engine("linux-amd64-cpu", 19304673, "0a06e8ec94cb97e3153cfc455ed4e960bea42e4bfa65fe430ce51c1e46fd2813"),
+		"linux-amd64-cuda":   drama3Engine("linux-amd64-cuda", 780327952, "c13c6f03f2f4a7e4a5288514587531fd7c211e3364133fa2e07371137a0e30e9"),
+		"linux-amd64-vulkan": drama3Engine("linux-amd64-vulkan", 33067136, "e8a50565f6d49a2af083a95ecc66f76136ba864efc4b0c2959a797305fa69b2f"),
 	},
 	model: pinnedFile{
 		url:    "https://huggingface.co/Jmica/Drama-3-GGUF/resolve/060acc8e5d9e5d16baf647c775dfe1a1438f5f35/" + audiocpp.Drama3File,

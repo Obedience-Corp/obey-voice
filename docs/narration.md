@@ -112,9 +112,18 @@ The persona is told which cues it can perform, so it can laugh, sigh, whisper or
 sing when you ask. The cues stay visible in the chat text.
 
 The model loads when the conversation starts and keeps about 25 GB of memory
-until it ends. When the persona's chat model runs in Ollama on the same machine,
+until it ends. Every Obey Voice process on the computer shares one loaded copy:
+a render or a second conversation joins the one already running, and the last to
+finish frees the memory. Conversations go first. A render waits until they have
+been quiet for two seconds, and one interrupted in the middle of a sentence
+starts that sentence again. A script that starts the engine itself loads its own
+copy; use `obey-voice render` to share.
+
+When the persona's chat model runs in Ollama on the same machine,
 speech waits until the model stops writing, because the two together are too slow
-to play without gaps. Another heavy GPU job can still cause gaps. When part of
+to play without gaps. If another heavy job slows it so much that a reply goes
+quiet for 10 seconds between sentences, Kokoro finishes that reply and the chat
+says why. When part of
 Drama 3 runs on the CPU, it makes speech slower than it plays: each sentence
 waits until it is complete, with pauses between sentences.
 

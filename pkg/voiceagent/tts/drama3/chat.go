@@ -2,12 +2,10 @@ package drama3
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
@@ -17,84 +15,17 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
 
-// chatSampleRate is the model's output rate. Streamed PCM carries no header.
-const chatSampleRate = 44100
+// sampleRate is the model's output rate. The engine's PCM carries no header.
+const sampleRate = 44100
 
-// chatEngine is one loaded model. Every conversation provider in this process
-// uses the same one, so changing persona or previewing a voice never loads a
-// second 25 GB copy.
-type chatEngine struct {
-	server *audiocpp.Server
-	model  string
-	// offloaded engines make speech slower than it plays.
-	offloaded bool
-	// slot serializes requests here, where a waiting one can still be
-	// cancelled; the engine runs one at a time anyway.
-	slot chan struct{}
-	refs int // guarded by chatMu
-}
-
-var (
-	chatMu     sync.Mutex
-	chatLoaded *chatEngine
-)
-
-// NewChat loads the configured voice and joins the shared engine, starting it
-// if this is its first user. The returned func leaves it; the last one out
-// frees the memory.
+// NewChat is New for a conversation, whose speech goes ahead of narration.
 func NewChat(cfg *config.Config) (*Provider, func(), error) {
-	modelsDir, voice, err := configuredVoice(cfg)
+	p, err := join(context.Background(), cfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := joinChatEngine(modelsDir)
-	if err != nil {
-		return nil, nil, fail(tts.ProviderErrorUnavailable, err)
-	}
-	p := &Provider{
-		modelsDir: modelsDir, voice: voice,
-		base: audiocpp.BaseURL, client: engine.server.Client,
-		explain: engine.server.Explain, running: engine.server.Running,
-		close: sync.OnceFunc(engine.leave),
-		chat:  engine, yields: chatModelIsHere(cfg),
-	}
+	p.live, p.yields = true, chatModelIsHere(cfg)
 	return p, p.close, nil
-}
-
-func joinChatEngine(modelsDir string) (*chatEngine, error) {
-	chatMu.Lock()
-	defer chatMu.Unlock()
-	if e := chatLoaded; e != nil && e.server.Running() && strings.HasPrefix(e.model, modelsDir) {
-		e.refs++
-		return e, nil
-	}
-	ctx := context.Background()
-	options, err := audiocpp.Drama3Options(ctx, modelsDir)
-	if err != nil {
-		return nil, err
-	}
-	options.Streaming = true
-	server, err := audiocpp.Start(ctx, options)
-	if err != nil {
-		return nil, err
-	}
-	chatLoaded = &chatEngine{
-		server: server, model: options.Model, offloaded: options.Offloaded,
-		slot: make(chan struct{}, 1), refs: 1,
-	}
-	return chatLoaded, nil
-}
-
-func (e *chatEngine) leave() {
-	chatMu.Lock()
-	defer chatMu.Unlock()
-	if e.refs--; e.refs > 0 {
-		return
-	}
-	if chatLoaded == e {
-		chatLoaded = nil
-	}
-	e.server.Close()
 }
 
 // chatModelIsHere reports whether the conversation's own model runs on this
@@ -111,25 +42,22 @@ func chatModelIsHere(cfg *config.Config) bool {
 	return loopback
 }
 
-// stream starts one request and fills out while the engine generates.
-func (p *Provider) stream(ctx context.Context, out *audio.PCMStream, body speechRequest) error {
-	body.Format, body.StreamFormat = "pcm", "audio"
-	// Slower than playback, a sentence has to be complete before it starts.
-	out.SetIncremental(!p.chat.offloaded)
-	if err := out.SetSampleRate(chatSampleRate); err != nil {
-		return err
-	}
-	go func() { out.CloseWithError(p.streamInto(ctx, out, body)) }()
-	return nil
-}
-
+// streamInto fills out while the engine generates.
 func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body speechRequest) error {
-	select {
-	case p.chat.slot <- struct{}{}:
-		defer func() { <-p.chat.slot }()
-	case <-ctx.Done():
-		return fail(tts.ProviderErrorCanceled, ctx.Err())
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-out.Abandoned():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	_, done, err := p.turn(ctx, true)
+	if err != nil {
+		return p.transportError(ctx, err)
 	}
+	defer done()
 	answer, err := p.post(ctx, body)
 	if err != nil {
 		return err
@@ -142,10 +70,7 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 	for {
 		n, readErr := answer.Read(buf[held:])
 		n += held
-		samples := make([]float32, n/2)
-		for i := range samples {
-			samples[i] = float32(int16(binary.LittleEndian.Uint16(buf[2*i:]))) / 32768
-		}
+		samples := pcm16(buf[:n])
 		if held = n % 2; held == 1 {
 			buf[0] = buf[n-1]
 		}
@@ -153,7 +78,7 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 		if len(samples) > 0 && !playing {
 			waiting = append(waiting, samples...)
 			samples = nil
-			playing = start.ready(time.Now(), float64(made)/chatSampleRate)
+			playing = start.ready(time.Now(), float64(made)/sampleRate)
 		}
 		if playing || readErr != nil {
 			samples, waiting = append(waiting, samples...), nil
@@ -171,9 +96,9 @@ func (p *Provider) streamInto(ctx context.Context, out *audio.PCMStream, body sp
 		case !errors.Is(readErr, io.EOF):
 			return p.transportError(ctx, readErr)
 		case held != 0:
-			return fail(tts.ProviderErrorMalformed, errors.New("the engine's audio ended in the middle of a sample"))
+			return fail(tts.ProviderErrorMalformed, errHalfSample)
 		case made == 0:
-			return fail(tts.ProviderErrorMalformed, errors.New("the engine returned no audio"))
+			return fail(tts.ProviderErrorMalformed, errNoAudio)
 		default:
 			return nil
 		}
@@ -190,6 +115,15 @@ func (p *Provider) ModelTier() string { return "" }
 // writing. Measured on an M4 Max, sharing the GPU cut speech from 1.3x to
 // 0.65x real time.
 func (p *Provider) YieldsToChatModel() bool { return p.yields }
+
+// ReplyGapLimit is far above the pause between sentences on a free GPU. An
+// engine partly on the CPU is always slow, so it has no limit.
+func (p *Provider) ReplyGapLimit() time.Duration {
+	if p.offloaded {
+		return 0
+	}
+	return 10 * time.Second
+}
 
 // FirstAudioGrace is the stall budget for a segment of unstated length.
 func (p *Provider) FirstAudioGrace() time.Duration {
@@ -213,9 +147,9 @@ func (p *Provider) Capabilities() tts.ProviderCapabilities {
 		Model:                audiocpp.Drama3File,
 		ModelReady:           p.Available(),
 		Modes:                []tts.VoiceModeCapability{{ID: tts.VoiceModeStatic, Voices: p.ListVoices("", "")}},
-		SampleRates:          []int{chatSampleRate},
+		SampleRates:          []int{sampleRate},
 		SupportsPreview:      true,
-		SupportsStreaming:    p.chat != nil && !p.chat.offloaded,
+		SupportsStreaming:    p.live && !p.offloaded,
 		SupportsCancellation: true,
 		SupportsVocalTags:    true,
 	}
