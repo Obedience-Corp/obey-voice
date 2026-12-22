@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -77,5 +78,31 @@ func TestPersonaManagementRecoversManuallyDisabledDefault(t *testing.T) {
 	p, err = persona.Load("samantha")
 	if err != nil || p.Inactive {
 		t.Fatalf("recovered profile = %+v, %v", p, err)
+	}
+}
+
+func TestHostAndConnectStartWithANativeAudioPersona(t *testing.T) {
+	personaEnv(t)
+	p, err := persona.Load("samantha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Audio = &persona.Audio{Mode: persona.AudioNative}
+	writePersona(t, p)
+	for _, line := range [][]string{{"host"}, {"host", "conversation"}, {"host", "devices", "list"}, {"connect"}} {
+		cmd, _, err := rootCmd.Find(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadCommandConfig(cmd); err != nil {
+			t.Errorf("%v: %v", line, err)
+		}
+	}
+	doctor, _, err := rootCmd.Find([]string{"doctor"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadCommandConfig(doctor); !errors.Is(err, persona.ErrNativeAudioUnavailable) {
+		t.Errorf("doctor: %v", err)
 	}
 }

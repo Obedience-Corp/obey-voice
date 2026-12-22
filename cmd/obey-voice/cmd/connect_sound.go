@@ -13,7 +13,6 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/linksound"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // lender is this computer's microphone and speaker: linksound.Device.
@@ -25,7 +24,7 @@ type lender interface {
 // thisSound is the microphone and speaker of the computer the person is at,
 // or files in their place for a test or a demo.
 func thisSound() (lender, error) {
-	cfg, err := config.Load()
+	cfg, err := loadConversationSettings()
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
