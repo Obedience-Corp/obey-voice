@@ -127,7 +127,7 @@ func stackVoiceCatalog(cfg *config.Config, provider string) []string {
 			out = append(out, v.Name)
 		}
 		return out
-	case "", "kokoro", config.Audio8ProviderName:
+	case "", "kokoro", config.Audio8ProviderName, config.Drama3ProviderName:
 		// Both read the catalog StaticVoicesFor owns. For audio8 that is the
 		// packaged reference plus every voice registered under models_dir, so
 		// the config has to come along - a persona form that could not offer a

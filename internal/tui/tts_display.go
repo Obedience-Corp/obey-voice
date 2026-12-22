@@ -63,6 +63,8 @@ func ttsModelLabelForProvider(provider string, cfg *config.Config) string {
 		return filepath.Base(filepath.Clean(model))
 	case config.OpenAISpeechProviderName:
 		return config.OpenAISpeechModel(cfg)
+	case config.Drama3ProviderName:
+		return "native"
 	default:
 		return "unconfigured"
 	}
@@ -137,6 +139,11 @@ func ttsProviderDetail(spec tts.ProviderSpec, cfg *config.Config) string {
 		return spec.Description
 	case config.OpenAISpeechProviderName:
 		return config.OpenAISpeechModel(cfg) + " at " + config.OpenAISpeechURL(cfg) + " · voice " + config.TTSVoiceFor(cfg, config.OpenAISpeechProviderName)
+	case config.Drama3ProviderName:
+		if missing := config.Drama3Missing(config.ModelsDirFrom(cfg)); missing != "" {
+			return spec.Description + " · " + missing + " not installed"
+		}
+		return fmt.Sprintf("%s · %d registered", spec.Description, len(config.Drama3RegisteredVoiceNames(config.ModelsDirFrom(cfg))))
 	default:
 		return spec.Description
 	}
@@ -174,6 +181,9 @@ func ttsEffectiveVoiceLabelForProvider(provider string, cfg *config.Config) stri
 		return "voice model-native default"
 	}
 	voice := config.TTSVoiceFor(cfg, provider)
+	if voice == "" && strings.EqualFold(strings.TrimSpace(provider), config.Drama3ProviderName) {
+		return "voice not chosen"
+	}
 	if voice == "" {
 		voice = config.DefaultKokoroVoice // what an unset tts_voice speaks as
 	}

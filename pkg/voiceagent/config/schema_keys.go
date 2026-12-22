@@ -63,8 +63,9 @@ func voiceKeys() []KeySpec {
 		},
 		{
 			Key: "drama3_voice", Type: TypeString, Default: "",
-			Group: GroupVoice, Title: "Drama 3 narrator",
-			Help: "Which registered voice `render --tts-provider drama-3` uses when --voice is not given. Register one with `obey-voice voices register NAME --provider drama-3`.",
+			Group: GroupVoice, Title: "Drama 3 voice",
+			Help:               "Which registered voice Drama 3 speaks in, for conversations and for renders without --voice. Register one with `obey-voice voices register NAME --provider drama-3`.",
+			PersonaOverridable: true,
 		},
 		{
 			Key: "openai_speech_url", Type: TypeString, Default: DefaultOpenAISpeechURL,

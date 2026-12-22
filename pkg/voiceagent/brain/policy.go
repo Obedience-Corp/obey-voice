@@ -29,6 +29,9 @@ const (
 	ElemTurn PromptElement = "turn"
 	// ElemImages defines durable image replies across provider adapters.
 	ElemImages PromptElement = "images"
+	// ElemVocalCues names the sounds the persona's voice can perform. Other
+	// voices drop or misread the brackets, so they never see it.
+	ElemVocalCues PromptElement = "vocal_cues"
 )
 
 // Provider names used by the prompt policy.
@@ -74,7 +77,14 @@ func SystemPromptPolicy(provider string, cfg *config.Config) []PromptElement {
 		elems = append(elems, ElemSkills)
 	}
 	elems = append(elems, ElemTurn, ElemImages)
+	if performsVocalCues(cfg) {
+		elems = append(elems, ElemVocalCues)
+	}
 	return elems
+}
+
+func performsVocalCues(cfg *config.Config) bool {
+	return cfg != nil && !cfg.IsWorker && strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), config.Drama3ProviderName)
 }
 
 // customAgent reports whether cfg is a speaking agent that runs on its own
@@ -223,6 +233,8 @@ func AssembleSystemPrompt(in SystemPromptInput) string {
 			}
 		case ElemImages:
 			b.WriteString("\n\n" + systemPrompt(in.Cfg, "chat_images", nil))
+		case ElemVocalCues:
+			b.WriteString("\n\n" + systemPrompt(in.Cfg, "vocal_cues", nil))
 		case ElemTurn:
 			// Claude, Cursor, and Grok append the turn instruction to the user
 			// message instead, so that the meta-turn override (OmitTurnInstruction)

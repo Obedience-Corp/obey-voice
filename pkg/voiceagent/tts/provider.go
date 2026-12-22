@@ -227,6 +227,17 @@ func ConcurrencyOf(p Provider) int {
 	return DefaultConcurrency
 }
 
+// ChatModelYielder is optionally implemented by providers too heavy to run
+// beside a chat model on the same GPU. When it answers true, speech waits until
+// the model stops writing.
+type ChatModelYielder interface{ YieldsToChatModel() bool }
+
+// YieldsToChatModel reports whether p's speech waits for the chat model.
+func YieldsToChatModel(p Provider) bool {
+	y, ok := p.(ChatModelYielder)
+	return ok && y.YieldsToChatModel()
+}
+
 // SoftCanceler is optionally implemented by warm-worker TTS providers.
 // Pipeline barge-in and turn cancel should SoftCancel the in-flight request
 // without killing the worker process (reload cost).

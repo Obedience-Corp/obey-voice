@@ -13,6 +13,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/textclean"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
 
 func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.CancelFunc, stream *brain.Stream, allowBargeIn bool, metrics *turnMetrics, turn *turnConductor, repair *promiseRepairState) (response string, wasInterrupted bool, streamErr error) {
@@ -32,6 +33,8 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 	// playbacks, so watchers must still deliver their finished events.
 	loopDone := make(chan struct{})
 	defer close(loopDone)
+
+	primaryVoice, fallbackVoice := p.responseTTS(ctx)
 
 	// Two narrow upstream stages feed the turn loop: the model observer forwards
 	// brain chunks (stamping first-chunk metrics), then the segmenter turns that
@@ -59,6 +62,9 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		observeDone = finished
 	} else {
 		streamedChunks, tokenTick, observeDone = p.observeStreamText(streamCtx, stream, metrics, &original)
+		if tts.YieldsToChatModel(primaryVoice) && !p.OutputMuted() {
+			streamedChunks = holdWhileWriting(streamCtx, streamedChunks, chatModelPause)
+		}
 	}
 	// Join the observer before returning: it stamps firstModelChunk, which the
 	// caller reads via snapshot() in finish(). Cancel first so the goroutine
@@ -185,7 +191,6 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 	// (its concurrency) and how they are grouped, so resolve it once up front:
 	// the queue, the pending gate and the playback channel are all sized from
 	// the answer.
-	primaryVoice, fallbackVoice := p.responseTTS(ctx)
 	lookaheadDepth, synthWorkers := p.lookahead(primaryVoice)
 
 	playbackEvents := make(chan playbackEvent, lookaheadDepth*2)

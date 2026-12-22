@@ -139,11 +139,11 @@
       "default": "",
       "allows_empty": true,
       "group": "voice",
-      "title": "Drama 3 narrator",
-      "help": "Which registered voice `render --tts-provider drama-3` uses when --voice is not given. Register one with `obey-voice voices register NAME --provider drama-3`.",
+      "title": "Drama 3 voice",
+      "help": "Which registered voice Drama 3 speaks in, for conversations and for renders without --voice. Register one with `obey-voice voices register NAME --provider drama-3`.",
       "restart_required": true,
       "restart_verified": false,
-      "persona_overridable": false,
+      "persona_overridable": true,
       "env": "DRAMA3_VOICE",
       "editable": true
     },
@@ -507,7 +507,8 @@
         "kokoro",
         "qwen3-tts",
         "audio8",
-        "openai-speech"
+        "openai-speech",
+        "drama-3"
       ],
       "allows_empty": false,
       "group": "voice",

@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,9 +11,10 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/render"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
 
-func TestDrama3IsARenderEngineOnly(t *testing.T) {
+func TestDrama3RenderUsesItsOwnVoiceKey(t *testing.T) {
 	cfg := &config.Config{TTSProvider: "kokoro", TTSVoice: "af_heart", SpeechSpeed: 0.95, ModelsDir: t.TempDir()}
 	opts := render.Options{Provider: "drama-3", Voice: "narrator", Seed: 4}
 	if err := resolveRenderTTSConfig(cfg, &opts); err != nil {
@@ -20,9 +22,6 @@ func TestDrama3IsARenderEngineOnly(t *testing.T) {
 	}
 	if cfg.TTSVoice != "af_heart" || cfg.Drama3Voice != "narrator" || opts.Speed != 0 || opts.TTSVoice != "narrator" {
 		t.Errorf("cfg voice %q/%q, opts %+v", cfg.TTSVoice, cfg.Drama3Voice, opts)
-	}
-	if spec, _ := config.SpecFor("tts_provider"); strings.Contains(strings.Join(spec.Enum, " "), "drama-3") {
-		t.Error("drama-3 is offered as a conversation engine")
 	}
 }
 
@@ -61,6 +60,18 @@ func TestDrama3VoiceCommandsAndResumeIdentity(t *testing.T) {
 	if err != nil || !strings.Contains(out, `"narrator"`) {
 		t.Fatalf("registered = %s, %v", out, err)
 	}
+
+	orig := voiceStack
+	voiceStack.newProvider = func(*config.Config) (tts.Provider, func(), error) {
+		t.Error("listing voices started the engine")
+		return nil, nil, errors.New("not in this test")
+	}
+	for _, args := range [][]string{{"--provider", "drama-3"}, {"--provider", "drama-3", "--json"}} {
+		if out, err := runVoicesCmd(t, args...); err != nil || !strings.Contains(out, "narrator") {
+			t.Errorf("voices %v = %s, %v", args, out, err)
+		}
+	}
+	voiceStack = orig
 
 	cfg := &config.Config{TTSProvider: "drama-3", Drama3Voice: "narrator", ModelsDir: models}
 	before := drama3Identity(cfg, 0)

@@ -107,6 +107,13 @@ func runVoices(cmd *cobra.Command, _ []string) error {
 	return encodeJSON(cmd, catalog)
 }
 
+// staticVoicesByDefault reports providers whose voices are on disk or compiled
+// in, so listing them must not load a model.
+func staticVoicesByDefault(provider string) bool {
+	return isQwenTTS(provider) || isAudio8Provider(provider) ||
+		strings.EqualFold(strings.TrimSpace(provider), config.Drama3ProviderName)
+}
+
 // isAudio8Provider reports whether a provider key selects the Audio8 provider.
 func isAudio8Provider(provider string) bool {
 	return strings.EqualFold(strings.TrimSpace(provider), config.Audio8ProviderName)
@@ -130,7 +137,7 @@ func voicesCatalog(cmd *cobra.Command) (*voicesJSON, error) {
 	// answer for both. Presets the installed qwen3-tts native package ships
 	// beyond the registry stay reachable through --live; for audio8 --live
 	// asks the constructed provider, which reads the same store.
-	if (isQwenTTS(cfg.TTSProvider) || isAudio8Provider(cfg.TTSProvider)) && !live {
+	if staticVoicesByDefault(cfg.TTSProvider) && !live {
 		voices, err := tts.StaticVoicesFor(cfg, cfg.TTSProvider, locale, gender)
 		if err != nil {
 			return nil, codedError(codeInvalidProvider, "static voices: %v", err)
@@ -145,7 +152,7 @@ func voicesCatalog(cmd *cobra.Command) (*voicesJSON, error) {
 		// refuse-on-missing contract: --json must never download, and a live
 		// catalog it cannot safely list without a model on disk is not
 		// silently swapped for something incomplete.
-		if isQwenTTS(cfg.TTSProvider) || isAudio8Provider(cfg.TTSProvider) {
+		if staticVoicesByDefault(cfg.TTSProvider) {
 			if voices, staticErr := tts.StaticVoicesFor(cfg, cfg.TTSProvider, locale, gender); staticErr == nil && len(voices) > 0 {
 				return buildVoicesJSON(cfg, voices, "static"), nil
 			}
@@ -277,21 +284,28 @@ func runVoicesTable(cmd *cobra.Command) error {
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "\n  %s %s\n\n", titleStyle.Render("Voices for:"), sectionStyle.Render(cfg.TTSProvider))
 
-	if err := voiceStack.ensureAssets(cmd.Context(), cfg, config.AssetRequest{NeedTTS: true}, nil); err != nil {
-		return err
-	}
-
-	provider, cleanup, err := voiceStack.newProvider(cfg)
-	if err != nil {
-		return fmt.Errorf("init TTS: %w", err)
-	}
-	if cleanup != nil {
-		defer cleanup()
-	}
-
 	locale, _ := cmd.Flags().GetString("locale")
 	gender, _ := cmd.Flags().GetString("gender")
-	voices := provider.ListVoices(locale, gender)
+	var voices []tts.Voice
+	notice := ""
+	if strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), config.Drama3ProviderName) {
+		// Its voices are files; starting the engine would read 25 GB.
+		if voices, err = tts.StaticVoicesFor(cfg, cfg.TTSProvider, locale, gender); err != nil {
+			return err
+		}
+	} else {
+		if err := voiceStack.ensureAssets(cmd.Context(), cfg, config.AssetRequest{NeedTTS: true}, nil); err != nil {
+			return err
+		}
+		provider, cleanup, err := voiceStack.newProvider(cfg)
+		if err != nil {
+			return fmt.Errorf("init TTS: %w", err)
+		}
+		if cleanup != nil {
+			defer cleanup()
+		}
+		voices, notice = provider.ListVoices(locale, gender), tts.CatalogNoticeOf(provider)
+	}
 	if len(voices) == 0 {
 		fmt.Fprintln(out, dimStyle.Render("  No voices found."))
 		return nil
@@ -306,7 +320,7 @@ func runVoicesTable(cmd *cobra.Command) error {
 		fmt.Fprintf(out, "  %s %s  %s\n", keyStyle.Render(fmt.Sprintf("%-16s", v.Name)), v.FriendlyName, dimStyle.Render(fmt.Sprintf("%s / %s", v.Gender, v.Locale))+active)
 	}
 	fmt.Fprintf(out, "\n  %s\n", dimStyle.Render(fmt.Sprintf("%d voices found.", len(voices))))
-	if notice := tts.CatalogNoticeOf(provider); notice != "" {
+	if notice != "" {
 		fmt.Fprintf(out, "  %s\n", dimStyle.Render(notice))
 	}
 	fmt.Fprintln(out)

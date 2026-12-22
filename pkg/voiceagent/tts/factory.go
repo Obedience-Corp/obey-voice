@@ -27,6 +27,7 @@ var providerSpecs = []ProviderSpec{
 	// The OpenAI-compatible speech endpoint. Phonon through Ollama is the
 	// default Mac target; Linux can own a native Phonon runtime instead.
 	{Name: config.OpenAISpeechProviderName, Description: "OpenAI-compatible speech API (native Phonon on Linux, Ollama on macOS · streams 24 kHz PCM)"},
+	{Name: config.Drama3ProviderName, Description: "Drama 3 (expressive · performs [sighs] and [laughs] · your registered voices · needs about 25 GB)"},
 }
 
 // Providers returns the list of implemented TTS providers.
@@ -106,6 +107,15 @@ func StaticVoicesFor(cfg *config.Config, providerName, locale, gender string) ([
 		return audio8VoiceCatalog(config.ModelsDirFrom(cfg), locale, gender)
 	case config.OpenAISpeechProviderName:
 		return staticOpenAISpeechVoices(cfg), nil
+	case config.Drama3ProviderName:
+		if cfg == nil {
+			return nil, nil
+		}
+		var voices []Voice
+		for _, name := range config.Drama3RegisteredVoiceNames(config.ModelsDirFrom(cfg)) {
+			voices = append(voices, Voice{Name: name, FriendlyName: name})
+		}
+		return voices, nil
 	default:
 		return nil, unsupportedProviderError(providerName)
 	}

@@ -279,3 +279,20 @@ func TestBoundaryElementIsForFencedWorkersOnly(t *testing.T) {
 		t.Fatal("live prompt carries a boundary")
 	}
 }
+
+func TestOnlyAPersonaWhoseVoicePerformsCuesIsToldAboutThem(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		cfg  config.Config
+		want bool
+	}{
+		{"drama-3", config.Config{TTSProvider: "drama-3"}, true},
+		{"another voice", config.Config{TTSProvider: "kokoro"}, false},
+		{"its worker", config.Config{TTSProvider: "drama-3", IsWorker: true}, false},
+	} {
+		prompt := AssembleSystemPrompt(SystemPromptInput{Provider: "ollama", Persona: "You are Ann.", Cfg: &tt.cfg})
+		if got := strings.Contains(prompt, "[laughs]"); got != tt.want {
+			t.Errorf("%s: cues in the prompt = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
