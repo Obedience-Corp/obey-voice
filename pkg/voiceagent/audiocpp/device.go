@@ -19,6 +19,8 @@ type Device struct {
 	Index       int
 	Description string
 	FreeBytes   int64
+	// HostFreeBytes is the system memory available beside it.
+	HostFreeBytes int64
 }
 
 type listedDevice struct {
@@ -71,7 +73,14 @@ func chooseDevice(listed []listedDevice, packaged string) (Device, error) {
 	best := slices.MaxFunc(usable, func(a, b listedDevice) int {
 		return cmp.Or(cmp.Compare(rank[a.Type], rank[b.Type]), cmp.Compare(a.free(), b.free()))
 	})
-	return Device{Backend: best.Backend, Index: best.Index, Description: best.Description, FreeBytes: best.free()}, nil
+	var hostFree int64
+	if i := slices.IndexFunc(listed, func(d listedDevice) bool { return d.Type == "cpu" }); i >= 0 {
+		hostFree = listed[i].free()
+	}
+	return Device{
+		Backend: best.Backend, Index: best.Index, Description: best.Description,
+		FreeBytes: best.free(), HostFreeBytes: hostFree,
+	}, nil
 }
 
 func (d listedDevice) free() int64 {

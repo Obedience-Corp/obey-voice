@@ -85,31 +85,40 @@ func Drama3Options(ctx context.Context, modelsDir string) (Options, error) {
 	return o, nil
 }
 
-// drama3Placement fits the model to the device. The model's 40 expert layers
+// drama3Placement fits the model to the machine. The model's 40 expert layers
 // can each run on the CPU instead, which is slower but frees GPU memory.
 func drama3Placement(d Device) ([]string, error) {
 	const (
 		layers     = 40
 		layerBytes = 551_000_000   // one layer's experts in the Q4_K_S file
 		workspace  = 3_000_000_000 // attention cache, codec and compute buffers
+		besideGPU  = 4_000_000_000 // system memory to have free when the GPU does the rest
+		cpuOnly    = 9_000_000_000 // the same with no GPU: 7.1 GB measured
 	)
-	onCPU := 0
+	onCPU, hostNeeds := layers, int64(cpuOnly)
 	if d.Backend != "cpu" {
 		short := Drama3Bytes + workspace - d.FreeBytes
-		onCPU = int(max(0, (short+layerBytes-1)/layerBytes))
+		onCPU, hostNeeds = int(max(0, (short+layerBytes-1)/layerBytes)), besideGPU
 	}
 	if onCPU > layers {
-		return nil, fmt.Errorf("drama-3 needs at least %.0f GB of free GPU memory and %s has %.1f GB free: close whatever else is using it", float64(Drama3Bytes+workspace-layers*layerBytes)/1e9, d.Description, float64(d.FreeBytes)/1e9)
+		return nil, fmt.Errorf("drama-3 needs at least %.1f GB of free GPU memory and %s has %.1f GB free: close whatever else is using it", float64(Drama3Bytes+workspace-layers*layerBytes)/1e9, d.Description, float64(d.FreeBytes)/1e9)
 	}
 	options := []string{
 		fmt.Sprintf("moe_cpu_expert_layers=%d", onCPU),
 		"fish_drama3.context_length=4096",
 	}
-	if onCPU > 0 {
-		// Decode audio in pieces, so a long take needs no more memory than a short one.
-		options = append(options, "fish_drama3.codec_window_frames=32")
+	if onCPU == 0 {
+		return options, nil
 	}
-	return options, nil
+	if d.HostFreeBytes < hostNeeds {
+		return nil, fmt.Errorf("drama-3 needs %.0f GB of free system memory here and %.1f GB is free: close something large first", float64(hostNeeds)/1e9, float64(d.HostFreeBytes)/1e9)
+	}
+	return append(options,
+		// Use the model file's own pages. The system can drop those when memory
+		// runs short; a private copy of up to 22 GB can take the machine down.
+		"moe_cpu_expert_mmap=true",
+		// Decode audio in pieces, so a long take needs no more memory than a short one.
+		"fish_drama3.codec_window_frames=32"), nil
 }
 
 // Server is one running audiocpp_server, reachable only through a socket in a
