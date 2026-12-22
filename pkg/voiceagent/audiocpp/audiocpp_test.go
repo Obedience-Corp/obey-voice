@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -28,7 +30,7 @@ func TestMain(m *testing.M) {
 		// A render that starts the engine and is then killed outright.
 		_ = os.Setenv("FAKE_AUDIOCPP", "serve")
 		self, _ := os.Executable()
-		s, err := Start(context.Background(), Options{Binary: self})
+		s, err := join(context.Background(), Options{Binary: self})
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
@@ -63,8 +65,27 @@ func TestMain(m *testing.M) {
 	_ = http.Serve(l, nil)
 }
 
+func join(ctx context.Context, o Options) (*Server, error) {
+	return Join(ctx, o.Binary, o.Model, func(context.Context) (Options, error) { return o, nil })
+}
+
+func gone(t *testing.T, dir string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s was left behind", dir)
+		}
+	}
+}
+
 func fake(t *testing.T, mode string) Options {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
 	t.Setenv("FAKE_AUDIOCPP", mode)
 	self, err := os.Executable()
 	if err != nil {
@@ -74,7 +95,7 @@ func fake(t *testing.T, mode string) Options {
 }
 
 func TestStartServesThenCloseCleansUp(t *testing.T) {
-	s, err := Start(t.Context(), fake(t, "serve"))
+	s, err := join(t.Context(), fake(t, "serve"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +110,11 @@ func TestStartServesThenCloseCleansUp(t *testing.T) {
 	if s.Running() {
 		t.Error("server still running after Close")
 	}
-	if _, err := os.Stat(s.dir); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("socket directory left behind: %v", err)
-	}
+	gone(t, s.dir)
 }
 
 func TestStartReportsWhyTheServerExited(t *testing.T) {
-	_, err := Start(t.Context(), fake(t, "crash"))
+	_, err := join(t.Context(), fake(t, "crash"))
 	if err == nil || !strings.Contains(err.Error(), "bad GGUF magic") {
 		t.Fatalf("error = %v, want the server's own message", err)
 	}
@@ -104,13 +123,13 @@ func TestStartReportsWhyTheServerExited(t *testing.T) {
 func TestStartStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	if _, err := Start(ctx, fake(t, "hang")); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := join(ctx, fake(t, "hang")); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want the context's", err)
 	}
 }
 
 func TestExplainNamesACrashDuringARequest(t *testing.T) {
-	s, err := Start(t.Context(), fake(t, "serve"))
+	s, err := join(t.Context(), fake(t, "serve"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,12 +210,139 @@ func TestServerDiesWithItsParent(t *testing.T) {
 			t.Fatalf("engine outlived its parent: read = %v", err)
 		}
 	}
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-			return
+	gone(t, dir)
+}
+
+// another starts a second process that uses the engine, as a render does.
+func another(t *testing.T, o Options) (dir string, kill func()) {
+	t.Helper()
+	cmd := exec.Command(o.Binary)
+	cmd.Env = append(os.Environ(), "FAKE_AUDIOCPP=parent")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	kill = sync.OnceFunc(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(kill)
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(line), kill
+}
+
+func TestProcessesShareOneEngineUntilTheLastLeaves(t *testing.T) {
+	o := fake(t, "serve")
+	dir, kill := another(t, o)
+	s, err := Join(t.Context(), o.Binary, o.Model, func(context.Context) (Options, error) {
+		return Options{}, errors.New("a second engine was started")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.dir != dir {
+		t.Fatalf("joined %s, want %s", s.dir, dir)
+	}
+	kill() // the process that started it
+	time.Sleep(300 * time.Millisecond)
+	if !s.Running() || !s.healthy(t.Context()) {
+		t.Fatal("the engine died with the process that started it")
+	}
+	s.Close()
+	gone(t, dir)
+	next, err := join(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if next.dir == dir {
+		t.Error("joined an engine that had stopped")
+	}
+}
+
+func TestStartingTogetherLoadsOneEngine(t *testing.T) {
+	o := fake(t, "serve")
+	var started atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			s, err := Join(t.Context(), o.Binary, o.Model, func(context.Context) (Options, error) {
+				started.Add(1)
+				return o, nil
+			})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(s.Close)
+		})
+	}
+	wg.Wait()
+	if n := started.Load(); n != 1 {
+		t.Errorf("%d engines were started", n)
+	}
+}
+
+func TestLeavingAndJoiningAtOnceAlwaysGivesAWorkingEngine(t *testing.T) {
+	o := fake(t, "serve")
+	s, err := join(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		s.Close()
+		if s, err = join(t.Context(), o); err != nil {
+			t.Fatal(err)
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s was left behind", dir)
+		if time.Sleep(100 * time.Millisecond); !s.healthy(t.Context()) {
+			t.Fatal("joined an engine that was stopping")
 		}
+	}
+	s.Close()
+}
+
+func TestAConversationInterruptsNarration(t *testing.T) {
+	o := fake(t, "serve")
+	narrator, err := join(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer narrator.Close()
+	chat, err := join(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chat.Close()
+
+	turn, done, err := narrator.Turn(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := context.AfterFunc(turn, done)
+	defer stop()
+	began := time.Now()
+	_, spoke, err := chat.Turn(t.Context(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(began); waited > time.Second || !Yielded(turn) {
+		t.Errorf("the conversation waited %v, yielded %v", waited, Yielded(turn))
+	}
+	short, cancel := context.WithTimeout(t.Context(), quiet+500*time.Millisecond)
+	defer cancel()
+	if _, _, err := narrator.Turn(short, false); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("narration started during a conversation: %v", err)
+	}
+	spoke()
+	again, done, err := narrator.Turn(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done()
+	if Yielded(again) {
+		t.Error("an undisturbed turn says it yielded")
 	}
 }

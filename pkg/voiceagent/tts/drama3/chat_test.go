@@ -16,7 +16,7 @@ import (
 func chatProvider(t *testing.T, handler http.HandlerFunc) *Provider {
 	t.Helper()
 	p := provider(t, handler)
-	p.chat = &chatEngine{slot: make(chan struct{}, 1)}
+	p.live = true
 	return p
 }
 
@@ -36,7 +36,7 @@ func TestChatStreamsWhileTheEngineIsStillGenerating(t *testing.T) {
 		}
 		_, _ = w.Write([]byte{0, 0x40, 0}) // one sample and half of the next
 		flush(t, w)
-		_, _ = w.Write(make([]byte, 2*chatSampleRate))
+		_, _ = w.Write(make([]byte, 2*sampleRate))
 		flush(t, w)
 		select {
 		case <-heard:
@@ -53,7 +53,7 @@ func TestChatStreamsWhileTheEngineIsStillGenerating(t *testing.T) {
 	for frame := range stream.Frames() {
 		got = append(got, frame...)
 	}
-	if err := stream.Err(); err != nil || !stream.Incremental() || len(got) != chatSampleRate+2 || got[0] != 0.5 || got[len(got)-1] != -0.5 {
+	if err := stream.Err(); err != nil || !stream.Incremental() || len(got) != sampleRate+2 || got[0] != 0.5 || got[len(got)-1] != -0.5 {
 		t.Errorf("%d samples, err %v, incremental %v", len(got), err, stream.Incremental())
 	}
 }
@@ -67,7 +67,7 @@ func engineAt(t *testing.T, speed, seconds float64) (delay time.Duration, ranDry
 		start := time.Now()
 		for i := range int(seconds / block) {
 			time.Sleep(time.Until(start.Add(time.Duration(float64(i) * block / speed * float64(time.Second)))))
-			_, _ = w.Write(make([]byte, 2*int(block*chatSampleRate)))
+			_, _ = w.Write(make([]byte, 2*int(block*sampleRate)))
 			_ = http.NewResponseController(w).Flush()
 		}
 	})
@@ -86,7 +86,7 @@ func engineAt(t *testing.T, speed, seconds float64) (delay time.Duration, ranDry
 			ranDry += late
 			playedUntil = now
 		}
-		playedUntil = playedUntil.Add(time.Duration(float64(len(frame)) / chatSampleRate * float64(time.Second)))
+		playedUntil = playedUntil.Add(time.Duration(float64(len(frame)) / sampleRate * float64(time.Second)))
 	}
 	if stream.Err() != nil {
 		t.Fatal(stream.Err())
@@ -156,7 +156,7 @@ func TestInterruptingFreesTheEngine(t *testing.T) {
 	dropped := make(chan struct{})
 	first := true
 	p := chatProvider(t, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(make([]byte, 4*chatSampleRate)) // enough to start playing
+		_, _ = w.Write(make([]byte, 4*sampleRate)) // enough to start playing
 		if first {
 			first = false
 			flush(t, w)

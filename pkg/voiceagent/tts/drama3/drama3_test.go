@@ -1,6 +1,7 @@
 package drama3
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
@@ -30,26 +30,22 @@ func provider(t *testing.T, handler http.HandlerFunc) *Provider {
 	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
+	slot := make(chan struct{}, 1)
 	return &Provider{modelsDir: dir, voice: "narrator", seed: 7, base: srv.URL, client: srv.Client(),
-		explain: func(err error) error { return err }, running: func() bool { return true }}
-}
-
-func wavBytes(t *testing.T, samples []float32) []byte {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "a.wav")
-	if err := audio.WriteWAVFloat32(path, 44100, samples); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
+		explain: func(err error) error { return err }, running: func() bool { return true },
+		turn: func(ctx context.Context, _ bool) (context.Context, func(), error) {
+			select {
+			case slot <- struct{}{}:
+				return ctx, func() { <-slot }, nil
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
+			}
+		}}
 }
 
 func TestSynthesizeSendsVoiceSeedAndCues(t *testing.T) {
 	var got speechRequest
-	body := wavBytes(t, make([]float32, 44100))
+	body := make([]byte, 2*sampleRate)
 	p := provider(t, func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
@@ -74,7 +70,7 @@ func TestSynthesizeSendsVoiceSeedAndCues(t *testing.T) {
 }
 
 func TestSynthesizeFailuresAreErrorsNotShortAudio(t *testing.T) {
-	good := wavBytes(t, make([]float32, 4410))
+	good := make([]byte, 8820)
 	for name, tt := range map[string]struct {
 		status int
 		body   []byte
@@ -84,8 +80,8 @@ func TestSynthesizeFailuresAreErrorsNotShortAudio(t *testing.T) {
 	}{
 		"engine error":  {500, []byte(`{"error":{"message":"out of memory"}}`), tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorWorker, "out of memory"},
 		"bad request":   {400, []byte(`{"error":{"message":"bad ref"}}`), tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorInput, "bad ref"},
-		"cut-off WAV":   {200, good[:len(good)-1000], tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorMalformed, "remain"},
-		"empty WAV":     {200, wavBytes(t, nil), tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorMalformed, "no audio"},
+		"half sample":   {200, good[1:], tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorMalformed, "middle of a sample"},
+		"no audio":      {200, nil, tts.SynthesisRequest{Text: "Hi."}, tts.ProviderErrorMalformed, "no audio"},
 		"unknown voice": {200, good, tts.SynthesisRequest{Text: "Hi.", Voice: "nobody"}, tts.ProviderErrorInput, "nobody"},
 		"speed":         {200, good, tts.SynthesisRequest{Text: "Hi.", Speed: 1.2}, tts.ProviderErrorInput, "speed"},
 		"no text":       {200, good, tts.SynthesisRequest{Text: " "}, tts.ProviderErrorInput, "empty"},
@@ -100,6 +96,17 @@ func TestSynthesizeFailuresAreErrorsNotShortAudio(t *testing.T) {
 				t.Errorf("error = %v, want kind %s mentioning %q", err, tt.kind, tt.text)
 			}
 		})
+	}
+}
+
+func TestNarrationCutShortIsAnError(t *testing.T) {
+	p := provider(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 100))
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
+	})
+	if _, err := p.Synthesize(t.Context(), "Hi."); !tts.IsProviderErrorKind(err, tts.ProviderErrorWorker) {
+		t.Errorf("error = %v, want a worker error", err)
 	}
 }
 
