@@ -46,6 +46,22 @@ func TestPumpSegmentFailsStalledStream(t *testing.T) {
 	}
 }
 
+func TestAbandoningASilentStreamReturnsItsError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stream := audio.NewPCMStream(t.Context())
+		if err := stream.SetSampleRate(24000); err != nil {
+			t.Fatal(err)
+		}
+		p := NewPlayer()
+		defer p.Close()
+		p.testOpen = func(rate int) (nativeOutput, int, int, error) { return &fakeOutput{}, rate, 2, nil }
+		time.AfterFunc(time.Second, func() { stream.Abandon(audio.ErrStreamStalled) })
+		if _, err := p.PlayStream(t.Context(), stream); !errors.Is(err, audio.ErrStreamStalled) {
+			t.Fatalf("PlayStream() = %v", err)
+		}
+	})
+}
+
 // TestPumpSegmentStallBudgetIsSilenceNotDuration is the constraint that keeps
 // this compatible with streamed chunk playback: an engine slower than realtime
 // that is still delivering audio must keep its segment. Only a stream that goes

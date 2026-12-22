@@ -50,6 +50,7 @@ type PCMStream struct {
 	synthesisWarmState string
 	ready              chan struct{}
 	frames             chan []float32
+	abandoned          chan struct{}
 }
 
 // SetStallBudget bounds how long a consumer should wait for the next frame
@@ -116,9 +117,10 @@ func NewPCMStream(ctx context.Context) *PCMStream {
 		ctx = context.Background()
 	}
 	return &PCMStream{
-		ctx:    ctx,
-		ready:  make(chan struct{}),
-		frames: make(chan []float32, 8),
+		ctx:       ctx,
+		ready:     make(chan struct{}),
+		frames:    make(chan []float32, 8),
+		abandoned: make(chan struct{}),
 	}
 }
 
@@ -294,6 +296,23 @@ func (s *PCMStream) CloseWithError(err error) {
 	close(s.frames)
 	s.mu.Unlock()
 }
+
+// Abandon ends a stream that has produced nothing yet and tells its producer to
+// stop. It reports false when audio has already been written.
+func (s *PCMStream) Abandon(err error) bool {
+	s.mu.Lock()
+	if s.closed || !s.firstWrittenAt.IsZero() {
+		s.mu.Unlock()
+		return false
+	}
+	close(s.abandoned)
+	s.mu.Unlock()
+	s.CloseWithError(err)
+	return true
+}
+
+// Abandoned is closed when nobody will play this stream any more.
+func (s *PCMStream) Abandoned() <-chan struct{} { return s.abandoned }
 
 // ClosedAt reports when the producer closed the stream. It is an observed
 // synthesis boundary; callers must leave it unknown when the stream is not

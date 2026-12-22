@@ -42,6 +42,7 @@ func TestPCMStreamHasNoUndeclaredProperties(t *testing.T) {
 		"err": true, "closed": true, "written": true,
 		"firstWrittenAt": true, "closedAt": true, "synthesisWarmState": true,
 		"ready": true, "frames": true,
+		"abandoned": true,
 	}
 	typ := reflect.TypeOf(PCMStream{})
 	for i := range typ.NumField() {

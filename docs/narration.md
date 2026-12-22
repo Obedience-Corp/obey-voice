@@ -110,7 +110,9 @@ copy; use `obey-voice render` to share.
 
 When the persona's chat model runs in Ollama on the same machine,
 speech waits until the model stops writing, because the two together are too slow
-to play without gaps. Another heavy GPU job can still cause gaps. When part of
+to play without gaps. If another heavy job slows it so much that a reply goes
+quiet for 10 seconds between sentences, Kokoro finishes that reply and the chat
+says why. When part of
 Drama 3 runs on the CPU, it makes speech slower than it plays: each sentence
 waits until it is complete, with pauses between sentences.
 

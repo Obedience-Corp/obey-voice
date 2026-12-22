@@ -227,6 +227,22 @@ func ConcurrencyOf(p Provider) int {
 	return DefaultConcurrency
 }
 
+// GapLimiter is implemented by engines that can fall far behind when something
+// else needs the GPU or the memory.
+type GapLimiter interface {
+	// ReplyGapLimit is how long a reply may go quiet between two sentences
+	// before the fallback voice finishes it. Zero sets no limit.
+	ReplyGapLimit() time.Duration
+}
+
+// ReplyGapLimitOf returns p's limit, or zero.
+func ReplyGapLimitOf(p Provider) time.Duration {
+	if g, ok := p.(GapLimiter); ok {
+		return g.ReplyGapLimit()
+	}
+	return 0
+}
+
 // ChatModelYielder is optionally implemented by providers too heavy to run
 // beside a chat model on the same GPU. When it answers true, speech waits until
 // the model stops writing.

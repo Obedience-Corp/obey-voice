@@ -25,6 +25,8 @@ type orderGate struct {
 	// advanced is closed and replaced every time next moves, waking parked
 	// workers to re-check.
 	advanced chan struct{}
+	// ended is closed when the last handed-off segment stops playing.
+	ended <-chan struct{}
 }
 
 func newOrderGate() *orderGate {
@@ -54,6 +56,27 @@ func (g *orderGate) await(ctx context.Context, index int) error {
 		case <-advanced:
 		}
 	}
+}
+
+// playing records the segment just handed to the player.
+func (g *orderGate) playing(ended <-chan struct{}) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.ended = ended
+}
+
+// lastEnded returns the channel of the segment handed over before this one, or
+// nil when nothing has played yet.
+func (g *orderGate) lastEnded() <-chan struct{} {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.ended
 }
 
 // done releases an index. It is idempotent, and every path out of synthesis
