@@ -311,3 +311,20 @@ func TestAddVoiceFitsASmallTerminal(t *testing.T) {
 		t.Errorf("the script screen needs %d lines", n)
 	}
 }
+
+func TestAddVoiceNeverReplacesAnExistingVoice(t *testing.T) {
+	m := addVoicePersonas(t, fakeAddVoiceDeps("", nil))
+	old := drama3.Voice{Name: "ann", Transcript: "The first one."}
+	if _, err := drama3.SaveVoice(m.cfg.ModelsDir, old, syntheticTalk(48000, 6), 48000, false); err != nil {
+		t.Fatal(err)
+	}
+	m = pressPersonas(t, m, typed("a"))
+	m.addVoice.receiveCheck(addVoiceCheckedMsg{sample: voicesample.Sample{Samples: syntheticTalk(48000, 12), Rate: 48000}, words: "The second one."})
+	for _, key := range []tea.Msg{keyEnterMsg, typed("Ann"), keyDownArrow, keySpaceMsg, keyEnterMsg} {
+		m = pressPersonas(t, m, key)
+	}
+	mustShow(t, m.View(), "There is already a voice called ann")
+	if v, err := drama3.LoadVoice(m.cfg.ModelsDir, "ann"); err != nil || v.Transcript != "The first one." {
+		t.Errorf("the existing voice is now %+v, %v", v, err)
+	}
+}
