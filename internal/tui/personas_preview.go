@@ -64,8 +64,9 @@ func (m *personasModel) startVoicePreview(base *config.Config, selection persona
 		m.message = err.Error()
 		return nil
 	}
-	m.message = "Preparing preview · p stops"
-	return m.preview.start(cfg, voice)
+	cmd := m.preview.start(cfg, voice)
+	m.message = m.preview.startingText()
+	return cmd
 }
 
 // PreviewPersonaVoice plays one unsaved selection without starting a session.

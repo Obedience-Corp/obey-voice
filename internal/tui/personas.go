@@ -260,6 +260,13 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 	case personaVoicesMsg:
 		m.applyVoiceCatalog(msg)
 
+	case voicePreviewTickMsg:
+		text, next := m.preview.tick(msg)
+		if text != "" {
+			m.message = text
+		}
+		return m, next
+
 	case voicePreviewDoneMsg:
 		if m.preview.applyDone(msg) && msg.message != "" {
 			m.message = msg.message

@@ -42,8 +42,8 @@ func (m settingsModel) updateAddVoice(msg tea.Msg) (settingsModel, tea.Cmd) {
 	var result addVoiceResult
 	m.addVoice, cmd, result = m.addVoice.Update(msg)
 	if result.preview != "" {
-		m.message = "Preparing preview…"
-		return m, m.startSettingsPreview(tts.Voice{Name: result.preview})
+		cmd := m.startSettingsPreview(tts.Voice{Name: result.preview})
+		return m, cmd
 	}
 	if result.closed || result.stopPreview {
 		m.cancelPreview()

@@ -35,5 +35,7 @@ func (m *settingsModel) startSettingsPreview(voice tts.Voice) tea.Cmd {
 	if m.preview.newPreviewPlayer == nil {
 		m.preview.newPreviewPlayer = func() audio.Engine { return newPreviewPlayer(m.cfg) }
 	}
-	return m.preview.start(*m.cfg, voice)
+	cmd := m.preview.start(*m.cfg, voice)
+	m.message = m.preview.startingText()
+	return cmd
 }
