@@ -38,6 +38,15 @@ fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 fn say(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).color(muted(ui)));
 }
+/// An engine error, which has no full stop, shown as a sentence.
+fn sentence(text: &str) -> String {
+    if text.ends_with(['.', '!', '?', ':', '…']) {
+        text.to_owned()
+    } else {
+        format!("{text}.")
+    }
+}
+
 fn danger(ui: &mut egui::Ui, text: &str) {
     ui.colored_label(
         if ui.visuals().dark_mode {

@@ -68,8 +68,15 @@ impl eframe::App for VoiceApp {
                 ui.label(RichText::new("WORKSPACE").size(10.).color(muted(ui)));
                 ui.add_space(2.);
                 ui.spacing_mut().item_spacing.y = 3.;
-                // A short window scrolls the list, and keeps what is below it.
-                let height = (ui.available_height() - 176.).max(80.);
+                // A shorter window has shorter rows. One that is shorter still
+                // scrolls the list, and keeps what is below it.
+                let height = (ui.available_height() - 158.).max(80.);
+                let rows = Screen::ALL.len() - if self.active || self.starting { 1 } else { 2 };
+                let row = ((height - 48.) / rows as f32 - 3.).clamp(30., 42.);
+                ui.spacing_mut().scroll = egui::style::ScrollStyle {
+                    bar_width: 4.,
+                    ..egui::style::ScrollStyle::solid()
+                };
                 egui::ScrollArea::vertical()
                     .id_salt("navigation")
                     .max_height(height)
@@ -91,7 +98,7 @@ impl eframe::App for VoiceApp {
                                 && (!self.meeting_active || screen == Screen::Meeting);
                             let clicked = ui
                                 .add_enabled_ui(enabled, |ui| {
-                                    crate::theme::nav(ui, screen, self.screen == screen)
+                                    crate::theme::nav(ui, screen, self.screen == screen, row)
                                 })
                                 .inner
                                 .clicked();
@@ -113,7 +120,12 @@ impl eframe::App for VoiceApp {
                     !self.starting && !self.meeting_active && self.screen != Screen::Setup;
                 if ui
                     .add_enabled_ui(enabled, |ui| {
-                        crate::theme::nav(ui, Screen::Settings, self.screen == Screen::Settings)
+                        crate::theme::nav(
+                            ui,
+                            Screen::Settings,
+                            self.screen == Screen::Settings,
+                            42.,
+                        )
                     })
                     .inner
                     .clicked()
@@ -202,7 +214,7 @@ impl eframe::App for VoiceApp {
                                 |ui| {
                                     if self.starting || self.task.is_some() {
                                         ui.spinner();
-                                    } else {
+                                    } else if self.away.is_none() {
                                         ui.label(
                                             RichText::new(if self.demo {
                                                 "PREVIEW"

@@ -107,6 +107,8 @@ impl VoiceApp {
                 self.command(&["config", "schema", "--json"], Purpose::SettingsSchema);
                 self.command(&["config", "get", "--json"], Purpose::SettingsValues);
             }
+            // Those of a conversation elsewhere are set there.
+            Screen::Workers if self.away.is_some() => {}
             Screen::Workers => {
                 self.request("worker_config_get", json!({}), Purpose::WorkerConfig);
             }

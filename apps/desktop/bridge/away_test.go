@@ -167,7 +167,7 @@ func TestNoLongerAllowedWhileConnected(t *testing.T) {
 	there.wire.cut()
 	there.wire.mend()
 	closed := a.event("away_closed", nil).(map[string]any)
-	if closed["how"] != "refused" || closed["message"] == "" {
+	if closed["how"] != "refused" || !strings.HasPrefix(closed["message"].(string), "Studio no longer allows this device") {
 		t.Fatalf("closed as %v", closed)
 	}
 }

@@ -109,8 +109,13 @@ func (a *away) run(ctx context.Context, first *agentlink.Conn) awayClosed {
 		}
 		if err != nil {
 			closed.How, closed.Message = "refused", err.Error()
-			if why, ok := errors.AsType[*connect.Error](err); ok && why.Kind == connect.Ended {
-				closed.How = "over"
+			if why, ok := errors.AsType[*connect.Error](err); ok {
+				switch why.Kind {
+				case connect.Ended:
+					closed.How = "over"
+				case connect.NotAllowed, connect.Unpaired:
+					closed.Message = a.computer.Name + " no longer allows this device. The conversation has ended, and is saved there"
+				}
 			}
 			return closed
 		}

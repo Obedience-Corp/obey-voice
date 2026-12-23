@@ -1,5 +1,5 @@
 //! "Use on another device": this computer, as the one other devices use.
-use super::{card, danger, good, one_line, say};
+use super::{card, danger, good, one_line, say, sentence};
 use crate::app::VoiceApp;
 use crate::devices::{Asking, Device, HostStatus, ago, now};
 use crate::model::Screen;
@@ -24,13 +24,17 @@ impl VoiceApp {
                     ui.ctx().request_repaint_after(Duration::from_secs(1));
                 }
                 card(ui, |ui| self.host_switch(ui, &status));
-                if status.on {
-                    ui.add_space(12.);
-                    card(ui, |ui| self.host_add(ui, &status));
-                }
-                if status.supported && (status.on || !status.devices.is_empty()) {
-                    ui.add_space(12.);
-                    card(ui, |ui| self.host_devices(ui, &status));
+                let waiting = status.devices.iter().any(|d| !d.allowed);
+                let list = status.supported && (status.on || !status.devices.is_empty());
+                // One that waits for an answer comes before adding another.
+                for devices in [waiting, !waiting] {
+                    if devices && list {
+                        ui.add_space(12.);
+                        card(ui, |ui| self.host_devices(ui, &status));
+                    } else if !devices && status.on {
+                        ui.add_space(12.);
+                        card(ui, |ui| self.host_add(ui, &status));
+                    }
                 }
                 ui.add_space(12.);
                 card(ui, |ui| {
@@ -117,7 +121,10 @@ impl VoiceApp {
             );
         }
         if !status.on && !status.problem.is_empty() && turning.is_none() {
-            danger(ui, &format!("It could not start: {}", status.problem));
+            danger(
+                ui,
+                &sentence(&format!("It could not start: {}", status.problem)),
+            );
         }
         if let Some(busy) = self.hosting.port_in_use {
             danger(
@@ -174,7 +181,7 @@ impl VoiceApp {
         let Some(code) = &status.code else {
             say(
                 ui,
-                "That code has been used. A new device is listed below, for you to allow.",
+                "That code has been used. The device that used it is listed on this screen.",
             );
             if ui.button("New code").clicked() {
                 self.host_code(true);
@@ -196,7 +203,7 @@ impl VoiceApp {
                     text.color(muted(ui)).strikethrough()
                 });
                 if ui
-                    .add_enabled(left > 0, egui::Button::new("Copy").small())
+                    .add_enabled(left > 0, egui::Button::new("Copy"))
                     .on_hover_text(format!("Copy the {}", name.to_lowercase()))
                     .clicked()
                 {
@@ -318,14 +325,28 @@ impl VoiceApp {
 /// A question in place, answered with one of two buttons.
 pub(super) fn ask(ui: &mut egui::Ui, text: &str, yes: &str, no: &str) -> Option<bool> {
     let mut answer = None;
-    ui.label(text);
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(yes).clicked() {
-            answer = Some(true);
-        }
-        if ui.button(no).clicked() {
-            answer = Some(false);
-        }
+    let asked = ui
+        .vertical(|ui| {
+            ui.label(text);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(yes).clicked() {
+                    answer = Some(true);
+                }
+                if ui.button(no).clicked() {
+                    answer = Some(false);
+                }
+            });
+        })
+        .response;
+    // Brought into sight once, when it appears.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let last = ui.data_mut(|data| {
+        let last = data.get_temp::<u64>(asked.id);
+        data.insert_temp(asked.id, pass);
+        last
     });
+    if last.is_none_or(|last| last + 1 < pass) {
+        asked.scroll_to_me(None);
+    }
     answer
 }

@@ -96,11 +96,18 @@ pub fn orb(p: &egui::Painter, center: Pos2, radius: f32, dark: bool) {
     waveform(p, center, radius / 60., c.accent);
 }
 
-pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool) -> egui::Response {
-    let (r, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.), egui::Sense::click());
+pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool, height: f32) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Tab, ui.is_enabled(), selected, screen.title())
+        egui::WidgetInfo::selected(
+            egui::Role::Tab,
+            ui.is_enabled(),
+            selected,
+            screen.nav_title(),
+        )
     });
     let p = ui.painter();
     let c = palette(ui.visuals().dark_mode);

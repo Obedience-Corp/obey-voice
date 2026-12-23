@@ -97,7 +97,7 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 	case errors.Is(cause, errLeftAlone):
 		ended.Why = "The conversation ended because nobody came back to it"
 	case cause != nil:
-		ended.Why = "The conversation ended because the host was stopped"
+		ended.Why = "The conversation ended because that computer stopped letting devices connect"
 	case err != nil:
 		ended.Why = "The conversation could not go on: " + err.Error()
 	}

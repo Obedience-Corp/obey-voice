@@ -1,6 +1,6 @@
 //! "Connect to another computer": the ones this computer can use from here.
 use super::host::ask;
-use super::{card, danger, good, one_line, say};
+use super::{card, danger, good, one_line, say, sentence};
 use crate::app::VoiceApp;
 use crate::devices::{Known, Saved, ago, now};
 use crate::model::Purpose;
@@ -17,6 +17,7 @@ impl VoiceApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if let Some((text, bad)) = self.others.notice.clone() {
+                    let text = sentence(&text);
                     card(ui, |ui| {
                         if bad {
                             danger(ui, &text);
@@ -31,7 +32,7 @@ impl VoiceApp {
                     return;
                 };
                 if !list.error.is_empty() {
-                    danger(ui, &list.error);
+                    danger(ui, &sentence(&list.error));
                 }
                 for known in &list.computers {
                     ui.push_id(&known.computer.id, |ui| {
@@ -93,7 +94,7 @@ impl VoiceApp {
             }
         });
         if !self.others.pair_error.is_empty() {
-            danger(ui, &self.others.pair_error);
+            danger(ui, &sentence(&self.others.pair_error));
         }
         ui.horizontal(|ui| {
             if let Some(id) = pairing {
@@ -160,11 +161,11 @@ impl VoiceApp {
                 ));
             }
             "unreachable" | "busy" => {
-                danger(ui, &known.message);
+                danger(ui, &sentence(&known.message));
                 say(ui, "Trying again by itself.");
             }
             _ => {
-                danger(ui, &known.message);
+                danger(ui, &sentence(&known.message));
             }
         }
     }

@@ -1,6 +1,6 @@
 //! What the chat screen and its managers show for a conversation that runs on
 //! another computer.
-use super::{card, danger, good, one_line, say};
+use super::{card, danger, good, one_line, say, sentence};
 use crate::app::VoiceApp;
 use crate::model::Screen;
 use crate::theme::{accent, muted};
@@ -9,8 +9,9 @@ use std::time::Duration;
 
 impl VoiceApp {
     /// Beside the title of every screen: which computer the conversation is on.
-    pub fn away_badge(&self, ui: &mut egui::Ui) {
+    pub fn away_badge(&mut self, ui: &mut egui::Ui) {
         let Some(away) = &self.away else { return };
+        let name = away.computer.name.clone();
         let (color, text) = if away.reconnecting.is_some() {
             (
                 waiting(ui),
@@ -21,8 +22,12 @@ impl VoiceApp {
         };
         let (dot, _) = ui.allocate_exact_size(egui::vec2(10., 28.), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 5., color);
-        let width = (ui.available_width() - 190.).max(80.);
+        // What is beside it is never pushed out by a long name.
+        let width = (ui.available_width() - 230.).max(80.);
         one_line(ui, RichText::new(text).size(18.).color(color), width);
+        if self.active && self.screen == Screen::Chat {
+            self.away_buttons(ui, &name);
+        }
     }
 
     /// Under the title of a screen that manages this computer.
@@ -41,53 +46,65 @@ impl VoiceApp {
         ui.add_space(8.);
     }
 
+    /// Beside the badge in the chat screen.
+    fn away_buttons(&mut self, ui: &mut egui::Ui, name: &str) {
+        let ending = self.away.as_ref().is_some_and(|away| away.ending);
+        if ui
+            .button("Leave")
+            .on_hover_text(format!(
+                "Close this and keep the conversation open on {name}"
+            ))
+            .clicked()
+        {
+            self.navigate(Screen::Computers);
+            return;
+        }
+        if ui
+            .add_enabled(self.active && !ending, egui::Button::new("End and save"))
+            .on_hover_text(format!("End the conversation and save it on {name}"))
+            .clicked()
+        {
+            self.end_away();
+        }
+    }
+
+    /// One line, so that the conversation has the room it has here.
     pub(super) fn away_bar(&mut self, ui: &mut egui::Ui) {
         let Some(away) = &self.away else { return };
         let name = away.computer.name.clone();
         let (ending, sound, problem) = (away.ending, away.sound, away.sound_problem.clone());
-        if let Some(since) = away.reconnecting {
+        let line = |text: String| RichText::new(text).size(12.);
+        if ending && away.reconnecting.is_some() {
+            ui.colored_label(
+                waiting(ui),
+                line(format!(
+                    "No connection. The conversation is saved and ended when {name} answers again."
+                )),
+            );
+        } else if let Some(since) = away.reconnecting {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
             ui.colored_label(
                 waiting(ui),
-                format!(
-                    "The connection is gone ({} s). The conversation goes on there, and this returns to it by itself.",
+                line(format!(
+                    "No connection for {} s. The conversation goes on there, and this returns to it by itself.",
                     since.elapsed().as_secs()
-                ),
+                )),
             );
+        } else if ending {
+            ui.label(line(format!("Saving the conversation on {name}…")));
+        } else {
+            let mut text =
+                "Leave keeps it open there for ten minutes. End and save closes it.".to_owned();
+            if !self.state.work_dir.is_empty() {
+                text += &format!(" Folder there: {}", self.state.work_dir);
+            }
+            one_line(ui, line(text).color(muted(ui)), ui.available_width());
         }
-        ui.horizontal_wrapped(|ui| {
-            if ending {
-                ui.spinner();
-                ui.label(format!("Saving on {name}…"));
-            }
-            if ui
-                .button("Leave")
-                .on_hover_text(format!(
-                    "Close this and keep the conversation open on {name}"
-                ))
-                .clicked()
-            {
-                self.navigate(Screen::Computers);
-                return;
-            }
-            if !ending
-                && ui
-                    .add_enabled(self.reachable(), egui::Button::new("End and save"))
-                    .on_hover_text(format!("End the conversation and save it on {name}"))
-                    .clicked()
-            {
-                self.end_away();
-            }
-            say(
-                ui,
-                "Leave: it waits ten minutes for you. End: it is saved there and closed.",
-            );
-        });
         if !sound {
             say(ui, "Typing only: the microphone and speaker are not used.");
         } else if !problem.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                danger(ui, &problem);
+                danger(ui, &sentence(&problem));
                 if ui.button("Use them here").clicked() {
                     self.request(
                         "away_sound",

@@ -26,14 +26,11 @@ impl VoiceApp {
             return;
         }
         self.away_bar(ui);
-        if !self.state.work_dir.is_empty() {
-            ui.label(match self.away_name() {
-                Some(name) => format!("Folder on {name}: {}", self.state.work_dir),
-                None => format!(
-                    "Directory: {} ({})",
-                    self.state.work_dir, self.state.work_dir_source
-                ),
-            })
+        if self.away.is_none() && !self.state.work_dir.is_empty() {
+            ui.label(format!(
+                "Directory: {} ({})",
+                self.state.work_dir, self.state.work_dir_source
+            ))
             .on_hover_text("This conversation keeps its directory when you switch personas.");
         }
         ui.horizontal_wrapped(|ui| {
@@ -49,19 +46,23 @@ impl VoiceApp {
                     "Active persona's brain. Default means the provider chooses its model.",
                 );
             }
-            ui.label(
-                RichText::new(&self.state.session_id)
-                    .small()
-                    .color(muted(ui)),
-            );
-            ui.separator();
+            if self.away.is_none() {
+                ui.label(
+                    RichText::new(&self.state.session_id)
+                        .small()
+                        .color(muted(ui)),
+                );
+                ui.separator();
+            }
             ui.selectable_value(&mut self.activity, false, "Chat");
             ui.selectable_value(&mut self.activity, true, "Activity");
             ui.checkbox(&mut self.show_think, "Show thinking");
         });
-        let record = match self.away_name() {
-            Some(name) => format!("Record on {name}"),
-            None => "Record talk".into(),
+        // The recording is kept where the conversation is.
+        let record = if self.away.is_some() {
+            "Record there"
+        } else {
+            "Record talk"
         };
         let reachable = self.reachable();
         ui.horizontal_wrapped(|ui| {
@@ -100,7 +101,7 @@ impl VoiceApp {
             if ui
                 .button(
                     if self.state.recording == "off" || self.state.recording.is_empty() {
-                        &record
+                        record
                     } else {
                         "Stop recording"
                     },

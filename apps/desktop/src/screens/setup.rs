@@ -167,6 +167,15 @@ impl VoiceApp {
                 self.setup_save(0, false, true);
             }
         });
+        ui.add_space(12.);
+        card(ui, |ui| {
+            ui.strong("Is Obey Voice already on another of your computers?");
+            ui.label("Use it from here, with this computer’s microphone and speaker. Nothing has to be set up or downloaded.");
+            if ui.button("Connect to another computer").clicked() {
+                self.setup.next = Some(crate::model::Screen::Computers);
+                self.setup_save(0, false, true);
+            }
+        });
     }
     fn setup_download(&mut self, ui: &mut egui::Ui) {
         if self.task.is_none() && self.logs.is_empty() {
