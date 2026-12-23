@@ -255,7 +255,7 @@ func TestAStuckAttemptHoldsNothingUp(t *testing.T) {
 		return Dial(ctx, "nora")
 	}}
 	began := time.Now()
-	conn, err := window.redial(t.Context())
+	conn, err := Redial(t.Context(), window.Dial)
 	if err != nil {
 		t.Fatal(err)
 	}

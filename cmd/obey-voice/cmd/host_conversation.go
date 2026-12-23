@@ -73,10 +73,11 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 
 	chat := &appTUI.Agent{}
 	var sound agentlink.Sound
+	var silent func() bool
 	if !spec.Text {
 		seat := takeConnectedSound()
 		defer seat.Close()
-		sound = seat
+		sound, silent = seat, func() bool { return !seat.State().Held }
 	}
 	server, err := agentlink.ListenAt(ctx, spec.Socket, config.CurrentProduct().Name, chat, sound)
 	if err != nil {
@@ -84,7 +85,7 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 	}
 	defer server.Close()
 	chat.State, chat.Frame, chat.Raw = server.State, server.Frame, server.Raw
-	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: spec.Text}
+	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: spec.Text, Silent: silent}
 
 	err = runHostChat(ctx, spec, chat, idle, server.Clients, cancel)
 	ended := agentlink.Ended{}

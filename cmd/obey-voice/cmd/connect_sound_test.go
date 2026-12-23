@@ -52,7 +52,7 @@ func TestSoundIsLentAgainOnlyAfterALostConnection(t *testing.T) {
 				}()
 				if c.runs > len(c.ends) {
 					// Long enough for every retry, and then it is stopped.
-					time.Sleep(3 * soundRedialMax)
+					time.Sleep(time.Minute)
 					cancel()
 				}
 				<-done

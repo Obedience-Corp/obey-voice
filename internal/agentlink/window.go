@@ -118,7 +118,7 @@ func (w Window) follow(ctx context.Context, conn *Conn, p *tea.Program) {
 			return
 		}
 		p.Send(lostMsg{})
-		next, err := w.redial(ctx)
+		next, err := Redial(ctx, w.Dial)
 		if err != nil {
 			if ctx.Err() == nil {
 				p.Send(closedMsg{err: err})
@@ -130,9 +130,9 @@ func (w Window) follow(ctx context.Context, conn *Conn, p *tea.Program) {
 	}
 }
 
-// redial dials until there is a connection, or until Dial says it is no use
-// or ctx ends, which are the only errors.
-func (w Window) redial(ctx context.Context) (*Conn, error) {
+// Redial dials at once and then until there is a connection, or until dial
+// says it is no use with a *Final or ctx ends, which are the only errors.
+func Redial(ctx context.Context, dial func(context.Context) (*Conn, error)) (*Conn, error) {
 	// Ends the attempts still under way when one has succeeded.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -141,10 +141,10 @@ func (w Window) redial(ctx context.Context) (*Conn, error) {
 		err  error
 	}
 	results := make(chan dialled)
-	dial := func() {
+	attempt := func() {
 		one, done := context.WithTimeout(ctx, dialPatience)
 		defer done()
-		conn, err := w.Dial(one)
+		conn, err := dial(one)
 		select {
 		case results <- dialled{conn, err}:
 		case <-ctx.Done():
@@ -163,7 +163,7 @@ func (w Window) redial(ctx context.Context) (*Conn, error) {
 		case <-next.C:
 			if dialling < dialsAtOnce {
 				dialling++
-				go dial()
+				go attempt()
 			}
 			next.Reset(wait)
 			longest := redialSoon

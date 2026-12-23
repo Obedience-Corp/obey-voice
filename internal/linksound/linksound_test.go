@@ -709,6 +709,38 @@ func TestAStalledVoiceFailsBeforeItIsHeard(t *testing.T) {
 }
 
 // A voice that is still being made is heard as it comes.
+// The pipeline gives up a sentence with no sound in it too long after the one
+// before. One that waits for the device to finish that one is not such.
+func TestASentenceWaitingForTheDeviceHasNotGoneQuiet(t *testing.T) {
+	seat := serving(t, reportGrace)
+	d := newDeviceUnderTest(t, "laptop", nil)
+	d.connect(t)
+	until(t, "the seat is held", func() bool { return seat.State().Held })
+	first := say(t, seat.player, t.Context(), 600*time.Millisecond)
+	waiting := spoken(t.Context(), 200*time.Millisecond)
+	second, err := seat.player.PlayStream(t.Context(), waiting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-first.Done():
+		t.Fatal("the second sentence was not taken until the first had been heard")
+	default:
+	}
+	if waiting.Abandon(audio.ErrStreamStalled) {
+		t.Fatal("a sentence that was made was given up")
+	}
+	if r := result(t, second); r.Err != nil || r.Interrupted {
+		t.Fatalf("result = %+v", r)
+	}
+
+	silent := audio.NewPCMStream(t.Context())
+	time.AfterFunc(50*time.Millisecond, func() { silent.Abandon(audio.ErrStreamStalled) })
+	if _, err := seat.player.PlayStream(t.Context(), silent); !errors.Is(err, audio.ErrStreamStalled) {
+		t.Fatalf("a sentence given up = %v", err)
+	}
+}
+
 func TestAStreamedVoiceIsHeardBeforeItIsFinished(t *testing.T) {
 	seat := serving(t, reportGrace)
 	d := newDeviceUnderTest(t, "laptop", nil)

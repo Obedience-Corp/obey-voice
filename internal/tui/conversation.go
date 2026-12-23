@@ -40,8 +40,10 @@ type conversationModel struct {
 	bell io.Writer
 	// typingOnly: see Elsewhere.TypingOnly.
 	typingOnly bool
-	agentName  string
-	cfg        *config.Config
+	// soundAway: see Elsewhere.Silent.
+	soundAway func() bool
+	agentName string
+	cfg       *config.Config
 	// modelToken marks the model lists this conversation asked for (/model).
 	modelToken        *conversationModelToken
 	selection         events.PersonaSelection
