@@ -236,3 +236,66 @@ fn long_names_and_many_devices_fit_a_small_window() {
         }
     }
 }
+
+fn words(shape: &egui::Shape, into: &mut String) {
+    match shape {
+        egui::Shape::Text(text) => {
+            into.push_str(text.galley.text());
+            into.push('\n');
+        }
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| words(shape, into)),
+        _ => {}
+    }
+}
+
+#[test]
+fn a_host_that_is_on_says_what_is_wrong_and_keeps_what_is_open() {
+    if !alone("a_host_that_is_on_says_what_is_wrong_and_keeps_what_is_open") {
+        return;
+    }
+    let mut b = Bench::new();
+    let asking = crate::devices::Asking::Remove("1".into());
+    b.app.screen = Screen::Host;
+    b.app.hosting.adding = true;
+    let ctx = egui::Context::default();
+    let shown = |b: &mut Bench, problem: &str, expires: i64| {
+        b.event(
+            "host",
+            json!({"supported": true, "on": true, "name": "Studio", "address": "192.0.2.20:7263", "problem": problem,
+                "code": {"code": "482913-ABCD-EFGH-JKLM-NPQR", "address": "192.0.2.20:7263", "command": "c", "expires": expires},
+                "devices": [{"id": "1", "name": "Laptop", "allowed": true}]}),
+        );
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(700., 1400.),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| b.app.render_screen(ui));
+        output.textures_delta.clear();
+        let mut text = String::new();
+        output
+            .shapes
+            .iter()
+            .for_each(|s| words(&s.shape, &mut text));
+        text
+    };
+    let soon = crate::devices::now() + 300;
+    shown(&mut b, "", soon);
+    b.app.hosting.asking = Some(asking.clone());
+    let text = shown(&mut b, "macOS is asking. Choose Allow.", soon);
+    for part in [
+        "macOS is asking. Choose Allow.\n",
+        "482913-ABCD",
+        "Laptop",
+        "Remove device",
+    ] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    assert!(!text.contains("could not start"));
+
+    let text = shown(&mut b, "", crate::devices::now() - 1);
+    assert!(text.contains("This code has expired.") && !text.contains("Expires in"));
+    assert!(b.app.hosting.asking == Some(asking));
+}

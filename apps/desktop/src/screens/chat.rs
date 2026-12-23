@@ -38,7 +38,7 @@ impl VoiceApp {
             if self.state.audio_mode == "native" {
                 ui.label("Native audio · experimental").on_hover_text(format!("{} controls · transcription {}. Responses can be inaccurate or claim actions that did not occur.", self.state.audio_controls, self.state.audio_transcript));
             }
-            if self.state.audio_mode == "standard" {
+            if self.state.audio_mode == "standard" && self.away.is_none() {
                 ui.label("Standard audio");
             }
             if let Some(label) = self.state.brain_label() {
@@ -60,7 +60,7 @@ impl VoiceApp {
         });
         // The recording is kept where the conversation is.
         let record = if self.away.is_some() {
-            "Record there"
+            "Record"
         } else {
             "Record talk"
         };
@@ -69,10 +69,12 @@ impl VoiceApp {
             if !reachable {
                 ui.disable();
             }
-            let mic = if self.state.mic {
-                "Pause microphone"
-            } else {
-                "Resume microphone"
+            // Short where the row would otherwise become two.
+            let mic = match (self.state.mic, ui.available_width() < 560.) {
+                (true, true) => "Pause mic",
+                (false, true) => "Resume mic",
+                (true, false) => "Pause microphone",
+                (false, false) => "Resume microphone",
             };
             if ui
                 .add_enabled(self.state.voice_available, egui::Button::new(mic))
@@ -98,16 +100,17 @@ impl VoiceApp {
             if ui.button("Interrupt").clicked() {
                 self.action("interrupt", "", false);
             }
-            if ui
-                .button(
-                    if self.state.recording == "off" || self.state.recording.is_empty() {
-                        record
-                    } else {
-                        "Stop recording"
-                    },
-                )
-                .clicked()
-            {
+            let mut recording = ui.button(
+                if self.state.recording == "off" || self.state.recording.is_empty() {
+                    record
+                } else {
+                    "Stop recording"
+                },
+            );
+            if let Some(name) = self.away_name() {
+                recording = recording.on_hover_text(format!("The recording is kept on {name}"));
+            }
+            if recording.clicked() {
                 self.action(
                     "text",
                     if self.state.recording == "off" || self.state.recording.is_empty() {

@@ -219,6 +219,8 @@ func TestPairingRefusalsAndCancelling(t *testing.T) {
 	state("not_allowed")
 	there.allow(t, true)
 	state("ready")
+	there.wire.hush()
+	state("looking") // before it is known that it has gone
 }
 
 type soundFake struct {

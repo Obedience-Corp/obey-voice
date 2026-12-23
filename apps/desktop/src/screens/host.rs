@@ -120,11 +120,14 @@ impl VoiceApp {
                 "Obey Voice was updated. The new version takes over once no conversation is open and no code is waiting.",
             );
         }
-        if !status.on && !status.problem.is_empty() && turning.is_none() {
-            danger(
-                ui,
-                &sentence(&format!("It could not start: {}", status.problem)),
-            );
+        if !status.problem.is_empty() && turning.is_none() {
+            // While it is on, this is what keeps it from working.
+            let text = if status.on {
+                status.problem.clone()
+            } else {
+                sentence(&format!("It could not start: {}", status.problem))
+            };
+            danger(ui, &text);
         }
         if let Some(busy) = self.hosting.port_in_use {
             danger(

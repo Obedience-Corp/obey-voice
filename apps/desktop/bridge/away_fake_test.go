@@ -107,9 +107,10 @@ type wire struct {
 	net.Listener
 	to string
 
-	mu    sync.Mutex
-	down  bool
-	conns []net.Conn
+	mu     sync.Mutex
+	down   bool
+	silent bool
+	conns  []net.Conn
 }
 
 func newWire(t *testing.T, to string) *wire {
@@ -135,6 +136,10 @@ func newWire(t *testing.T, to string) *wire {
 func (w *wire) join(near net.Conn) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.silent {
+		w.conns = append(w.conns, near)
+		return
+	}
 	far, err := net.Dial("tcp", w.to)
 	if w.down || err != nil {
 		_ = near.Close()
@@ -161,6 +166,15 @@ func (w *wire) cut() {
 		_ = c.Close()
 	}
 	w.conns = nil
+}
+
+// hush cuts it and answers nothing from then on, as a computer that has gone.
+func (w *wire) hush() {
+	w.mu.Lock()
+	w.silent = true
+	w.mu.Unlock()
+	w.cut()
+	w.mend()
 }
 
 func (w *wire) mend() { w.mu.Lock(); w.down = false; w.mu.Unlock() }

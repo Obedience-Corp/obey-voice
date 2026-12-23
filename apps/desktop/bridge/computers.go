@@ -68,6 +68,9 @@ const (
 	// forgot, is noticed, and lookEvery how often each is asked what it has.
 	listEvery = time.Second
 	lookEvery = 2 * time.Second
+	// lookSlow is when a computer that was there is no longer said to be: the
+	// search for one that has gone takes longer.
+	lookSlow = 1500 * time.Millisecond
 )
 
 // watchComputers tells what there is now and each time it changes, until ctx
@@ -77,6 +80,7 @@ func watchComputers(ctx context.Context, computers *connect.Computers, tell func
 		id    string
 		there connect.There
 		err   error
+		slow  bool
 	}
 	answers := make(chan looked)
 	looking := map[string]context.CancelFunc{}
@@ -87,9 +91,24 @@ func watchComputers(ctx context.Context, computers *connect.Computers, tell func
 	defer cancel()
 	ask := func(ctx context.Context, id string) {
 		for {
-			there, err := computers.Look(ctx, id)
+			seen := make(chan looked, 1)
+			asking.Go(func() {
+				there, err := computers.Look(ctx, id)
+				seen <- looked{id: id, there: there, err: err}
+			})
+			var a looked
 			select {
-			case answers <- looked{id, there, err}:
+			case a = <-seen:
+			case <-time.After(lookSlow):
+				select {
+				case answers <- looked{id: id, slow: true}:
+				case <-ctx.Done():
+					return
+				}
+				a = <-seen
+			}
+			select {
+			case answers <- a:
 			case <-ctx.Done():
 				return
 			}
@@ -141,8 +160,12 @@ func watchComputers(ctx context.Context, computers *connect.Computers, tell func
 			return
 		case <-time.After(listEvery):
 		case a := <-answers:
-			if looking[a.id] != nil {
+			switch {
+			case looking[a.id] == nil:
+			case !a.slow:
 				views[a.id] = viewComputer(connect.Computer{}, a.there, a.err)
+			case views[a.id].State == "ready":
+				views[a.id] = computerView{State: "looking", Open: []openView{}, Saved: []savedView{}}
 			}
 		}
 	}

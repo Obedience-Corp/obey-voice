@@ -58,6 +58,37 @@ addresses are drawn as `192.0.2.7`.
 
 ![Setting up a second computer](setup-devices.gif)
 
+## desktop-devices.mp4 — the desktop app on another computer
+
+`just demo-desktop-devices ENGINE` writes `bin/desktop-devices.mp4`, which has
+sound. "Studio" is this computer, with the real host, voices and Ollama model;
+"Laptop" is another one, with Linux. The desktop app of each is shown side by
+side. Studio is turned on, the laptop is paired and allowed, a question is typed
+and one is spoken, a long reply is interrupted by voice, the network goes and
+comes back, and the conversation is left, gone back to, saved and opened again.
+
+`just demo-desktop-devices ENGINE failures` makes no film. It goes through what
+can go wrong: a port in use, a host already running, a wrong code, a device not
+allowed yet or removed, a lost network, and turning the host off. `DEMO_EXPIRY=1`
+also waits the ten minutes until a code expires.
+
+Both apps are drawn on the laptop, on virtual displays that nobody sees, so no
+window opens anywhere. It needs `kwin_wayland`, `Xwayland`, `ffmpeg`, a software
+Vulkan driver, and both programs of the desktop app, built on it: `app`, and
+`engine` with `go build -tags desktopfixture`. ENGINE is the companion of
+this computer, from `go build` in `apps/desktop/bridge`. Homes are temporary, the service has a
+name of its own and is removed, microphone and speaker are files, and the
+clipboard is not used. Addresses are drawn as `192.0.2.20`, and the laptop's
+own name as `laptop`.
+
+```bash
+DEMO_LAPTOP=you@laptop DEMO_LAPTOP_DIR=/path/with/both/programs \
+  DEMO_ADDRESS=192.0.2.7 just demo-desktop-devices path/to/engine
+```
+
+`DEMO_ADDRESS` is this computer's address on the network they share. The other
+settings are described in `fixtures/desktop-devices.py`.
+
 See [Obey Voice on another computer](../docs/host.md). The reproducible source
 is `fixtures/setup-devices.py`.
 

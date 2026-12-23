@@ -13,7 +13,8 @@ timed by the laptop's clock. The two real addresses are shown as 192.0.2.20.
 
     DEMO_LAPTOP=you@laptop DEMO_LAPTOP_DIR=/path/with/both/programs \\
       uv run --with pillow demos/fixtures/desktop-devices.py ENGINE OUT.mp4
-    ... desktop-devices.py ENGINE failures     # checks, with no film
+    ... desktop-devices.py ENGINE failures  # what goes wrong, with no film
+                                            # DEMO_EXPIRY waits for a code to expire
 
 DEMO_LAPTOP_DIR holds `app`, the desktop app, and `engine`, its companion built
 with `-tags desktopfixture`. ENGINE is the plain companion of this computer,
@@ -39,6 +40,9 @@ import tempfile
 import threading
 import time
 
+from desktop_failures import failures
+from desktop_film import film
+
 HERE = Path(__file__).resolve().parent
 PORT, RELAY = 17563, 17565
 SIZE = os.environ.get('DEMO_SIZE', '900x760')
@@ -59,7 +63,7 @@ SCRIPT = '''wait speaking
 wait quiet 2500ms
 say story.wav
 wait speaking
-wait 5s
+wait 7s
 mark interrupt
 say stop.wav
 wait speaking
@@ -289,102 +293,98 @@ class Play:
         screen.until(text, wait)
         print(f'ok  {screen.name}: {text}', flush=True)
 
-    def failures(self):
-        """What goes wrong between two computers, one after the other."""
-        a, b, studio = self.a, self.b, self.studio
-        if 'DEMO_DARK' in os.environ:
-            for screen in (a, b):
-                screen.click('Dark', 'toggle')
-        b.click('Connect to another computer')
+    def sound(self, what):
+        """Waits until the script of the laptop's microphone is there."""
+        for _ in range(180):
+            if f'"{what}"' in self.laptop.ask(f'cat {self.laptop.at}/out/log.jsonl'):
+                return
+            time.sleep(0.5)
+        raise SystemExit(f'the laptop never came to {what!r}')
 
-        print('- the port is in use')
-        with socket.create_server((ADDRESS, PORT)):
-            a.click('Use on another device', 'tab')
-            a.click('Let my other devices connect', 'check')
-            self.expect(a, f'Another program on this computer is using port {PORT}.')
-            self.expect(a, 'instead')
-            self.shots('port-in-use')
-        self.turn_on()
+    def message(self, text):
+        talk = self.b.seen('Hold to talk')[0]
+        self.b.press(talk['x'] + 60, talk['y'] - 50)  # the field above it, which has no name
+        self.b.type(text)
+        self.b.key('Return')
 
-        print('- it is running already')
-        second = subprocess.run([studio.engine, 'host', '--no-mdns', '--port', str(PORT + 1)], env=studio.env, capture_output=True, text=True, timeout=30)
-        print('ok ' if second.returncode else 'FAILED', 'a second host says:', ' '.join((second.stdout + second.stderr).split())[:200])
-
-        print('- a wrong code')
-        address, code = self.shown_code()
-        self.enter(address, ('1' if code[0] == '0' else '0') + code[1:], DEVICE)
-        b.until('Connecting', 5, True)
+    def film(self, target):
+        a, b, there = self.a, self.b, self.laptop.at
+        for screen in (a, b):
+            screen.record(f'{there}/{screen.name}.mkv')
         time.sleep(1)
-        self.shots('wrong-code')
-        print('ok  Laptop:', [t for t in b.text() if 'code' in t.lower()][1:3])
-
-        print('- not allowed yet')
-        self.enter(address, code)
-        self.expect(b, 'to allow this device')
+        self.say('Studio has Obey Voice, its models and its conversations. The other computer is to use them.')
+        time.sleep(4)
+        self.say('On Studio: Use on another device, and one switch.')
+        self.turn_on()
+        time.sleep(3)
+        self.say('On the laptop, on its first run: Connect to another computer, with the address and the code.')
+        b.click('Connect to another computer')
+        self.enter(*self.shown_code(), DEVICE)
         a.until('Waiting for you to allow it', 30)
-        self.shots('not-allowed-yet')
-
-        print('- the network is lost')
+        self.say('Nothing is shared until the person at Studio allows it.')
+        time.sleep(5)
         self.allow()
-        self.shots('allowed')
-        b.click('+ New conversation')
-        self.expect(b, 'On ' + HOST, 90)
-        time.sleep(2)
-        self.shots('conversation')
-        self.laptop.cut(True)
-        self.expect(b, 'Reconnecting to')
-        self.expect(b, 'No connection for 3 s')
-        self.shots('network-lost')
-        self.laptop.cut(False)
-        self.expect(b, 'On ' + HOST, 60)
-
-        print('- the app is closed: the conversation waits, and the microphone is let go')
-        b.close()
-        log = self.laptop.ask(f'cat {self.laptop.at}/out/log.jsonl')
-        print('ok ' if 'mic closed' in log else 'FAILED', log.splitlines()[-1])
-        b.open()
-        b.click('Other computers', 'tab')
-        b.click('Go back to it')
-        self.expect(b, 'On ' + HOST, 60)
-
-        print('- it is removed while it is connected')
-        a.click('Remove')
-        a.click('Remove device')
-        self.expect(b, 'no longer allows this device')
-        self.shots('removed')
-        b.click('Forget')
-        b.click('Forget computer')
-        a.click('New code')
-        time.sleep(2)
-        self.enter(*self.shown_code())
-        self.allow()
-
-        print('- it is turned off while a conversation is open')
+        self.say('A conversation on Studio, in the chat of the laptop.')
         b.click('+ New conversation')
         b.until('On ' + HOST, 60)
+        time.sleep(3)
+        self.say('Typed on the laptop, answered by the model on Studio, heard on the laptop.')
+        self.message('What is the capital of France? One short sentence.')
+        self.sound('say story.wav')
+        self.say('Now spoken, into the laptop\'s microphone.')
+        self.sound('interrupt')
+        self.say('Interrupted by speaking: it stops, and answers what was asked instead.')
+        self.sound('talked')
+        time.sleep(1)
+        self.say('The network goes away. The conversation does not.')
+        self.laptop.cut(True)
+        b.until(f'No connection to {HOST} for 4 s', 30)
+        self.laptop.cut(False)
+        b.until('On ' + HOST, 60)
+        time.sleep(3)
+        self.say('Leave keeps the conversation open on Studio for ten minutes...')
+        b.click('Leave')
+        b.until('Go back to it', 30)
+        time.sleep(4)
+        self.laptop.ask(f'mv {there}/out {there}/out1')
+        self.laptop.write('talk.script', 'mark back\n')
+        self.say('...so it can be gone back to, with all that was said.')
+        b.click('Go back to it')
+        b.until('On ' + HOST, 60)
+        time.sleep(4)
+        self.message('And the capital of Italy? One short sentence.')
+        b.until('Rome', 60)
+        time.sleep(4)
+        self.say('End and save closes it.')
+        b.click('End and save')
+        b.until('It is saved on', 60)
+        b.until('turns', 30)
+        time.sleep(4)
+        self.say('It is in the list of saved conversations, and opens again from there.')
+        self.laptop.ask(f'mv {there}/out {there}/out2')
+        b.click('Open')
+        b.until('Rome', 60)
+        time.sleep(5)
+        self.say('Turning it off on Studio says what is open, saves it and ends it.')
         a.click('Let my other devices connect', 'check')
-        self.expect(a, 'One conversation is open. Turning this off saves and ends it.')
+        a.until('Turning this off saves and ends it', 20)
+        time.sleep(3)
         a.click('Turn off')
-        self.expect(b, 'stopped letting devices connect')
-        self.expect(b, 'did not answer', 60)
-        self.shots('turned-off')
-
-        print('- an expired code')
-        a.click('Let my other devices connect', 'check')
-        a.until('It stays on', 60)
-        self.expect(b, 'Ready', 60)
-        if 'DEMO_EXPIRY' in os.environ:
-            a.click('New code' if a.seen('New code') else 'Show a code')
-            a.until('Expires in')
-            address, code = self.shown_code()
-            self.expect(a, 'This code has expired.', 660)
-            b.click('Forget')
-            b.click('Forget computer')
-            self.enter(address, code)
-            b.until('Connecting', 5, True)
-            time.sleep(1)
-            self.shots('expired')
-            print('ok  Laptop:', [t for t in b.text() if 'code' in t.lower()][1:3])
+        b.until('stopped letting devices connect', 40)
+        time.sleep(5)
+        end = b.time()
+        for screen in (a, b):
+            screen.stop_recording()
+        folder = KEEP or self.studio.root / 'film'
+        folder.mkdir(exist_ok=True)
+        for name in ('Studio.mkv', 'Laptop.mkv'):
+            self.laptop.get(name, folder / name)
+        for out in ('out1', 'out2'):
+            (folder / out).mkdir(exist_ok=True)
+            for name in self.laptop.ask(f'ls {there}/{out}').split():
+                self.laptop.get(f'{out}/{name}', folder / out / name)
+        (folder / 'captions.json').write_text(json.dumps([self.captions, end]))
+        film(folder, SIZE, self.captions, end, target)
 
     def close(self):
         for screen in (self.a, self.b):
@@ -408,7 +408,9 @@ def main():
             if out == 'try':
                 exec(sys.stdin.read())
             elif out == 'failures':
-                play.failures()
+                failures(play, ADDRESS, PORT, HOST, DEVICE)
+            else:
+                play.film(out)
         finally:
             play.close()
 

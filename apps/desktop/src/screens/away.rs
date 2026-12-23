@@ -12,7 +12,7 @@ impl VoiceApp {
     pub fn away_badge(&mut self, ui: &mut egui::Ui) {
         let Some(away) = &self.away else { return };
         let name = away.computer.name.clone();
-        let (color, text) = if away.reconnecting.is_some() {
+        let (color, mut text) = if away.reconnecting.is_some() {
             (
                 waiting(ui),
                 format!("Reconnecting to {}…", away.computer.name),
@@ -24,7 +24,15 @@ impl VoiceApp {
         ui.painter().circle_filled(dot.center(), 5., color);
         // What is beside it is never pushed out by a long name.
         let width = (ui.available_width() - 230.).max(80.);
-        one_line(ui, RichText::new(text).size(18.).color(color), width);
+        let mut size = 18.;
+        if width < 220. {
+            size = 16.;
+            if away.reconnecting.is_some() {
+                // The line below has the name.
+                text = "Reconnecting…".into();
+            }
+        }
+        one_line(ui, RichText::new(text).size(size).color(color), width);
         if self.active && self.screen == Screen::Chat {
             self.away_buttons(ui, &name);
         }
@@ -78,7 +86,7 @@ impl VoiceApp {
             ui.colored_label(
                 waiting(ui),
                 line(format!(
-                    "No connection. The conversation is saved and ended when {name} answers again."
+                    "No connection to {name}. The conversation is saved and ended when it answers again."
                 )),
             );
         } else if let Some(since) = away.reconnecting {
@@ -86,7 +94,7 @@ impl VoiceApp {
             ui.colored_label(
                 waiting(ui),
                 line(format!(
-                    "No connection for {} s. The conversation goes on there, and this returns to it by itself.",
+                    "No connection to {name} for {} s. The conversation goes on there, and this returns to it by itself.",
                     since.elapsed().as_secs()
                 )),
             );

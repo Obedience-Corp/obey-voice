@@ -80,7 +80,14 @@ def engine(folder, name, args):
     """Runs the engine that FOLDER/NAME.json names, with the network's real
     address on its side and an example one on the screen's."""
     setup = json.loads((Path(folder) / f'{name}.json').read_text())
-    real, shown = setup['address'].encode(), EXAMPLE.encode()
+    # Nor is what the computer is really called ever shown.
+    changes = [(setup['address'].encode(), EXAMPLE.encode()), (socket.gethostname().split('.')[0].encode(), b'laptop')]
+
+    def example(data):
+        for real, shown in changes:
+            data = data.replace(real, shown)
+        return data
+
     if args != ['--bridge']:
         if tuple(args[:2]) not in COMMANDS:
             print(f'not in this demo: {args[:2]}', file=sys.stderr)
@@ -92,8 +99,8 @@ def engine(folder, name, args):
         else:
             done = subprocess.run([*setup['engine'], *args], capture_output=True, env={**os.environ, **setup['env']})
             code, out, err = done.returncode, done.stdout, done.stderr
-        sys.stdout.buffer.write(out.replace(real, shown))
-        sys.stderr.buffer.write(err)
+        sys.stdout.buffer.write(example(out))
+        sys.stderr.buffer.write(example(err))
         raise SystemExit(code)
     if 'relay' in setup:
         wire = elsewhere(setup, args)
@@ -110,11 +117,11 @@ def engine(folder, name, args):
                 sys.stdout.buffer.write(json.dumps({'id': asked['id'], 'result': None, 'error': 'not in this demo'}).encode() + b'\n')
                 sys.stdout.buffer.flush()
             return b''
-        return line.replace(shown, real)
+        return line.replace(EXAMPLE.encode(), setup['address'].encode())
 
     def answer(line):
         with writing:
-            sys.stdout.buffer.write(line.replace(real, shown))
+            sys.stdout.buffer.write(example(line))
             sys.stdout.buffer.flush()
 
     back = threading.Thread(target=lambda: [answer(line) for line in source])
@@ -327,13 +334,20 @@ class Screen:
         """Where a widget is, once it is there, enabled and has stopped moving."""
         end, before = time.time() + wait, None
         while time.time() < end:
-            all_of_them = [w for w in self.seen(name, role) if w['on'] and w['w'] > 0]
+            shown = self.widgets()
+            all_of_them = [w for w in shown if (w['name'] == name if 'entry' not in role else name in w['name']) and role in w['role'] and w['on'] and w['w'] > 0]
+            # What scrolls ends above these.
+            floor = {'page tab': 'Settings'}.get(all_of_them[nth]['role'], 'Diagnostics') if len(all_of_them) > nth else ''
+            floor = min([w['y'] for w in shown if w['name'] == floor and w['name'] != name and w['role'] != 'label'], default=self.height)
             if len(all_of_them) > nth:
                 w = all_of_them[nth]
                 spot = (w['x'], w['y'])
-                if spot == before and 0 <= w['y'] and w['y'] + w['h'] <= self.height:
+                if spot == before and 0 <= w['y'] and w['y'] + w['h'] <= floor:
                     return w
                 before = spot
+                if not 0 <= w['y'] <= floor - w['h']:
+                    self.glide(110 if 'tab' in w['role'] else self.width * 0.6, self.height * 0.45, 0.2)
+                    self.do_scroll(2 if w['y'] > 0 else -2)
             time.sleep(0.15)
         raise ValueError(f'cannot use {role} {name!r} ({nth}). There is: ' + ' | '.join(f"{w['role']}:{w['name']}" for w in self.widgets()))
 
@@ -389,7 +403,7 @@ class Screen:
 
     def do_record(self, path):
         self.camera = subprocess.Popen([*self.grab(), '-framerate', '30', '-use_wallclock_as_timestamps', '1', '-i', self.display, '-c:v', 'libx264', '-preset', 'veryfast',
-                                        '-crf', '16', '-pix_fmt', 'yuv420p', '-copyts', '-fps_mode', 'passthrough', '-enc_time_base', '1:1000000', '-video_track_timescale', '1000000', path], stdin=subprocess.PIPE)
+                                        '-crf', '16', '-pix_fmt', 'yuv420p', '-copyts', '-fps_mode', 'passthrough', path], stdin=subprocess.PIPE)
         return time.time()
 
     def do_stop_recording(self):

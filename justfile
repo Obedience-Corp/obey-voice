@@ -113,6 +113,11 @@ demo-setup-devices: build
     ffmpeg -v error -y -i bin/setup-devices.mp4 -vf "fps=5,scale=1260:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" demos/setup-devices.gif
     ls -lh bin/setup-devices.mp4 demos/setup-devices.gif
 
+# The desktop app on two computers: turned on, paired, talked to, left, saved.
+# Needs a Linux computer to draw both on and be the second: demos/README.md.
+demo-desktop-devices engine what="bin/desktop-devices.mp4":
+    uv run --with pillow demos/fixtures/desktop-devices.py {{ quote(engine) }} {{ quote(what) }}
+
 # Muse Spark Settings: Model lists the Muse catalog and saves the choice.
 # Stand-in muse with an invented catalog; no inference or audio.
 demo-muse-settings: build

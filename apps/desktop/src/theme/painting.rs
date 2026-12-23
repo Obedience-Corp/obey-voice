@@ -119,12 +119,17 @@ pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool, height: f32) -> eg
     }
     let color = if selected { c.accent } else { c.muted };
     icon(p, r.left_center() + egui::vec2(22., 0.), screen, color);
-    p.text(
-        r.left_center() + egui::vec2(45., 0.),
-        egui::Align2::LEFT_CENTER,
-        screen.nav_title(),
-        FontId::proportional(14.),
-        if selected { c.ink } else { c.muted },
+    let ink = if selected { c.ink } else { c.muted };
+    let write = |size| p.layout_no_wrap(screen.nav_title().into(), FontId::proportional(size), ink);
+    let (mut title, room) = (write(14.), r.width() - 45. - 10.);
+    if title.size().x > room {
+        // Beside a scrollbar the longest is a little too long.
+        title = write((14. * room / title.size().x).max(11.));
+    }
+    p.galley(
+        r.left_center() + egui::vec2(45., -title.size().y / 2.),
+        title,
+        ink,
     );
     response
 }
