@@ -42,6 +42,19 @@ func TestHostScreenSaysWhatToDoBeforeAnyCode(t *testing.T) {
 	f.want(t, "code false")
 }
 
+func TestHostScreenSaysWhyDevicesDoNotFindIt(t *testing.T) {
+	m, f := hostScreen(t)
+	m = told(m, nearby())
+	s := on()
+	s.NearbyProblem = hostctl.UnheardNote("darwin")
+	m = told(m, s)
+	wantText(t, m.View(), "Devices cannot find this computer yet", "Local Network", "Show an address and code")
+	if strings.Contains(m.View(), "by itself") {
+		t.Error("it still says that devices find it")
+	}
+	f.want(t)
+}
+
 func TestARequestComesFirstAndIsAnsweredOnce(t *testing.T) {
 	m, f := hostScreen(t)
 	m.width, m.height = 80, 24

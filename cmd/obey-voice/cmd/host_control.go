@@ -223,6 +223,9 @@ func describeHost(cmd *cobra.Command, s hostctl.Status) {
 		if s.Problem != "" {
 			fmt.Fprintln(out, s.Problem)
 		}
+		if s.NearbyProblem != "" {
+			fmt.Fprintln(out, s.NearbyProblem)
+		}
 		if len(s.ShellKeys) > 0 {
 			fmt.Fprintln(out, hostctl.KeysNote(s.ShellKeys))
 		}

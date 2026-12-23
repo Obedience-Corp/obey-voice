@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,7 +86,7 @@ Alone, "obey-voice host" is the same in this terminal, until Ctrl+C.`,
 			}
 			program, err := runHost(ctx, cmd.OutOrStdout(), flags)
 			switch {
-			case errors.Is(err, errUpdated):
+			case errors.Is(err, errUpdated), errors.Is(err, errUnheard):
 				return hostctl.Restart(program)
 			case flags.background && err != nil && !errors.Is(err, hostctl.ErrRunning):
 				return errors.Join(err, hostctl.Failed(hostDir(), err))
@@ -134,6 +135,9 @@ func keptHostFlags(cmd *cobra.Command, flags *hostFlags) error {
 
 // errUpdated is a host that ended to be started again from a newer program.
 var errUpdated = errors.New("the program was updated")
+
+// errUnheard is one that ended to be started again because no device finds it.
+var errUnheard = errors.New("no device can find this computer")
 
 func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program string, err error) {
 	command := config.CurrentProduct().Command
@@ -192,7 +196,8 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		},
 		On: say.on,
 	})
-	place := &hostPlace{process: process, server: server, listener: listeners[0], fingerprint: creds.Fingerprint, name: name, quiet: flags.noMDNS}
+	place := &hostPlace{process: process, server: server, listener: listeners[0], fingerprint: creds.Fingerprint, name: name, quiet: flags.noMDNS,
+		register: netapi.StartHostDiscovery, find: netapi.FindHost, say: process.SetNearby}
 	defer place.leave()
 	if err := place.take(listeners[0]); err != nil {
 		fmt.Fprintf(out, "  Not advertised on the local network: %v\n", err)
@@ -221,6 +226,12 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		go process.CheckModels(ctx, config.ModelsDir())
 	}
 	go process.KeepAwake(ctx)
+	go place.hear(ctx, func() {
+		// macOS decides for each process, and a new one is asked about afresh.
+		if runtime.GOOS == "darwin" && flags.background && !process.CodeWaiting() && server.RefuseIfIdle() {
+			cancel(errUnheard)
+		}
+	})
 	told := false
 	go process.Watch(ctx, func() {
 		switch {
@@ -232,6 +243,9 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		}
 	})
 	err = server.Serve(ctx, listeners...)
+	if errors.Is(context.Cause(ctx), errUnheard) {
+		return program, errUnheard
+	}
 	if errors.Is(context.Cause(ctx), errUpdated) {
 		say.line("Restarting: Obey Voice was updated.")
 		return program, errUpdated
@@ -271,7 +285,12 @@ type hostPlace struct {
 	mu       sync.Mutex
 	listener net.Listener
 	found    *netapi.Discovery
+	taken    int // how many times it was given an address
 	left     bool
+
+	register func(address, fingerprint, name string) (*netapi.Discovery, error)
+	find     func(ctx context.Context, fingerprint string, timeout time.Duration) (string, error)
+	say      func(nearby bool, problem string)
 }
 
 // take has devices use this listener's address.
@@ -279,19 +298,81 @@ func (p *hostPlace) take(listener net.Listener) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.listener = listener
+	p.taken++
 	at := reachedAt(listener.Addr())
 	host, _, _ := net.SplitHostPort(at)
 	p.process.SetAddress(shortAddress(at), net.ParseIP(host).IsLoopback())
 	p.found.Stop()
 	p.found = nil
-	p.process.SetNearby(false)
+	p.say(false, "")
 	if p.quiet || p.left {
 		return nil
 	}
-	var err error
-	p.found, err = netapi.StartHostDiscovery(at, p.fingerprint, p.name)
-	p.process.SetNearby(p.found != nil)
+	err := p.announce()
+	p.say(p.found != nil, "")
 	return err
+}
+
+// announce starts being announced afresh. Call it with mu held.
+func (p *hostPlace) announce() (err error) {
+	p.found.Stop()
+	p.found, err = p.register(reachedAt(p.listener.Addr()), p.fingerprint, p.name)
+	return err
+}
+
+const (
+	// hearEvery is how often a host that is heard checks that it still is.
+	hearEvery = time.Minute
+	// unheardEvery is how often one that has long not been heard tries again.
+	// Devices that do hear it lose sight of it for a moment each time.
+	unheardEvery = 30 * time.Second
+	// unheardLong is when to try with a new process, too.
+	unheardLong = 2 * time.Minute
+)
+
+// hear checks that what is announced can be heard, and otherwise announces it
+// again until it is. macOS drops it, with no error, until the person has let
+// this program use the local network, and what was begun before that is not
+// heard after it either. restart is called each time that did not help for long.
+func (p *hostPlace) hear(ctx context.Context, restart func()) {
+	var since time.Time // it has not been heard
+	missed, taken := 0, -1
+	for ctx.Err() == nil {
+		p.mu.Lock()
+		at := p.listener.Addr().(*net.TCPAddr).IP
+		quiet := p.quiet || p.left || at.IsLoopback()
+		if p.taken != taken {
+			taken, missed = p.taken, 0
+		}
+		p.mu.Unlock()
+		pause := followEvery
+		if !quiet {
+			found, _ := p.find(ctx, p.fingerprint, followEvery)
+			p.mu.Lock()
+			switch {
+			case p.taken != taken || p.left || ctx.Err() != nil:
+			case found != "":
+				missed, pause = 0, hearEvery
+				p.say(true, "")
+			default:
+				if missed++; missed == 1 {
+					since = time.Now()
+					break
+				}
+				p.say(false, hostctl.UnheardNote(runtime.GOOS))
+				_ = p.announce()
+				if time.Since(since) >= unheardLong {
+					pause = unheardEvery
+					restart()
+				}
+			}
+			p.mu.Unlock()
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(pause):
+		}
+	}
 }
 
 func (p *hostPlace) leave() {

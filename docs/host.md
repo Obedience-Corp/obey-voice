@@ -40,8 +40,11 @@ Leaving a conversation returns to the menu.
 
 **A computer that is not listed** is asleep, off, on another network, or has
 not turned on **Let my other devices connect**. Some networks also keep devices
-from finding each other, and macOS asks once whether a program may look on the
-local network (**System Settings**, **Privacy & Security**, **Local Network**).
+from finding each other. macOS asks once, at each computer, whether a program may
+use the local network: choose **Allow** (later: **System Settings**, **Privacy &
+Security**, **Local Network**). Until then the host's screen says that devices
+cannot find it, and it is found within half a minute of being allowed. An address
+and code work meanwhile.
 There is always the other way: **Use an address and code instead** on the first
 computer shows both, with **Copy address and code** for one line to paste.
 **Not listed? Use an address and code** on the other takes them. A device added

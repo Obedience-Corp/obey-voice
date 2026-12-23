@@ -71,7 +71,7 @@ func TestRequestsAreTakenOnlyWhileAScreenIsOpen(t *testing.T) {
 	if s.Request.Digits != asked.Digits || s.Request.Name != "pocket" || s.Nearby || s.InUse() != "Off" && s.InUse() != "On · pocket asks" {
 		t.Fatalf("%+v, %q", s.Request, s.InUse())
 	}
-	p.SetNearby(true)
+	p.SetNearby(true, "")
 	until(t, h, "nearby", func(s Status) bool { return s.Nearby })
 
 	// The program with the screen is gone, and the request with it.
