@@ -166,6 +166,9 @@ func (r setupRow) lines(chosen bool, room int) []string {
 	if r.input != nil {
 		column = 24
 		value = r.input.View()
+	} else if need := used + ansi.StringWidth(label) + 1; column < min(need, setupLabel) {
+		// A narrow terminal keeps the words and gives up the column.
+		column = max(column, min(need, room-ansi.StringWidth(value)))
 	}
 	line := lead
 	if value == "" {

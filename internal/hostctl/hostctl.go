@@ -22,6 +22,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +69,8 @@ type Status struct {
 	// the host was not, by name. Conversations from other devices do not have
 	// them: a login service gets nothing that a shell sets.
 	ShellKeys []string `json:"shell_keys,omitempty"`
-	// Problem is why a host that should be running is not.
+	// Problem is why a host that should be running is not or, while On, what
+	// keeps it from working, in whole sentences.
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -319,22 +321,24 @@ type Update struct {
 }
 
 // Watch sends the status now and each time it changes, until ctx ends and the
-// channel is closed.
+// channel is closed. The same status comes again when its code expires, and
+// each minute, for a screen that shows how long ago something was.
 func (h *Host) Watch(ctx context.Context) <-chan Update {
 	out := make(chan Update)
 	go func() {
 		defer close(out)
 		var last *Update
+		var sent time.Time
 		for {
 			status, err := h.Status(ctx)
 			now := Update{status, err}
 			if ctx.Err() != nil {
 				return
 			}
-			if last == nil || !same(*last, now) {
+			if last == nil || !same(*last, now) || outdated(now.Status, sent, time.Now()) {
 				select {
 				case out <- now:
-					last = &now
+					last, sent = &now, time.Now()
 				case <-ctx.Done():
 					return
 				}
@@ -347,6 +351,12 @@ func (h *Host) Watch(ctx context.Context) <-chan Update {
 		}
 	}()
 	return out
+}
+
+// outdated says whether what was shown at sent no longer reads the same.
+func outdated(s Status, sent, now time.Time) bool {
+	expired := s.Code != nil && sent.Before(s.Code.Expires) && !now.Before(s.Code.Expires)
+	return expired || now.Sub(sent) >= time.Minute
 }
 
 func same(a, b Update) bool {
@@ -393,6 +403,7 @@ func (h *Host) TurnOn(ctx context.Context) error {
 	if err := clearFailure(h.dir); err != nil {
 		return err
 	}
+	logged := fileSize(h.LogPath())
 	start := h.runner.Start
 	if !h.runner.Supported() {
 		start = func(context.Context) error { return h.spawn() }
@@ -406,7 +417,7 @@ func (h *Host) TurnOn(ctx context.Context) error {
 		}
 		failed := readFailure(h.dir)
 		if failed == nil && time.Now().After(deadline) {
-			failed = fmt.Errorf("it did not start. %s may say why", h.LogPath())
+			failed = notStarted(runtime.GOOS, h.LogPath(), fileSize(h.LogPath()) != logged)
 		}
 		if failed != nil {
 			// Left alone it would be tried over and over.
@@ -422,6 +433,25 @@ func (h *Host) TurnOn(ctx context.Context) error {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+func notStarted(system, log string, logged bool) error {
+	switch {
+	case logged:
+		return fmt.Errorf("it did not start. %s may say why", log)
+	case system == "darwin":
+		return errors.New("it did not start, and said nothing. macOS may be asking whether it may read files: look for its message, choose Allow, and turn this on again")
+	default:
+		return errors.New("it did not start. `journalctl --user` may say why")
+	}
+}
+
+func fileSize(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return info.Size()
 }
 
 // ErrUnsupported is a system that cannot be the host.

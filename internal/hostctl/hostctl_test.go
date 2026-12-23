@@ -285,6 +285,19 @@ func TestWatchTellsOfChangesOnly(t *testing.T) {
 	}
 }
 
+func TestAScreenHearsThatItsCodeExpired(t *testing.T) {
+	sent := time.Now()
+	s := Status{On: true, Code: &Code{Expires: sent.Add(10 * time.Second)}}
+	for after, want := range map[time.Duration]bool{9 * time.Second: false, 10 * time.Second: true, time.Minute: true} {
+		if got := outdated(s, sent, sent.Add(after)); got != want {
+			t.Errorf("after %v: %v, want %v", after, got, want)
+		}
+	}
+	if outdated(s, sent.Add(11*time.Second), sent.Add(12*time.Second)) {
+		t.Error("told of it twice")
+	}
+}
+
 func TestAnUpdateRestartsItOnceNoCodeWaits(t *testing.T) {
 	dir := t.TempDir()
 	creds, err := netapi.LoadOrCreateCredentials(dir)

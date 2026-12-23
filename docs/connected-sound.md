@@ -12,6 +12,9 @@ obey-voice connect desk          # Talk
 obey-voice connect desk --text   # Type only. No microphone is opened
 ```
 
+From the app, choose **Connect to another computer**. **Talk and listen here**
+and **Remove echo** are on that screen.
+
 ## What runs where
 
 | Here, at the computer you are at | There, on the computer it runs on |
