@@ -46,15 +46,17 @@ source is `fixtures/connected-sound.py`.
 
 `just demo-setup-devices` writes `bin/setup-devices.mp4`, which has sound, and
 `demos/setup-devices.gif`. Two terminals each run the real start menu. "desk" is
-turned on, "laptop" is paired with the copied address and code and allowed, and
-a question is asked and answered by voice. The window is left, opened again and
-ended, and "desk" is turned off.
+turned on, "laptop" finds it by name, both show the same six digits, and "desk"
+allows it. A question is asked and answered by voice. "desk" disconnects the
+laptop, which goes back to the conversation and ends it, and "desk" is turned off.
 
 It needs what `demo-connected-sound` needs and takes the same settings,
 `DEMO_LAPTOP` for a second computer among them. The host is the real background
 service (launchd or systemd) for a temporary home, under a name of its own, and
-is removed afterwards. The clipboard is a file, no sound device is opened, and
-addresses are drawn as `192.0.2.7`.
+is removed afterwards. No sound device is opened, and addresses are drawn as
+`192.0.2.7`. "desk" is announced in a file (`OBEY_VOICE_DEMO_NETWORK`), so that no
+other computer on the network is in the picture. `DEMO_NEARBY=1` uses the real
+network instead, as a test; macOS then asks about the local network.
 
 ![Setting up a second computer](setup-devices.gif)
 
@@ -63,13 +65,15 @@ addresses are drawn as `192.0.2.7`.
 `just demo-desktop-devices ENGINE` writes `bin/desktop-devices.mp4`, which has
 sound, and `demos/desktop-devices.gif`. "Studio" is this computer, with the real host, voices and Ollama model;
 "Laptop" is another one, with Linux. The desktop app of each is shown side by
-side. Studio is turned on, the laptop is paired and allowed, a question is typed
-and one is spoken, a long reply is interrupted by voice, the network goes and
-comes back, and the conversation is left, gone back to, saved and opened again.
+side. Studio is turned on, the laptop finds it, both show the same six digits, and
+Studio allows it. A question is typed and one is spoken, a long reply is
+interrupted by voice, and the network goes and comes back. Studio disconnects the
+laptop, and the conversation is gone back to, saved and opened again.
 
 `just demo-desktop-devices ENGINE failures` makes no film. It goes through what
-can go wrong: a port in use, a host already running, a wrong code, a device not
-allowed yet or removed, a lost network, and turning the host off. `DEMO_EXPIRY=1`
+can go wrong: a port in use, a host already running, a device that is not
+allowed or gives up, a wrong code, a device removed or disconnected, a lost
+network, and turning the host off. `DEMO_EXPIRY=1`
 also waits the ten minutes until a code expires.
 
 Both apps are drawn on the laptop, on virtual displays that nobody sees, so no
