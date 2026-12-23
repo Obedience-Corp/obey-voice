@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/discussion"
@@ -265,7 +266,7 @@ func syncSessionDirectory(dir string) error {
 	if err != nil {
 		return &WriteCommittedError{Err: fmt.Errorf("open sessions directory for sync: %w", err)}
 	}
-	err = d.Sync()
+	err = dirsync.Sync(d)
 	_ = d.Close()
 	if err != nil {
 		return &WriteCommittedError{Err: fmt.Errorf("sync sessions directory: %w", err)}
@@ -703,7 +704,7 @@ func (st *Store) Delete(id string) error {
 		return err
 	}
 	defer parent.Close()
-	return parent.Sync()
+	return dirsync.Sync(parent)
 }
 
 // validateSessionID rejects an id that could escape the store's directory

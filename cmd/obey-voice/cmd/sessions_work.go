@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/internal/workjournal"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
@@ -287,5 +288,5 @@ func writeInspectionExport(output string, b []byte, overwrite bool) error {
 		return err
 	}
 	defer d.Close()
-	return d.Sync()
+	return dirsync.Sync(d)
 }

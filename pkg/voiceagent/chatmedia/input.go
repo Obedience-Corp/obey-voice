@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/Obedience-Corp/obey-voice/internal/fileurl"
 )
 
 type inputKey struct{}
@@ -83,9 +85,9 @@ func parsePaths(text string) ([]string, bool) {
 			if err != nil || u.Host != "" && u.Host != "localhost" {
 				return nil, false
 			}
-			p = u.Path
+			p = fileurl.Path(u)
 		}
-		if strings.HasPrefix(p, "~/") {
+		if strings.HasPrefix(filepath.ToSlash(p), "~/") {
 			home, err := os.UserHomeDir()
 			if err != nil {
 				return nil, false

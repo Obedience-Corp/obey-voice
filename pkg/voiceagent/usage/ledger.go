@@ -7,11 +7,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/fileurl"
 	_ "modernc.org/sqlite"
 )
 
@@ -71,7 +71,7 @@ func OpenContext(ctx context.Context, path string) (*Ledger, error) {
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: path}
+	u := fileurl.FromPath(path)
 	q := u.Query()
 	// These pragmas apply to every pooled connection, including replacements.
 	q.Add("_pragma", "busy_timeout(3000)")

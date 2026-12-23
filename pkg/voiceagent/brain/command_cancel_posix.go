@@ -3,11 +3,19 @@
 package brain
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"syscall"
 )
+
+// shellNote is added to the run_command description the model reads.
+const shellNote = ""
+
+func shellCommand(ctx context.Context, command string) *exec.Cmd {
+	return exec.CommandContext(ctx, "sh", "-c", command)
+}
 
 // configureCommandCancellation places the shell and its descendants in a new
 // process group so a context timeout stops the whole tool command, not just the

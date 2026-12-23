@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
 )
 
@@ -172,7 +173,7 @@ func run(ctx context.Context, c Config, r Request, p Provenance, emit func(Event
 		err = e
 		return
 	}
-	e = stageDir.Sync()
+	e = dirsync.Sync(stageDir)
 	_ = stageDir.Close()
 	if e != nil {
 		err = e
@@ -196,7 +197,7 @@ func run(ctx context.Context, c Config, r Request, p Provenance, emit func(Event
 		err = e
 		return
 	}
-	e = dir.Sync()
+	e = dirsync.Sync(dir)
 	_ = dir.Close()
 	if e != nil {
 		err = e

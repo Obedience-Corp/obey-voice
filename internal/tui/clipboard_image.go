@@ -42,7 +42,7 @@ end run`)
 }
 
 func readImageClipboard(ctx context.Context, goos string) ([]byte, error) {
-	if goos == "darwin" {
+	if goos == "darwin" || goos == "windows" {
 		f, err := os.CreateTemp("", "obey-clipboard-*")
 		if err != nil {
 			return nil, err
@@ -50,7 +50,12 @@ func readImageClipboard(ctx context.Context, goos string) ([]byte, error) {
 		path := f.Name()
 		_ = f.Close()
 		defer os.Remove(path)
-		if err = exec.CommandContext(ctx, "osascript", "-e", clipboardReadScript(), path).Run(); err != nil {
+		if goos == "windows" {
+			err = runClipboardPowerShell(ctx, clipboardReadPowerShell, path)
+		} else {
+			err = exec.CommandContext(ctx, "osascript", "-e", clipboardReadScript(), path).Run()
+		}
+		if err != nil {
 			return nil, nil
 		}
 		file, err := os.Open(path)

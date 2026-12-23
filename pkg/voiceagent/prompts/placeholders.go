@@ -80,7 +80,7 @@ func PlaceholderValues(agentName string, env PlaceholderEnv) map[string]string {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	userName := cmp.Or(strings.TrimSpace(env.UserName), os.Getenv("USER"))
+	userName := cmp.Or(strings.TrimSpace(env.UserName), os.Getenv("USER"), os.Getenv("USERNAME"))
 	osName := env.OS
 	if osName == "" {
 		osName = runtime.GOOS + "/" + runtime.GOARCH

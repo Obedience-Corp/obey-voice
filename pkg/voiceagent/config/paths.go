@@ -73,7 +73,7 @@ func expandHomePath(path string) string {
 	if path == "~" {
 		return homeDir()
 	}
-	if strings.HasPrefix(path, "~/") {
+	if strings.HasPrefix(filepath.ToSlash(path), "~/") {
 		return filepath.Join(homeDir(), path[2:])
 	}
 	return path

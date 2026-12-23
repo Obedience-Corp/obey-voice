@@ -9,12 +9,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Obedience-Corp/obey-voice/internal/presence"
+	"github.com/Obedience-Corp/obey-voice/internal/procalive"
 	"github.com/Obedience-Corp/obey-voice/internal/service"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
@@ -322,11 +322,7 @@ func backgroundDoing(slug string) (doing presence.State, live bool) {
 	if err != nil || doing.PID <= 0 {
 		return doing, false
 	}
-	process, err := os.FindProcess(doing.PID)
-	if err != nil {
-		return doing, false
-	}
-	return doing, process.Signal(syscall.Signal(0)) == nil
+	return doing, procalive.Running(doing.PID)
 }
 
 // describeBackground prints what the assistant is doing, what it is working

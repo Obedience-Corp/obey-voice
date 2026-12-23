@@ -480,7 +480,7 @@ func voiceAssistantTools(catalog []skills.Skill) api.Tools {
 			Type: "function",
 			Function: api.ToolFunction{
 				Name:        "run_command",
-				Description: "Execute a shell command and return stdout and stderr. Runs in the user's working directory.",
+				Description: "Execute a shell command and return stdout and stderr. Runs in the user's working directory." + shellNote,
 				Parameters: api.ToolFunctionParameters{
 					Type:     "object",
 					Required: []string{"command"},
@@ -655,7 +655,7 @@ func toolRoute(args map[string]any) string {
 }
 
 func resolvePath(workDir, path string) string {
-	if filepath.IsAbs(path) {
+	if path = onDrive(workDir, path); filepath.IsAbs(path) {
 		return path
 	}
 	return filepath.Join(workDir, path)

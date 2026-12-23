@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/internal/winmem"
 )
 
 // systemMemoryBytes returns approximate total physical RAM, or 0 if unknown.
@@ -22,6 +24,9 @@ func systemMemoryBytes() uint64 {
 		return linuxMemTotal()
 	case "darwin":
 		return darwinMemTotal()
+	case "windows":
+		total, _, _ := winmem.Physical()
+		return total
 	default:
 		return 0
 	}

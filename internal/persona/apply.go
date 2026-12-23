@@ -1,6 +1,7 @@
 package persona
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -30,7 +31,7 @@ func EnsureAndApply(cfg *config.Config) error {
 
 	p, err := Load(id)
 	if err != nil {
-		if os.IsNotExist(err) || isNotExist(err) {
+		if isNotExist(err) {
 			available, _ := List()
 			var ids []string
 			for _, x := range available {
@@ -56,7 +57,7 @@ func isNotExist(err error) bool {
 		return false
 	}
 	// LoadFile wraps os.ErrNotExist.
-	return os.IsNotExist(err) || strings.Contains(err.Error(), "no such file")
+	return errors.Is(err, os.ErrNotExist)
 }
 
 // ensureMigrated fills any missing shipped-persona slots and resolves

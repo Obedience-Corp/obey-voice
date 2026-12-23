@@ -93,7 +93,7 @@ func (b Boundary) CheckCommand(workDir, command string) error {
 		if filepath.Base(tok) == "camp" && i+1 < len(toks) && toks[i+1] == "list" {
 			return fmt.Errorf("camp list is not available to a worker; work under %s", b.Root)
 		}
-		expanded := b.expandHome(tok)
+		expanded := onDrive(workDir, b.expandHome(tok))
 		switch {
 		case filepath.IsAbs(expanded):
 			if b.leavesHome(expanded) {
@@ -119,6 +119,9 @@ func (b Boundary) leavesHome(abs string) bool {
 	if b.inside(abs) {
 		return false
 	}
+	if networkPath(abs) {
+		return true
+	}
 	real, ok := resolve(abs)
 	if !ok {
 		return true
@@ -137,18 +140,19 @@ func (b Boundary) expandHome(tok string) string {
 	switch {
 	case tok == "~":
 		return b.home
-	case strings.HasPrefix(tok, "~/"):
+	case strings.HasPrefix(filepath.ToSlash(tok), "~/"):
 		return b.home + tok[1:]
-	case strings.HasPrefix(tok, "${HOME}"):
-		return b.home + strings.TrimPrefix(tok, "${HOME}")
-	case strings.HasPrefix(tok, "$HOME"):
-		return b.home + strings.TrimPrefix(tok, "$HOME")
 	}
-	return tok
+	for _, name := range homeVariables {
+		if len(tok) >= len(name) && sameVariable(tok[:len(name)], name) {
+			return b.home + tok[len(name):]
+		}
+	}
+	return expandAppData(tok)
 }
 
 func (b Boundary) firstSegmentExists(workDir, rel string) bool {
-	first, _, _ := strings.Cut(rel, "/")
+	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 	if first == "" || first == "." {
 		return false
 	}
@@ -193,9 +197,7 @@ func resolve(path string) (string, bool) {
 	if !filepath.IsAbs(path) {
 		return "", false
 	}
-	sep := string(filepath.Separator)
-	cur := sep
-	pending := splitPath(path)
+	cur, pending := splitRoot(path)
 	links := 0
 	for len(pending) > 0 {
 		c := pending[0]
@@ -210,9 +212,9 @@ func resolve(path string) (string, bool) {
 		next := filepath.Join(cur, c)
 		fi, err := os.Lstat(next)
 		if err != nil {
-			return filepath.Join(append([]string{next}, pending...)...), true
+			return filepath.Join(append([]string{longPath(cur), c}, pending...)...), true
 		}
-		if fi.Mode()&os.ModeSymlink == 0 {
+		if !isLink(next, fi) {
 			cur = next
 			continue
 		}
@@ -224,16 +226,23 @@ func resolve(path string) (string, bool) {
 		if err != nil {
 			return "", false
 		}
-		if filepath.IsAbs(target) {
-			cur = sep
+		steps := splitPath(target)
+		if target = onDrive(cur, target); filepath.IsAbs(target) {
+			cur, steps = splitRoot(target)
 		}
-		pending = append(splitPath(target), pending...)
+		pending = append(steps, pending...)
 	}
-	return cur, true
+	return longPath(cur), true
+}
+
+// splitRoot separates the root of an absolute path from the steps below it.
+func splitRoot(p string) (root string, steps []string) {
+	volume := filepath.VolumeName(p)
+	return filepath.FromSlash(volume) + string(filepath.Separator), splitPath(p[len(volume):])
 }
 
 func splitPath(p string) []string {
-	return strings.Split(p, string(filepath.Separator))
+	return strings.Split(filepath.ToSlash(p), "/")
 }
 
 // underHome compares against home as given and as it really is, since a
@@ -254,10 +263,11 @@ func isUnder(path, root string) bool {
 	if err != nil {
 		return false
 	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, "../"))
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func climbs(tok string) bool {
+	tok = filepath.ToSlash(tok)
 	return tok == ".." || strings.HasPrefix(tok, "../") || strings.Contains(tok, "/../") || strings.HasSuffix(tok, "/..")
 }
 

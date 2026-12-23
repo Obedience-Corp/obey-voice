@@ -136,7 +136,7 @@ func (e Env) IsZero() bool {
 // resolve fills empty fields from the host.
 func (e Env) resolve() Env {
 	if e.User == "" {
-		e.User = os.Getenv("USER")
+		e.User = cmp.Or(os.Getenv("USER"), os.Getenv("USERNAME"))
 	}
 	if e.Hostname == "" {
 		e.Hostname, _ = os.Hostname()

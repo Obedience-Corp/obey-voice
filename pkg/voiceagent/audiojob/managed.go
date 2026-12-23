@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -50,7 +51,7 @@ func (m ManagedConfig) verify(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("managed asset: %w", err)
 		}
-		if !info.Mode().IsRegular() || info.Size() == 0 || (i == 0 && info.Mode().Perm()&0111 == 0) {
+		if !info.Mode().IsRegular() || info.Size() == 0 || (i == 0 && runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
 			return fmt.Errorf("managed asset must be a nonempty regular file (runtime must be executable): %s", file.Path)
 		}
 		hash, err := fileHash(ctx, file.Path)

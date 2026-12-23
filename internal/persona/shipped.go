@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"runtime"
 	"slices"
 	"sort"
 	"sync"
@@ -50,9 +51,27 @@ func shippedProfiles() []*Profile {
 	for i, p := range shippedAll {
 		cp := *p
 		cp.Aliases = slices.Clone(p.Aliases)
+		useVoiceFor(runtime.GOOS, &cp)
 		out[i] = &cp
 	}
 	return out
+}
+
+// windowsVoices are Kokoro voices for the personas that ship with Phonon,
+// whose engines need macOS or a source build on Linux.
+var windowsVoices = map[string]string{
+	ObeyID:     "af_nicole",
+	"samantha": "af_heart",
+	"jarvis":   "bm_george",
+	"veronica": "bf_emma",
+	"dylan":    "am_puck",
+}
+
+func useVoiceFor(goos string, p *Profile) {
+	voice := windowsVoices[p.ID]
+	if goos == "windows" && voice != "" && p.TTS.Provider == config.OpenAISpeechProviderName {
+		p.TTS.Provider, p.TTS.Voice = "kokoro", voice
+	}
 }
 
 // CheckCatalog reports whether fsys is a usable persona catalog with

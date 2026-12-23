@@ -139,5 +139,5 @@ func transcribeCPPCLIRemediationFor(goos, goarch string) string {
 
 func executableFile(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
+	return err == nil && !info.IsDir() && (runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0)
 }

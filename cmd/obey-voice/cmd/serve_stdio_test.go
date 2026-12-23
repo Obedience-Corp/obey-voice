@@ -19,7 +19,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
-	"golang.org/x/sys/unix"
 
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 	"github.com/Obedience-Corp/obey-voice/internal/ui"
@@ -199,9 +198,7 @@ func TestConfigureServeStdioLogFile(t *testing.T) {
 		// package variable, so fd 2 itself has to follow. The assertion writes
 		// to the descriptor rather than to os.Stderr because the test harness
 		// substitutes that variable; in a real serve they are the same file.
-		// Write the descriptor directly: an os.NewFile wrapper owns fd 2
-		// and its finalizer can close stderr during an unrelated test.
-		if _, err := unix.Write(unix.Stderr, []byte("raw stderr line\n")); err != nil {
+		if err := writeRawStderr("raw stderr line\n"); err != nil {
 			t.Fatal(err)
 		}
 		restore()

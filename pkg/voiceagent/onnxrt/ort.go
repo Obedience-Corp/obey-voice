@@ -29,13 +29,13 @@ static OrtStatus* ort_env_new(OrtEnv** out) {
 }
 static void ort_env_free(OrtEnv* e) { ort_api()->ReleaseEnv(e); }
 
-static OrtStatus* ort_session_new(OrtEnv* env, const char* path, int intra, int inter, OrtSession** out) {
+static OrtStatus* ort_session_new(OrtEnv* env, const void* path, int intra, int inter, OrtSession** out) {
   OrtSessionOptions* opt = NULL;
   OrtStatus* st = ort_api()->CreateSessionOptions(&opt);
   if (st) return st;
   if (intra > 0) { st = ort_api()->SetIntraOpNumThreads(opt, intra); if (st) { ort_api()->ReleaseSessionOptions(opt); return st; } }
   if (inter > 0) { st = ort_api()->SetInterOpNumThreads(opt, inter); if (st) { ort_api()->ReleaseSessionOptions(opt); return st; } }
-  st = ort_api()->CreateSession(env, path, opt, out);
+  st = ort_api()->CreateSession(env, (const ORTCHAR_T*)path, opt, out);
   ort_api()->ReleaseSessionOptions(opt);
   return st;
 }
@@ -147,10 +147,12 @@ type Session struct {
 // graph families in a DualAR model want very different values, so they are
 // per-session rather than global.
 func NewSession(env *Env, modelPath string, intra, inter int, outputs []string) (*Session, error) {
-	cPath := C.CString(modelPath)
-	defer C.free(unsafe.Pointer(cPath))
+	path, err := nativePath(modelPath)
+	if err != nil {
+		return nil, fmt.Errorf("load %s: %w", modelPath, err)
+	}
 	s := &Session{env: env}
-	if err := check(C.ort_session_new(env.ptr, cPath, C.int(intra), C.int(inter), &s.ptr)); err != nil {
+	if err := check(C.ort_session_new(env.ptr, unsafe.Pointer(&path[0]), C.int(intra), C.int(inter), &s.ptr)); err != nil {
 		return nil, fmt.Errorf("load %s: %w", modelPath, err)
 	}
 	for _, n := range outputs {
