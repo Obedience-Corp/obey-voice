@@ -127,6 +127,22 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertEqual(self.reports[-1][0], ("homebrew", "verified"))
 
     def test_new_channel_release_builds_stages_verifies_and_merges(self):
+        self.release_from_nothing()
+
+    def test_build_resumes_after_its_formula_pr_was_merged_early(self):
+        self.github.main = BASE
+
+        def pr(repo, branch, tag):
+            if self.github.branch == self.github.main:
+                raise ReleaseError("No commits between main and the release branch")
+            return {"number": 2, "isDraft": True, "url": "https://example.invalid/second-pr"}
+
+        with patch.object(self.github, "pr", side_effect=pr) as opened:
+            self.release_from_nothing()
+        opened.assert_called_once()
+        self.assertIn("bottle do", self.github.main)
+
+    def release_from_nothing(self):
         with tempfile.TemporaryDirectory() as build_dir:
             build = Path(build_dir)
             fixture(build)
