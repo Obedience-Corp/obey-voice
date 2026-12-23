@@ -1,7 +1,7 @@
 # Release tasks for Obey Voice.
 #
 # Native CGO archives are shared by every distribution channel. Publication
-# stages both supported platforms in a draft and validates remote readback.
+# stages every supported platform in a draft and validates remote readback.
 
 [private]
 default:
@@ -46,10 +46,10 @@ tag version:
     git push origin "{{version}}"
     echo
     echo "Tagged {{version}}. Next:"
-    echo "  Release Artifacts will validate both platforms, stage a draft, then publish."
+    echo "  Release Artifacts will validate every platform, stage a draft, then publish."
     echo "  Inspect the workflow before promoting any package channel."
 
-# Publish a pushed tag using both versioned archives + sidecars in dist/release.
+# Publish a pushed tag using the versioned archives + sidecars in dist/release.
 [no-cd]
 publish version:
     python3 scripts/publish_release.py "{{version}}"
@@ -72,7 +72,7 @@ desktop-artifact version:
 desktop-preview version="v0.0.0":
     python3 scripts/desktop_artifacts.py "$1" --preview
 
-# Render the org tap formula from both verified archives in dist/release.
+# Render the org tap formula from the verified archives in dist/release.
 [no-cd]
 homebrew-formula version:
     python3 scripts/render_homebrew.py "{{version}}"
@@ -196,3 +196,8 @@ macos-artifact:
 
     python3 scripts/release_artifacts.py package "$stage" "$platform" "$version"
     python3 scripts/release_artifacts.py smoke "dist/release/obey-voice-${version}-${platform}.tar.gz" "$platform" "$version"
+
+# Build a self-contained Windows x64 zip. Needs Go, a 64-bit MinGW GCC and Python.
+[no-cd]
+windows-artifact:
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows-artifact.ps1

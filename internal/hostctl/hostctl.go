@@ -72,6 +72,8 @@ type Status struct {
 	// Nearby says that devices on the same network find this computer by
 	// themselves, and can ask. Without it they need the address and a code.
 	Nearby bool `json:"nearby"`
+	// NearbyProblem is why they do not, where they should.
+	NearbyProblem string `json:"nearby_problem,omitempty"`
 	// ShellKeys are the API keys that this program was given by its shell and
 	// the host was not, by name. Conversations from other devices do not have
 	// them: a login service gets nothing that a shell sets.
@@ -151,7 +153,7 @@ func New(configDir, command, program string) *Host {
 		Executable: program, Args: []string{"host", "--background"},
 		// A login service gets neither: the first finds the programs that
 		// conversations use, and the second their settings.
-		Env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + homeDir()},
+		Env: append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + homeDir()}, netapi.DemoEnv()...),
 		Dir: h.dir, Log: logName,
 	}
 	h.runner = job
@@ -720,6 +722,14 @@ func (h *Host) OnPort(port int) error {
 	}
 	settings.Port = port
 	return h.SaveSettings(settings)
+}
+
+// UnheardNote is why devices do not find a host that announces itself.
+func UnheardNote(goos string) string {
+	if goos == "darwin" {
+		return "Devices cannot find this computer yet. If macOS asks whether obey-voice may find devices on your local network, choose Allow. It is also in System Settings > Privacy & Security > Local Network. An address and code work without it."
+	}
+	return "Devices cannot find this computer: something, such as a firewall, keeps it from being announced on the local network. An address and code work without it."
 }
 
 // InUse is how Status is said in a word or two, beside the way to its screen.

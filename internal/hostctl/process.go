@@ -44,6 +44,7 @@ type Process struct {
 	address   string
 	localOnly bool
 	nearby    bool
+	unheard   string
 	updated   bool
 	problem   string
 	code      *madeCode
@@ -205,10 +206,11 @@ func (p *Process) SetAddress(address string, localOnly bool) {
 	p.tell()
 }
 
-// SetNearby says whether the host is announced on the local network.
-func (p *Process) SetNearby(on bool) {
+// SetNearby says whether devices on the local network find the host, or why
+// not.
+func (p *Process) SetNearby(on bool, problem string) {
 	p.mu.Lock()
-	p.nearby = on
+	p.nearby, p.unheard = on, problem
 	p.mu.Unlock()
 }
 
@@ -219,7 +221,7 @@ func (p *Process) status() processStatus {
 	s := processStatus{Running: running, Keys: apiKeys(), Status: Status{
 		Background: p.Background, Name: p.Name, Address: p.address, LocalOnly: p.localOnly,
 		Since: p.since, Version: p.Version, Updated: p.updated, Problem: p.problem,
-		Nearby: p.nearby && p.Requests != nil,
+		Nearby: p.nearby && p.Requests != nil, NearbyProblem: p.unheard,
 	}}
 	if p.Requests != nil {
 		s.Request = p.Requests.Now()
@@ -268,6 +270,13 @@ func (p *Process) Used() {
 	p.tell()
 }
 
+// CodeWaiting says whether there is a code that a device can still use.
+func (p *Process) CodeWaiting() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.code != nil && time.Now().Before(p.code.expires)
+}
+
 // Changed receives when there may be another code or address to show.
 func (p *Process) Changed() <-chan struct{} { return p.changed }
 
@@ -305,9 +314,8 @@ func (p *Process) Watch(ctx context.Context, restart func()) {
 		}
 		p.mu.Lock()
 		p.updated = true
-		waiting := p.code != nil && time.Now().Before(p.code.expires)
 		p.mu.Unlock()
-		if !waiting {
+		if !p.CodeWaiting() {
 			restart()
 		}
 	}

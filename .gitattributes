@@ -1,0 +1,2 @@
+# Release packaging checks the hashes of these files, on Windows too.
+packaging/licenses/** -text

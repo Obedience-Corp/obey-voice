@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import re
 
-from release_artifacts import PLATFORMS, RELEASE_TAG, archive_name, digest, verify
+from release_artifacts import HOMEBREW_PLATFORMS, RELEASE_TAG, archive_name, digest, verify
 
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "packaging/homebrew/obey-voice.rb.template"
@@ -16,7 +16,7 @@ def render(directory, tag, destination):
     if not RELEASE_TAG.fullmatch(tag):
         raise ValueError("Homebrew packaging requires vMAJOR.MINOR.PATCH[-PRERELEASE]")
     replacements = {"VERSION": tag[1:]}
-    for platform in PLATFORMS:
+    for platform in HOMEBREW_PLATFORMS:
         archive = directory / archive_name(tag, platform)
         verify(archive, tag, platform)
         key = "MACOS" if platform == "macos-arm64" else "LINUX"

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## v0.8.0
+
+This list is the highlights. The [v0.8.0 release notes](https://github.com/Obedience-Corp/obey-voice/releases/tag/v0.8.0) list every pull request.
+
+**Expressive voices with Drama 3**
+
+- A persona can speak with Fish Audio's Drama 3, in conversations and in `render`, `audiobook` and `narrate`. It sounds closer to a person telling a story, and performs cues such as `[laughs]`, `[sighs]` and `[whispers]`. It runs natively on Apple Silicon Macs and x86_64 Linux, with no Python.
+- Install it with `obey-voice models ensure --drama-3` or from **Settings → Voice**. The download is 24.6 GB and continues where it stopped. It needs about 29 GB of free memory to run entirely on the GPU; with less, part of it runs on the CPU, which is slower.
+- Add your own voice inside the app: press `a` on a persona's Voice row, or choose **Add a voice…** in **Settings → Voice**. Record a short script or use an audio file. The recording stays on your computer.
+- Every Obey Voice process on a computer shares one loaded copy, and conversations go before renders.
+- On a busy GPU, a sentence starts only once it can play through, so speech no longer crackles. If a reply still goes quiet for 10 seconds between sentences, Kokoro finishes it and the chat says why.
+
+**Use Obey Voice from another computer**
+
+- One computer can do the work while you talk or type from another, in the terminal and the desktop app. Turn on **Let my other devices connect** under **Use on another device**, choose that computer on the other one, and check that both show the same six digits. Each device has its own conversations.
+- `obey-voice host` and `obey-voice connect` do the same from the command line.
+
+**Windows**
+
+- Obey Voice builds and runs on 64-bit Windows from source. Drama 3 is not supported there yet.
+
 ## v0.7.0
 
 - A new setting, `custom_agent`, off by default, runs an Ollama persona on its own prompt and your own tools only. The model is not offered the built-in shell, file, web, timer and background work tools, and a call to one is answered as an unknown tool. The prompt carries no details of the machine, other personas' names are plain words, and every message goes to the model. Use it to build an agent of your own on the engine. See [Configuration](docs/configuration.md).
