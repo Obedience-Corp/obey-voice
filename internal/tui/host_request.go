@@ -68,6 +68,9 @@ func (m hostModel) answer(allow bool) (hostModel, tea.Cmd) {
 func (m hostModel) addRows() []setupRow {
 	rows := []setupRow{setupHeading("Add a device")}
 	if !m.status.Nearby {
+		if m.status.NearbyProblem != "" {
+			rows = append(rows, setupRow{label: m.status.NearbyProblem, mark: warningStyle, indent: 1})
+		}
 		return append(rows, m.codeRows()...)
 	}
 	rows = append(rows, setupText("On your other device, open Obey Voice and choose Connect to another computer. It finds "+plainName(m.status.Name)+" by itself, and then asks here. Keep this screen open until it does."))
