@@ -655,7 +655,7 @@ func toolRoute(args map[string]any) string {
 }
 
 func resolvePath(workDir, path string) string {
-	if filepath.IsAbs(path) {
+	if path = onDrive(workDir, path); filepath.IsAbs(path) {
 		return path
 	}
 	return filepath.Join(workDir, path)

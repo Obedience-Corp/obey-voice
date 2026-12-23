@@ -41,7 +41,7 @@ type storage struct {
 }
 
 func newStorage(dir string, scope work.WorkScope, opts Options) *storage {
-	return &storage{dir: dir, scope: scope, opts: opts.defaults(), io: storageIO{open: os.OpenFile, write: func(f *os.File, b []byte) (int, error) { return f.Write(b) }, sync: func(f *os.File) error { return f.Sync() }, rename: os.Rename}}
+	return &storage{dir: dir, scope: scope, opts: opts.defaults(), io: storageIO{open: os.OpenFile, write: func(f *os.File, b []byte) (int, error) { return f.Write(b) }, sync: syncFile, rename: os.Rename}}
 }
 func (s *storage) ensure() error {
 	if !s.scope.Valid() || safe(s.scope.RuntimeEpoch) == "invalid" || safe(s.scope.RuntimeEpoch) != s.scope.RuntimeEpoch {
@@ -224,6 +224,13 @@ func (s *storage) Write(records []Record, checkpoint Checkpoint) (Health, error)
 	s.health.PersistedAt = checkpoint.At
 	return merged, nil
 }
+func syncFile(f *os.File) error {
+	if info, err := f.Stat(); err == nil && info.IsDir() {
+		return dirsync.Sync(f)
+	}
+	return f.Sync()
+}
+
 func (s *storage) append(b []byte, _ uint64, _ bool) error {
 	if s.segmentSize > 0 && s.segmentSize+int64(len(b)) > s.opts.SegmentBytes {
 		s.segment++
@@ -243,7 +250,8 @@ func (s *storage) append(b []byte, _ uint64, _ bool) error {
 		err = io.ErrShortWrite
 	}
 	if err != nil {
-		if rollbackErr := f.Truncate(prior); rollbackErr != nil {
+		// Windows refuses to truncate through an append-only handle.
+		if rollbackErr := os.Truncate(path, prior); rollbackErr != nil {
 			s.poisoned = errors.Join(err, rollbackErr)
 		}
 		_ = f.Close()

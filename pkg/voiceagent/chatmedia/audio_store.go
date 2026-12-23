@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
@@ -166,11 +167,18 @@ func privateAudioDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	if st.Mode().Perm()&0077 != 0 {
+	if !private(st) {
 		return errors.New("retained audio directory must be private")
 	}
 	return nil
 }
+
+// private reports that no other user can read the file. Windows has no mode
+// bits to check: access comes from the user's own profile folder.
+func private(info os.FileInfo) bool {
+	return runtime.GOOS == "windows" || info.Mode().Perm()&0077 == 0
+}
+
 func (s Store) ReadAudio(ctx context.Context, ref utterance.AudioRef) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -195,7 +203,7 @@ func (s Store) ReadAudio(ctx context.Context, ref utterance.AudioRef) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
+	if !st.Mode().IsRegular() || !private(st) {
 		return nil, utterance.ErrInvalidAudio
 	}
 	f, err := os.Open(path)

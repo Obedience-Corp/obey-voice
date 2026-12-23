@@ -884,9 +884,6 @@ func TestWriteImageClipboardCommands(t *testing.T) {
 	if got := calls("linux"); !strings.Contains(got, "wl-copy|--type|image/jpeg|jpeg bytes") || !strings.Contains(got, "xclip|-selection|clipboard|-t|image/jpeg|-i|jpeg bytes") {
 		t.Fatalf("clipboard tool calls = %q", got)
 	}
-	if err := writeImageClipboardOn(t.Context(), "windows", picture, "jpeg"); err == nil || !strings.Contains(err.Error(), "copy its path") {
-		t.Fatalf("windows copy = %v", err)
-	}
 }
 
 // A picture copied from the panel must paste back into the composer, so the

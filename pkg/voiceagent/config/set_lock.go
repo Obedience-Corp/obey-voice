@@ -9,8 +9,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/Obedience-Corp/obey-voice/internal/procalive"
 )
 
 const (
@@ -64,12 +65,8 @@ func acquireConfigLock(path string) (func(), error) {
 		// A ledger transaction or suspended process can outlive the normal
 		// write duration. Age alone is never permission to steal its lock.
 		if data, err := os.ReadFile(lockPath); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && pid > 0 {
-				if proc, err := os.FindProcess(pid); err == nil {
-					if err := proc.Signal(syscall.Signal(0)); err == nil || errors.Is(err, syscall.EPERM) {
-						break
-					}
-				}
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && procalive.Running(pid) {
+				break
 			}
 		}
 		if removeErr := os.Remove(lockPath); removeErr != nil {

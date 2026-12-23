@@ -35,9 +35,6 @@ func (systemClipboard) WriteImage(ctx context.Context, path, format string) erro
 // Some xdg-open fallbacks stay running until the viewer closes; that viewer
 // is the user's and must outlive the conversation, so it is never killed.
 func openPictureFile(ctx context.Context, path string) error {
-	if runtime.GOOS == "windows" {
-		return errors.New("open the attachment through your desktop file viewer")
-	}
 	if path == "" {
 		return errors.New("this picture has no file in the attachments folder")
 	}
@@ -118,7 +115,10 @@ func writeImageClipboardOn(ctx context.Context, goos, path, format string) error
 		}
 		return nil
 	case "windows":
-		return errors.New("copying a picture is not supported on Windows; copy its path instead")
+		if err := runClipboardPowerShell(ctx, clipboardWritePowerShell, path); err != nil {
+			return fmt.Errorf("copy the picture with PowerShell: %w", err)
+		}
+		return nil
 	}
 	mime := pictureMIME[format]
 	var errs []error

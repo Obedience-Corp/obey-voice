@@ -233,6 +233,31 @@ selected native or external/Ollama runtime and Phonon's voice catalog; see
 
 See [Development](development.md) for test, lint, and model-asset commands.
 
+## Windows from source (preview)
+
+There is no Windows download yet. On 64-bit Windows 10 or 11, install Go 1.26+ and
+a 64-bit MinGW GCC (for example `scoop install go mingw`), then from the
+repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
+bin\windows\obey-voice.exe
+```
+
+Keep the DLLs in `bin\windows` next to `obey-voice.exe`. Settings, personas and
+sessions go under `%USERPROFILE%\.obey`.
+
+Different on Windows:
+
+- The shipped personas speak with Kokoro voices, because Phonon needs macOS or a
+  source build on Linux.
+- `run_command` runs commands in Windows PowerShell 5.1.
+- The talk key is Ctrl+Alt+Space unless you set `talk_hotkey`.
+
+Not available on Windows yet: host and connect (one assistant shared between
+windows and devices), the desktop app, Drama 3 speech, and the managed local
+decision model.
+
 ## Linux Phonon speech setup
 
 Builtin Phonon personas use the managed native runtime on a fresh Linux setup.

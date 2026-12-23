@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -146,7 +147,7 @@ func loadScenePersona(id string) (*persona.Profile, error) {
 	if err == nil {
 		return profile, nil
 	}
-	if !os.IsNotExist(err) && !strings.Contains(err.Error(), "no such file") {
+	if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	available, _ := persona.List()

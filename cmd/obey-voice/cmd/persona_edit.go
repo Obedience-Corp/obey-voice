@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -227,7 +228,7 @@ func loadPersonaForCLI(id string) (*persona.Profile, error) {
 	if err == nil {
 		return p, nil
 	}
-	if !os.IsNotExist(err) && !strings.Contains(err.Error(), "no such file") {
+	if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	available, listErr := persona.List()

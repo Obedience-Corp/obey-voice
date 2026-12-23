@@ -3,13 +3,13 @@ package tui
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/fileurl"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -22,7 +22,8 @@ func (m *conversationModel) recordingLink(dir string) string {
 	if err != nil {
 		return "Open recording (unavailable)"
 	}
-	target := (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	link := fileurl.FromPath(path)
+	target := link.String()
 	if m.recordingTargets == nil {
 		m.recordingTargets = make(map[string]string)
 	}
@@ -94,7 +95,8 @@ func desktopOpener(target string) (string, []string) {
 	case "darwin":
 		return "open", []string{target}
 	case "windows":
-		return "explorer.exe", []string{target}
+		// explorer.exe reports failure even when it opens the target.
+		return "rundll32.exe", []string{"url.dll,FileProtocolHandler", target}
 	}
 	return "xdg-open", []string{target}
 }

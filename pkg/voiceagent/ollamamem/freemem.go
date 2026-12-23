@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/internal/winmem"
 )
 
 // FreeMemoryEnv overrides the free system memory reading, in bytes, for
@@ -31,6 +33,9 @@ func FreeMemory(ctx context.Context) (free uint64, ok bool) {
 		return parseMemAvailable(string(data))
 	case "darwin":
 		return darwinFreeMemory(ctx)
+	case "windows":
+		_, available, ok := winmem.Physical()
+		return available, ok
 	default:
 		return 0, false
 	}

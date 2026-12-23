@@ -121,6 +121,33 @@ jobs:
         # and race detection, with a bounded budget below the job's 45 minutes.
         run: go test -race -timeout 20m ./...
 
+  # The rest of the suite drives fake programs written as sh scripts, so
+  # Windows runs the packages that cover its own code paths.
+  windows:
+    name: Build and test (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the program with its DLLs
+        shell: powershell
+        run: scripts\build-windows.ps1
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        shell: powershell
+        run: |
+          $env:PATH = "$PWD\bin\windows;$env:PATH"
+          go test ./internal/dirsync ./internal/fileurl ./internal/nativestderr ./internal/procalive ./internal/worksession ./pkg/voiceagent/internal/winmem ./pkg/voiceagent/onnxrt ./pkg/voiceagent/ollamamem ./pkg/voiceagent/usage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./pkg/voiceagent/brain -run 'Boundary|RunCommandUsesPowerShell|RunCommandTimeout'
+
   # Enforcing gate for the linters whose findings are already at zero
   # (govet, ineffassign, unused — see .golangci.yml). errcheck and staticcheck
   # are staged in a follow-up once their cleanup lands.
