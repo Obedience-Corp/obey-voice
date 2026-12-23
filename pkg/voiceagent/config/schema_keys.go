@@ -305,7 +305,7 @@ func brainKeys() []KeySpec {
 		{
 			Key: "ollama_model", Type: TypeString, Default: "",
 			Group: GroupBrain, Title: "Ollama model",
-			Help:               "The local model Ollama loads. Empty picks the first installed model.",
+			Help:               "The local model Ollama loads. Empty uses the only suitable installed model, and asks when there are several.",
 			PersonaOverridable: true,
 		},
 		{

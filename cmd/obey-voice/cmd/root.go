@@ -257,11 +257,13 @@ func conversationRuntimeBuilderFor(resumeSession *session.Session, textMode, noV
 }
 
 func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, textMode, noVoice bool, directoryOverride string) appTUI.RuntimeBuilder {
-	return func(ctx context.Context, progress appTUI.BuildProgress, sessionID, personaID string) (*appTUI.ConversationRuntime, error) {
+	return func(ctx context.Context, progress appTUI.BuildProgress, sessionID, personaID string) (_ *appTUI.ConversationRuntime, err error) {
 		// CLI resume/continue seeds only the first chat. Later launcher choices
 		// must load their selected session, or start fresh for New conversation.
 		sess := resumeSession
 		resumeSession = nil
+		var binding *persona.SessionBinding
+		defer func(resumed *session.Session) { err = explainStart(ctx, err, resumed, binding) }(sess)
 		if sessionID != "" && (sess == nil || sess.ID != sessionID) {
 			var err error
 			sess, err = session.Load(sessionID)
@@ -287,7 +289,7 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 		// Resolve the initial responder before constructing capture/model work.
 		// Shared selection refreshes this immutable binding at response boundaries.
 		sessionBindID := personaID
-		binding, err := bindSession(cfg, personaID)
+		binding, err = bindSession(cfg, personaID)
 		if err != nil {
 			failedSessionID := sessionID
 			if sess != nil {
@@ -314,6 +316,23 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 			}
 			if projectionErr != nil {
 				return nil, &appTUI.PersonaBindingError{Err: projectionErr, SessionID: sess.ID}
+			}
+		}
+		chose := ""
+		if !native {
+			// Before the speech models: they are a long download to sit
+			// through only to be told that nothing can answer.
+			progress.Stage("Checking what answers you")
+			chose, err = readyToAnswer(ctx, cfg)
+			if err != nil {
+				return nil, fmt.Errorf("init brain: %w", err)
+			}
+			if chose != "" {
+				baseCfg.OllamaModel = chose
+				if binding, err = bindSession(&baseCfg, personaID); err != nil {
+					return nil, &appTUI.PersonaBindingError{Err: fmt.Errorf("resolve persona: %w", err)}
+				}
+				cfg = binding.Config()
 			}
 		}
 		resumed := sess != nil
@@ -396,6 +415,9 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 		liveSpeaker, stopLive, liveDetail := prepareLiveSpeaker(ctx, cfg, captureSrc)
 		if liveDetail != "" {
 			bus.Emit(events.Info{Message: liveDetail})
+		}
+		if chose != "" {
+			bus.Emit(events.Info{Message: "Answering with " + chose + ", the only suitable model in Ollama. Change it in Settings → Brain."})
 		}
 
 		// Session-local rename table: UI bubbles + model prompt attribution.
@@ -540,6 +562,7 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 			Output:       p.HasTTS() && p.Player != nil,
 			PersonaID:    binding.PersonaID,
 			AgentName:    binding.AgentName,
+			ChoseModel:   chose,
 			SessionCfg:   binding.Config(),
 			SessionID:    sess.ID,
 			InputDevice:  cfg.InputDevice,

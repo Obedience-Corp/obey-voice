@@ -71,7 +71,7 @@ func (c *CursorBrain) agentName() string {
 func NewCursor(cfg *config.Config) (*CursorBrain, error) {
 	client, err := cursor.NewClientFromPath()
 	if err != nil {
-		return nil, fmt.Errorf("cursor-agent CLI not found: %w", err)
+		return nil, cursorMissing(err)
 	}
 
 	systemPrompt, err := personaSystemPrompt(cfg)

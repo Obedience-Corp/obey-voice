@@ -1,6 +1,7 @@
 package persona
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -57,9 +58,10 @@ func shippedProfiles() []*Profile {
 	return out
 }
 
-// windowsVoices are Kokoro voices for the personas that ship with Phonon,
-// whose engines need macOS or a source build on Linux.
-var windowsVoices = map[string]string{
+// kokoroVoices are Kokoro voices for the personas that ship with Phonon,
+// whose engines need Ollama on macOS or a source build on Linux. They are what
+// those personas ship with on Windows.
+var kokoroVoices = map[string]string{
 	ObeyID:     "af_nicole",
 	"samantha": "af_heart",
 	"jarvis":   "bm_george",
@@ -67,8 +69,17 @@ var windowsVoices = map[string]string{
 	"dylan":    "am_puck",
 }
 
+// UseKokoroVoice gives persona id a Kokoro voice in place of the one it has.
+func UseKokoroVoice(id string) (*Profile, error) {
+	p, err := Load(id)
+	if err != nil {
+		return nil, err
+	}
+	return UpdateStack(id, p.Brain, TTS{Provider: "kokoro", Voice: cmp.Or(kokoroVoices[id], config.DefaultKokoroVoice)})
+}
+
 func useVoiceFor(goos string, p *Profile) {
-	voice := windowsVoices[p.ID]
+	voice := kokoroVoices[p.ID]
 	if goos == "windows" && voice != "" && p.TTS.Provider == config.OpenAISpeechProviderName {
 		p.TTS.Provider, p.TTS.Voice = "kokoro", voice
 	}

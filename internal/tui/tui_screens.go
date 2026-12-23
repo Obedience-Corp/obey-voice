@@ -75,6 +75,7 @@ func (a App) onWindowSize(msg tea.WindowSizeMsg) (App, tea.Cmd) {
 	a.host, _ = a.host.Update(msg)
 	a.connect, _ = a.connect.Update(msg)
 	a.personas, _ = a.personas.Update(msg)
+	a.cantStart, _ = a.cantStart.Update(msg)
 	// The active screen gets the resize from delegate. A second update here
 	// would record the new size and drop its picture sync.
 	if a.screen != screenWorkers {
@@ -315,7 +316,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		a.personas.ensureVisible()
 	case screenLauncher:
 		// Refresh menu hints (active persona name) after Personas/Settings.
-		if prev == screenPersonas || prev == screenSettings {
+		if prev == screenPersonas || prev == screenSettings || prev == screenCantStart {
 			saved := resumableSessions(session.List())
 			a.launcher = newLauncher(a.cfg, a.providers, saved)
 			a.launcher.clipboard = a.clipboard
@@ -504,6 +505,8 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.personas, cmd = a.personas.Update(msg)
 			case screenWorkers:
 				a.workers, cmd = a.workers.Update(msg)
+			case screenCantStart:
+				a.cantStart, cmd = a.cantStart.Update(msg)
 			}
 			return a, tea.Batch(convCmd, cmd)
 		}
@@ -554,6 +557,8 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.personas, cmd = a.personas.Update(msg)
 	case screenWorkers:
 		a.workers, cmd = a.workers.Update(msg)
+	case screenCantStart:
+		a.cantStart, cmd = a.cantStart.Update(msg)
 	}
 
 	return a, cmd

@@ -120,7 +120,7 @@ func validateObeyConfig(cfg *config.Config) error {
 func checkObeyInstalled() error {
 	client, err := obey.NewClientFromPath()
 	if err != nil {
-		return fmt.Errorf("obey CLI not found on PATH; install Obey or select another brain provider: %w", err)
+		return programMissing("obey", fmt.Errorf("obey CLI not found on PATH; install Obey or select another brain provider: %w", err))
 	}
 	return client.Close()
 }

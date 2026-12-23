@@ -42,7 +42,7 @@ type MuseSparkBrain struct {
 func NewMuseSpark(cfg *config.Config) (*MuseSparkBrain, error) {
 	client, err := muse.NewClientFromPath()
 	if err != nil {
-		return nil, fmt.Errorf("muse CLI not found: %w", err)
+		return nil, museMissing(err)
 	}
 	client.WorkingDir = config.WorkDirFrom(cfg)
 	persona, err := personaSystemPrompt(cfg)
@@ -319,7 +319,7 @@ func init() {
 		func(cfg *config.Config) (BatchProvider, error) {
 			client, err := muse.NewClientFromPath()
 			if err != nil {
-				return nil, fmt.Errorf("muse CLI not found: %w", err)
+				return nil, museMissing(err)
 			}
 			client.WorkingDir = config.WorkDirFrom(cfg)
 			return &museSparkBatch{client: client, cfg: cfg.Clone()}, nil

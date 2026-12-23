@@ -270,29 +270,6 @@ func TestVoiceReloadedKeepsSessionTTSBadge(t *testing.T) {
 	}
 }
 
-func TestRuntimeBuildFailureQuitsWithError(t *testing.T) {
-	build := func(ctx context.Context, progress BuildProgress, _, _ string) (*ConversationRuntime, error) {
-		return nil, errors.New("no assets, no pipeline")
-	}
-	app := wiredApp(build)
-	model, _ := app.Update(startPipelineMsg{})
-	app = model.(App)
-
-	msg := buildRuntime(app.builder, app.runCtx, app.progress, app.slot, "", "")()
-	model, cmd := app.Update(msg)
-	app = model.(App)
-
-	if app.fatalErr == nil {
-		t.Fatal("build failure not recorded as fatal error")
-	}
-	if cmd == nil {
-		t.Fatal("build failure must quit the program")
-	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatal("build failure cmd is not tea.Quit")
-	}
-}
-
 // If the program context is canceled while the builder is still running, the
 // finished runtime must be cleaned up by the slot — not leaked because the
 // ready message never reaches Update.

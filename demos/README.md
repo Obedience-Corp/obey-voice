@@ -1,5 +1,14 @@
 # Demos
 
+## first-run.gif — starting with nothing set up
+
+`just demo-first-run` opens a new install while Ollama is stopped. The app says
+what is missing and stays open. Ollama starts, **Try again** lists the models
+that can hold a conversation, and the chosen one answers. Ollama is a stand-in
+with invented models (`fixtures/first-run.py`), and the home is temporary.
+
+![Starting with nothing set up](first-run.gif)
+
 ## host-window.gif — Obey Voice on another computer
 
 `just demo-host-window` (needs `tmux`) shows three invented computers in one

@@ -64,7 +64,7 @@ func (g *GrokBrain) agentName() string {
 func NewGrok(cfg *config.Config) (*GrokBrain, error) {
 	client, err := grok.NewClientFromPath()
 	if err != nil {
-		return nil, fmt.Errorf("grok CLI not found on PATH: %w", err)
+		return nil, grokMissing(err)
 	}
 
 	systemPrompt, err := personaSystemPrompt(cfg)

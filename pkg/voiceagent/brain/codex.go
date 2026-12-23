@@ -52,7 +52,7 @@ func init() {
 func newCodexClient() (codexClient, error) {
 	p, err := exec.LookPath("codex")
 	if err != nil {
-		return codexClient{}, fmt.Errorf("codex CLI not found on PATH; install Codex and run codex login: %w", err)
+		return codexClient{}, programMissing("codex", fmt.Errorf("codex CLI not found on PATH; install Codex and run codex login: %w", err))
 	}
 	return codexClient{binary: p}, nil
 }

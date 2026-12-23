@@ -197,7 +197,7 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 		return nil, err
 	}
 	if cfg.OllamaModel == "" {
-		return nil, fmt.Errorf("ollama_model not configured — run: obey-voice config ollama_model <model>")
+		return nil, ollamaNotReady(cfg, "", NoModel, nil)
 	}
 
 	base, err := url.Parse(cfg.OllamaHost)
@@ -216,7 +216,7 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 	models, err := probe.List(probeCtx)
 	cancel()
 	if err != nil {
-		return nil, fmt.Errorf("cannot connect to ollama at %s: %w", cfg.OllamaHost, err)
+		return nil, ollamaNotReady(cfg, cfg.OllamaModel, Unreachable, err)
 	}
 
 	found := false
@@ -227,7 +227,7 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 		}
 	}
 	if !found {
-		return nil, fmt.Errorf("model %q not found in ollama — run: ollama pull %s", cfg.OllamaModel, cfg.OllamaModel)
+		return nil, ollamaNotReady(cfg, cfg.OllamaModel, ModelMissing, nil)
 	}
 	if cfg.IsWorker && cfg.OllamaNumCtx <= 0 {
 		resolved, err := resolveWorkerContext(parent, probe, cfg)

@@ -1377,7 +1377,7 @@
       "allows_empty": true,
       "group": "brain",
       "title": "Ollama model",
-      "help": "The local model Ollama loads. Empty picks the first installed model.",
+      "help": "The local model Ollama loads. Empty uses the only suitable installed model, and asks when there are several.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": true,

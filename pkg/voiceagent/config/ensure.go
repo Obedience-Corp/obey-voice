@@ -83,7 +83,10 @@ func EnsureRuntimeAssetsProgress(ctx context.Context, cfg *Config, req AssetRequ
 		return nil
 	}
 	if req.NeedTTS && OpenAISpeechSelected(cfg) {
-		return ensureOpenAISpeechAssetsProgress(ctx, cfg, req, onProgress)
+		if err := ensureOpenAISpeechAssetsProgress(ctx, cfg, req, onProgress); err != nil {
+			return &SpeechNotReadyError{Err: err}
+		}
+		return nil
 	}
 	if req.NeedVoiceCatalog && !req.NeedTTS {
 		// A descriptions-only request does not depend on a running speech
@@ -100,6 +103,13 @@ func EnsureRuntimeAssetsProgress(ctx context.Context, cfg *Config, req AssetRequ
 	}
 	return nil
 }
+
+// SpeechNotReadyError is a persona's speech engine that could not be set up,
+// for a host to offer another voice.
+type SpeechNotReadyError struct{ Err error }
+
+func (e *SpeechNotReadyError) Error() string { return e.Err.Error() }
+func (e *SpeechNotReadyError) Unwrap() error { return e.Err }
 
 // EnsureRuntimeAssets is the coarse (name, pct) form kept for the existing
 // callers (speaker enroll, onboarding install, render/narrate paths): a thin

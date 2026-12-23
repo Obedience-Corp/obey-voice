@@ -75,6 +75,18 @@ demo-qwen-voices: build
     just _optimize-demo-gif demos/qwen-voices.gif
     ls -lh demos/qwen-voices.gif
 
+# A new install with nothing set up: Ollama off, started, then a choice of
+# models. Stand-in Ollama with invented models, disposable HOME.
+demo-first-run: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR \
+        CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor \
+        vhs demos/first-run.tape
+    just _optimize-demo-gif demos/first-run.gif
+    ls -lh demos/first-run.gif
+
 # Settings walkthrough: the sidebar of sections, lists drawn whole, choice
 # rows, the volume slider. Fake Qwen fixture; no download.
 demo-settings-sidebar: build

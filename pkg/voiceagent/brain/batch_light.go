@@ -22,7 +22,7 @@ import (
 func NewOllamaBatchLight(cfg *config.Config) (BatchProvider, error) {
 	model := strings.TrimSpace(cfg.OllamaModel)
 	if model == "" {
-		return nil, fmt.Errorf("ollama_model not configured — run: obey-voice config ollama_model <model>")
+		return nil, ollamaNotReady(cfg, "", NoModel, nil)
 	}
 	base, err := url.Parse(cfg.OllamaHost)
 	if err != nil {
@@ -33,10 +33,10 @@ func NewOllamaBatchLight(cfg *config.Config) (BatchProvider, error) {
 	defer cancel()
 	models, err := probe.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("cannot connect to ollama at %s: %w", cfg.OllamaHost, err)
+		return nil, ollamaNotReady(cfg, model, Unreachable, err)
 	}
 	if !ollamaListsModel(models, model) {
-		return nil, fmt.Errorf("model %q not found in ollama — run: ollama pull %s", model, model)
+		return nil, ollamaNotReady(cfg, model, ModelMissing, nil)
 	}
 
 	keepAlive := keepAliveOrDefault(cfg.OllamaKeepAlive)

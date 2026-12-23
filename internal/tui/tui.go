@@ -37,6 +37,7 @@ const (
 	screenConnect
 	screenPersonas
 	screenWorkers
+	screenCantStart
 )
 
 // meetingRoutePlan is the per-session routing choice from the start picker.
@@ -78,6 +79,7 @@ type App struct {
 	connect        connectModel
 	personas       personasModel
 	workers        workersModel
+	cantStart      cantStartModel
 
 	// hosting is while the start menu shows the state of the host.
 	hosting *launcherHost
@@ -137,6 +139,8 @@ type App struct {
 
 	// startInConversation skips the launcher (resume/continue).
 	startInConversation bool
+	// starting is the start in progress, for the Can't start screen to repeat.
+	starting startPipelineMsg
 	// startingSessionID survives a recoverable persona-binding failure so the
 	// chooser retries the same resumed session rather than creating a new one.
 	startingSessionID string
@@ -407,6 +411,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onVoiceReloaded(msg)
 	case startPipelineMsg:
 		return a.onStartPipeline(msg)
+	case openCantStartSettingsMsg:
+		return a.onOpenCantStartSettings(msg)
+	case editStartPersonaMsg:
+		return a.onEditStartPersona(msg)
 	case buildStageMsg:
 		return a.onBuildStage(msg)
 	case progressClosedMsg:
@@ -539,6 +547,8 @@ func (a App) View() string {
 		return a.personas.View()
 	case screenWorkers:
 		return a.workers.View()
+	case screenCantStart:
+		return a.cantStart.View()
 	default:
 		return ""
 	}
