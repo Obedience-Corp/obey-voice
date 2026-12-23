@@ -66,7 +66,8 @@ var awayCommands = map[string]string{
 type awayClosed struct {
 	Computer connect.Computer `json:"computer"`
 	// How is "left" when it waits there to be gone back to, "over" when it
-	// has ended, and "refused" when that computer no longer lets it be used.
+	// has ended, "disconnected" when a person there closed this window, and
+	// "refused" when that computer no longer lets it be used.
 	How     string `json:"how"`
 	Message string `json:"message,omitempty"`
 	Saved   string `json:"saved,omitempty"`
@@ -113,6 +114,8 @@ func (a *away) run(ctx context.Context, first *agentlink.Conn) awayClosed {
 				switch why.Kind {
 				case connect.Ended:
 					closed.How = "over"
+				case connect.Disconnected:
+					closed.How = "disconnected"
 				case connect.NotAllowed, connect.Unpaired:
 					closed.Message = a.computer.Name + " no longer allows this device. The conversation has ended, and is saved there"
 				}

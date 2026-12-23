@@ -23,6 +23,7 @@ type setupRow struct {
 	hint   string // shown while chosen
 	indent int
 	input  *textinput.Model
+	art    []string // lines that are not wrapped
 }
 
 func setupHeading(text string) setupRow { return setupRow{label: text, mark: headerStyle} }
@@ -138,6 +139,13 @@ func viewSetup(title string, rows []setupRow, at string, note string, noteErr bo
 
 func (r setupRow) lines(chosen bool, room int) []string {
 	pad := strings.Repeat("  ", r.indent+1)
+	if r.art != nil {
+		out := make([]string, len(r.art))
+		for i, line := range r.art {
+			out[i] = pad + r.mark.Render(ansi.Truncate(line, max(room-len(pad), 1), ""))
+		}
+		return out
+	}
 	if r.key == "" {
 		if r.label == "" {
 			return []string{""}

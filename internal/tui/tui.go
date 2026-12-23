@@ -79,6 +79,9 @@ type App struct {
 	personas       personasModel
 	workers        workersModel
 
+	// hosting is while the start menu shows the state of the host.
+	hosting *launcherHost
+
 	launcherTicking bool
 	launcherTickID  uint64
 
@@ -277,6 +280,10 @@ type returnToMenuMsg struct{ sessions, restart bool }
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.conversation.workDisplayHidden = a.screen != screenConversation
 	from := a.screen
+	if msg, ok := msg.(launcherHostMsg); ok {
+		cmd := a.onLauncherHost(msg)
+		return a, cmd
+	}
 	model, cmd := a.update(msg)
 	next, ok := model.(App)
 	if !ok {
@@ -287,6 +294,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if tick := next.syncLauncherAnimation(); tick != nil {
 		cmd = tea.Batch(cmd, tick)
+	}
+	if watch := next.syncLauncherHost(); watch != nil {
+		cmd = tea.Batch(cmd, watch)
 	}
 	return next, cmd
 }

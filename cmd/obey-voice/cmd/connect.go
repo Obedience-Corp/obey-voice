@@ -193,6 +193,8 @@ func withCommand(err error, program string) error {
 		return fmt.Errorf("%w. To allow it, run `%s` there", err, why.Command)
 	case connect.Unpaired:
 		return fmt.Errorf("%w: run `%s host` there and copy the command it prints", err, program)
+	case connect.Disconnected:
+		return fmt.Errorf("%w: `%s connect %s`", err, program, why.Computer)
 	case connect.Ended:
 		return fmt.Errorf("%w: `%s connect %s --continue` opens it", err, program, why.Computer)
 	}

@@ -125,10 +125,7 @@ func (p DevicePermission) Set(dir, id string, allowed bool) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create permissions directory: %w", err)
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	err = writeGrant(path)
 	if errors.Is(err, os.ErrExist) {
 		ok, checkErr := p.Allowed(dir, id)
 		if checkErr != nil {
@@ -139,6 +136,14 @@ func (p DevicePermission) Set(dir, id string, allowed bool) error {
 		}
 		return nil
 	}
+	return err
+}
+
+func writeGrant(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create permissions directory: %w", err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("grant device permission: %w", err)
 	}

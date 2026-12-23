@@ -233,6 +233,45 @@ func (c *Credentials) ExchangePairingCodeForDevice(code, deviceName string) (tok
 	return rec.Token, rec.ID, nil
 }
 
+// AddAllowedDevice pairs a device and grants it PermitFull in one step, so that
+// it is never seen as paired and waiting. Only call it for a person at this
+// computer who allowed that device. RemoveDevice undoes it.
+func (c *Credentials) AddAllowedDevice(deviceName string) (*DeviceRecord, error) {
+	if c.devices == nil {
+		return nil, fmt.Errorf("device tokens unavailable without credentials directory")
+	}
+	if !c.tokenActive() {
+		return nil, fmt.Errorf("serve token has been revoked")
+	}
+	rec, err := newDevice(deviceName)
+	if err != nil {
+		return nil, err
+	}
+	grant, err := PermitFull.path(c.Dir, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeGrant(grant); err != nil {
+		return nil, err
+	}
+	if err := c.devices.keep(rec); err != nil {
+		_ = os.Remove(grant)
+		return nil, err
+	}
+	return rec, nil
+}
+
+// StoredFingerprint is the fingerprint of the certificate in a credentials
+// directory, or "" when it has none.
+func StoredFingerprint(dir string) string {
+	leaf, err := readLeafCertificate(filepath.Join(dir, certFile))
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(leaf.Raw)
+	return hex.EncodeToString(sum[:])
+}
+
 func (c *Credentials) consumePairingCode(code string) error {
 	c.pairingMu.Lock()
 	defer c.pairingMu.Unlock()

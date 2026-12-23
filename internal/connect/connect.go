@@ -42,8 +42,14 @@ type Computers struct {
 	known host.KnownHosts
 	find  func(ctx context.Context, fingerprint string) string
 
+	// browse tells of the computers on the local network, and own is the
+	// certificate of this one as a host.
+	browse func(ctx context.Context, each func(netapi.NearbyHost)) error
+	own    func() string
+
 	mu     sync.Mutex
 	looked map[string]time.Time // when each was last searched for
+	near   map[string]*sighting // by ID
 }
 
 // New is the computers known in a config directory.
@@ -55,6 +61,10 @@ func New(configDir string) *Computers {
 			address, _ := netapi.FindHost(ctx, fingerprint, 3*time.Second)
 			return address
 		},
+		browse: func(ctx context.Context, each func(netapi.NearbyHost)) error {
+			return netapi.BrowseHosts(ctx, browseFor, each)
+		},
+		own: func() string { return netapi.StoredFingerprint(hostctl.Dir(configDir)) },
 	}
 }
 
@@ -147,6 +157,10 @@ func (c *Computers) Pair(ctx context.Context, address, code, device string) (Com
 	if err != nil {
 		return Computer{}, explain(err, strings.TrimSpace(address))
 	}
+	return c.keep(known, device)
+}
+
+func (c *Computers) keep(known host.Known, device string) (Computer, error) {
 	// Pairing again, at another address, replaces it.
 	if before, err := c.get(computer(known).ID); err == nil && before.Address != known.Address {
 		if err := c.known.Forget(before.Address); err != nil {
@@ -320,6 +334,9 @@ func (c *Computers) Return(ctx context.Context, id, conversation string) (*Conve
 		}
 		for _, one := range running {
 			if one.ID == conversation && one.Yours {
+				if err := client.Return(ctx, conversation); err != nil {
+					return err
+				}
 				opened = &Conversation{ID: conversation, Computer: computer(known), client: client}
 				return nil
 			}
@@ -352,6 +369,15 @@ const (
 	Busy          Kind = "busy"           // it answered that it cannot now
 	Refused       Kind = "refused"        // it said no, and Message is why
 	Version       Kind = "version"        // the two programs do not go together
+	Disconnected  Kind = "disconnected"   // a person there closed this one's windows
+
+	// Of a request to be added.
+	NotOpen  Kind = "not_open" // nobody there has the screen open that shows it
+	Waiting  Kind = "waiting"  // another device is asking there
+	Declined Kind = "declined" // the person there did not allow it
+	Expired  Kind = "expired"  // nobody there answered in time
+	Older    Kind = "older"    // it can only take an address and a code
+	Tampered Kind = "tampered" // the way to it is not to be trusted
 )
 
 // Error is why another computer cannot be used. Message is a sentence for the
@@ -398,6 +424,18 @@ func explain(err error, name string) error {
 			return say(Ended, "The conversation on %s has ended. If anything was said, it is saved there", name)
 		case refusal.Code == host.CodeBadCode:
 			return say(BadCode, "That code is wrong, or has been used or expired. Get a new one from the other computer")
+		case refusal.Code == host.CodeDisconnected:
+			return say(Disconnected, "%s disconnected this device. The conversation is still open there for ten minutes, and you can go back to it", name)
+		case refusal.Code == host.CodeNotOpen:
+			return say(NotOpen, "On %s, open Obey Voice and choose Use on another device. Then try again", name)
+		case refusal.Code == host.CodeAskedAlready:
+			return say(Waiting, "Another device is asking %s now. Try again in a moment", name)
+		case refusal.Code == host.CodeDeclined:
+			return say(Declined, "%s did not allow this device", name)
+		case refusal.Code == host.CodeExpired:
+			return say(Expired, "Nobody at %s answered in time. Try again", name)
+		case refusal.Code == host.CodeStopping:
+			return say(Busy, "%s is being turned off", name)
 		case refusal.Code == host.CodeOpenElsewhere:
 			return say(OpenElsewhere, "%s", sentence(refusal.Message))
 		case refusal.Status == http.StatusTooManyRequests || refusal.Status >= http.StatusInternalServerError:
@@ -412,6 +450,10 @@ func explain(err error, name string) error {
 		return say(BadForm, "%s", sentence(err.Error()))
 	case errors.Is(err, host.ErrClock):
 		return say(Unreachable, "%s", sentence(host.ErrClock.Error()))
+	case errors.Is(err, host.ErrOlderHost):
+		return say(Older, "%s has an older version of Obey Voice. Update it, or use an address and code", name)
+	case errors.Is(err, host.ErrTampered):
+		return say(Tampered, "%s did not answer as it should, so nothing was shared. Something may be in between. Use an address and code", name)
 	case errors.Is(err, host.ErrOtherComputer):
 		return say(OtherComputer, "A different computer answered at that address, so nothing was sent to it. Check the address and the code")
 	}

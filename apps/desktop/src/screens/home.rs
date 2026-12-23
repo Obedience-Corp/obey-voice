@@ -124,6 +124,7 @@ impl VoiceApp {
             ui.columns(2, |columns| {
                 card(&mut columns[0], |ui| {
                     ui.strong("Use on another device");
+                    self.host_state(ui);
                     ui.label("Let your other computers use Obey Voice on this one.");
                     if ui.button("Set up devices").clicked() {
                         self.navigate(Screen::Host);

@@ -48,6 +48,7 @@ const defaultsPickerLabel = "Obey (default)"
 type launcherItem struct {
 	label      string
 	hint       string
+	state      string // beside the label, chosen or not
 	glyph      string
 	action     launcherAction
 	sessionID  string
@@ -89,6 +90,8 @@ type launcherModel struct {
 	// computers says this app can use the user's other computers, and be
 	// used from them.
 	computers bool
+	// hostState is whether they can connect now, and which are.
+	hostState string
 
 	// clipboard is injectable for tests; nil → system clipboard.
 	clipboard clipboardBackend
@@ -187,7 +190,7 @@ func newLauncher(cfg *config.Config, providers []discovery.ProviderInfo, saved .
 			action: actionMeeting,
 		},
 		launcherItem{
-			label: "Use on another device", hint: "LAN or Tailscale · any client", glyph: "⇄",
+			label: "Use on another device", hint: "Talk to this computer from a phone or a browser", glyph: "⇄",
 			action: actionRemote,
 		},
 		launcherItem{
@@ -241,6 +244,7 @@ func (m launcherModel) withSessions(saved []session.Session) launcherModel {
 	if m.computers {
 		m = m.withComputers()
 	}
+	m = m.withHostState(m.hostState)
 	m.cursor = 0
 	for i, item := range m.items {
 		if item.action == current {
@@ -670,7 +674,7 @@ func (m launcherModel) fullView(width int) string {
 		if g == "" {
 			g = "·"
 		}
-		label := fmt.Sprintf("%s  %s", g, item.label)
+		label := fmt.Sprintf("%s  %s", g, item.stated())
 		if i == cursor {
 			b.WriteString(sel.Render(ansi.Truncate(label, menuWidth-2, "…")))
 			b.WriteString("\n")
@@ -720,10 +724,10 @@ func (m launcherModel) compactView(width int) string {
 				Bold(true).
 				Foreground(colorBg).
 				Background(colorAccent).
-				Render(" ▸ " + item.label + " ")
+				Render(" ▸ " + item.stated() + " ")
 			b.WriteString(ansi.Truncate(line, width, "…") + "\n")
 		} else {
-			b.WriteString(ansi.Truncate(dimStyle.Render("   "+item.label), width, "…") + "\n")
+			b.WriteString(ansi.Truncate(dimStyle.Render("   "+item.stated()), width, "…") + "\n")
 		}
 	}
 	help := "  ↑/↓ · enter · q"

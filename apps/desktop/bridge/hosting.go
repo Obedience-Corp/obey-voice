@@ -18,6 +18,8 @@ type hostStatus struct {
 	hostctl.Status
 	Code    *hostCode    `json:"code"`
 	Devices []hostDevice `json:"devices"`
+	// InUse is the status in a few words: see hostctl.Status.InUse.
+	InUse string `json:"in_use"`
 	// Keys is what a background host may lack: see hostctl.KeysNoteFor.
 	Keys string `json:"keys,omitempty"`
 	// Error is why the status itself could not be read.
@@ -36,7 +38,7 @@ type hostDevice struct {
 }
 
 func viewHost(u hostctl.Update) hostStatus {
-	s := hostStatus{Status: u.Status, Devices: []hostDevice{}}
+	s := hostStatus{Status: u.Status, Devices: []hostDevice{}, InUse: u.Status.InUse()}
 	if u.Err != nil {
 		s.Error = u.Err.Error()
 	}
@@ -86,6 +88,28 @@ func (h *host) hosting(ctx context.Context, r request, o *output) (handled bool)
 			})
 		}
 		o.reply(r, nil, nil)
+	case "host_attend":
+		// For as long as the screen that shows a device asking is on view.
+		h.hostAttend.stop()
+		if r.Enabled {
+			this, err := control()
+			if err != nil {
+				o.reply(r, nil, err)
+				return true
+			}
+			h.hostAttend.start(ctx, this.Attend)
+		}
+		o.reply(r, nil, nil)
+	case "host_answer":
+		// Only a click on Allow or Don't allow sends this.
+		do(func(ctx context.Context, this *hostctl.Host) (any, error) {
+			return nil, this.Answer(ctx, r.Request, r.Enabled)
+		})
+	case "host_disconnect":
+		do(func(ctx context.Context, this *hostctl.Host) (any, error) {
+			closed, err := this.Disconnect(ctx, r.DeviceID)
+			return map[string]int{"closed": closed}, err
+		})
 	case "host_on":
 		do(func(ctx context.Context, this *hostctl.Host) (any, error) {
 			if r.Port != 0 {

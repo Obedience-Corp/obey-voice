@@ -45,7 +45,8 @@ type request struct {
 	DeviceID     string `json:"device_id"`
 	ComputerID   string `json:"computer_id"`
 	Conversation string `json:"conversation"`
-	Target       uint64 `json:"target"` // of cancel, the request to end
+	Request      string `json:"request"` // of a device that asks to be added
+	Target       uint64 `json:"target"`  // of cancel, the request to end
 }
 type output struct {
 	mu  sync.Mutex
@@ -91,6 +92,8 @@ type host struct {
 
 	jobs           jobs
 	hostWatch      watch
+	hostAttend     watch
+	nearbyWatch    watch
 	computersWatch watch
 	away           *awaySlot
 	endings        endings
@@ -144,6 +147,8 @@ func (h *host) serve(parent context.Context, input io.Reader, writer io.Writer, 
 		catalogs.Wait()
 		h.jobs.wg.Wait()
 		h.hostWatch.wait()
+		h.hostAttend.wait()
+		h.nearbyWatch.wait()
 		h.computersWatch.wait()
 	}()
 	o.event("ready", map[string]any{"protocol": 1})

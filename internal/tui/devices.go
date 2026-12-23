@@ -38,6 +38,9 @@ type HostControl interface {
 	SetAtLogin(context.Context, bool) error
 	OnPort(int) error
 	Code(ctx context.Context, fresh bool) (hostctl.Code, error)
+	Attend(context.Context)
+	Answer(ctx context.Context, request string, allow bool) error
+	Disconnect(ctx context.Context, id string) (closed int, err error)
 	Allow(id string) error
 	Disallow(id string) error
 	Remove(id string) error
@@ -46,6 +49,8 @@ type HostControl interface {
 // OtherComputers is connect.Computers.
 type OtherComputers interface {
 	List() ([]connect.Computer, error)
+	Nearby(context.Context) <-chan connect.Search
+	Ask(ctx context.Context, id, device string) (*connect.Asked, error)
 	Pair(ctx context.Context, address, code, device string) (connect.Computer, error)
 	Look(ctx context.Context, id string) (connect.There, error)
 	Start(ctx context.Context, id string, want host.StartRequest) (*connect.Conversation, error)

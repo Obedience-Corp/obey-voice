@@ -277,7 +277,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 	case screenConnect:
 		a.connect = newConnectScreen(a.runCtx, a.devices.Computers, a.cfg, config.SetAndSave)
 		a.connect, _ = a.connect.Update(tea.WindowSizeMsg{Width: a.width, Height: a.height})
-		return a, a.connect.list(0)
+		return a, tea.Batch(a.connect.list(0), a.connect.nextNearby())
 	case screenRemote:
 		a.remote = newRemote(a.runCtx, nil)
 		a.remote.clipboard = a.clipboard

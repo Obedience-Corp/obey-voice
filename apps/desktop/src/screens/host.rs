@@ -1,4 +1,5 @@
 //! "Use on another device": this computer, as the one other devices use.
+use super::adding::MEANS;
 use super::{card, danger, good, one_line, say, sentence};
 use crate::app::VoiceApp;
 use crate::devices::{Asking, Device, HostStatus, ago, now};
@@ -6,8 +7,6 @@ use crate::model::Screen;
 use crate::theme::{accent, muted, selected};
 use eframe::egui::{self, RichText};
 use std::time::Duration;
-
-const MEANS: &str = "A device you allow can do anything you can do at this computer, including running commands and reading files. Allow only your own devices.";
 
 impl VoiceApp {
     pub(super) fn host_screen(&mut self, ui: &mut egui::Ui) {
@@ -22,6 +21,10 @@ impl VoiceApp {
                 if status.on {
                     // The address and the time a code has left are read here.
                     ui.ctx().request_repaint_after(Duration::from_secs(1));
+                }
+                if let Some(request) = &status.request {
+                    card(ui, |ui| self.host_request(ui, request));
+                    ui.add_space(12.);
                 }
                 card(ui, |ui| self.host_switch(ui, &status));
                 let waiting = status.devices.iter().any(|d| !d.allowed);
@@ -94,7 +97,7 @@ impl VoiceApp {
                 say(
                     ui,
                     if status.background {
-                        "It stays on after you close this app. Devices can connect only while this computer is awake."
+                        "It runs in the background. Closing this app does not stop it. Devices can connect only while this computer is awake."
                     } else {
                         "It was started in a terminal, and ends when that is closed."
                     },
@@ -171,14 +174,11 @@ impl VoiceApp {
         }
     }
 
-    fn host_add(&mut self, ui: &mut egui::Ui, status: &HostStatus) {
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Add a device");
-            if !self.hosting.adding && ui.button("Show a code").clicked() {
+    pub(super) fn host_code_shown(&mut self, ui: &mut egui::Ui, status: &HostStatus) {
+        if !self.hosting.adding {
+            if ui.button("Show an address and code").clicked() {
                 self.host_code(false);
             }
-        });
-        if !self.hosting.adding {
             return;
         }
         let Some(code) = &status.code else {
@@ -194,7 +194,7 @@ impl VoiceApp {
         let left = code.expires - now();
         say(
             ui,
-            "On the other computer, open Obey Voice, choose Other computers, and enter:",
+            "On the other computer, open Obey Voice, choose Connect to another computer, then Not listed? Use an address and code, and enter:",
         );
         for (name, value) in [("Address", &code.address), ("Code", &code.code)] {
             ui.horizontal_wrapped(|ui| {
@@ -248,7 +248,7 @@ impl VoiceApp {
         if status.devices.is_empty() {
             say(
                 ui,
-                "None yet. A device appears here by itself when it has used a code.",
+                "None yet. A device appears here once you have allowed it, or it has used a code.",
             );
         }
         let waiting = status.devices.iter().filter(|d| !d.allowed);
@@ -265,7 +265,7 @@ impl VoiceApp {
         let stop = Asking::StopAllowing(device.id.clone());
         let remove = Asking::Remove(device.id.clone());
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 270.).max(120.);
+            let width = (ui.available_width() - if device.connected { 360. } else { 270. }).max(110.);
             ui.allocate_ui(egui::vec2(width, 0.), |ui| {
                 ui.vertical(|ui| {
                     ui.set_width(width);
@@ -286,6 +286,14 @@ impl VoiceApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Remove").clicked() {
                     self.hosting.asking = Some(remove.clone());
+                }
+                if device.connected
+                    && ui
+                        .button("Disconnect")
+                        .on_hover_text("Its windows close now, and do not come back by themselves. What is open there waits ten minutes. It stays allowed, and can connect again.")
+                        .clicked()
+                {
+                    self.host_disconnect(&device.id, &device.name);
                 }
                 if device.allowed {
                     if ui.button("Stop allowing").clicked() {
@@ -314,7 +322,7 @@ impl VoiceApp {
                 }
             }
         } else if self.hosting.asking.as_ref() == Some(&remove) {
-            let text = format!("It has to be added again with a new code.{ends}");
+            let text = format!("To use it again, add it again.{ends}");
             if let Some(yes) = ask(ui, &text, "Remove device", "Keep") {
                 self.hosting.asking = None;
                 if yes {

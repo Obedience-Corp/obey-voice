@@ -1,5 +1,8 @@
 //! Application state and initialization; behavior lives in focused child modules.
 mod actions;
+mod adding;
+#[cfg(test)]
+mod adding_tests;
 mod demo;
 mod devices;
 #[cfg(test)]

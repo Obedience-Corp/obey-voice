@@ -2,12 +2,16 @@ package netapi
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/grandcat/zeroconf"
 )
@@ -35,9 +39,96 @@ func StartDiscovery(bind string, fingerprint string, instance string) (*Discover
 	return advertise(ServiceType, bind, instance, []string{"path=/v1/stream", fingerprintHint(fingerprint)})
 }
 
-// StartHostDiscovery is StartDiscovery for obey-voice host.
-func StartHostDiscovery(bind string, fingerprint string, instance string) (*Discovery, error) {
-	return advertise(HostServiceType, bind, instance, []string{fingerprintHint(fingerprint)})
+// StartHostDiscovery is StartDiscovery for obey-voice host. The instance is
+// made unique, because two computers of one name would hide each other, and
+// the name itself is beside it.
+func StartHostDiscovery(bind string, fingerprint string, name string) (*Discovery, error) {
+	if demo := demoNetwork(); demo != "" {
+		return &Discovery{}, announceInDemo(demo, NearbyHost{Name: name, Hint: fingerprint[:16], Address: bind})
+	}
+	return advertise(HostServiceType, bind, hostInstance(name, fingerprint), []string{fingerprintHint(fingerprint), nameHint(name)})
+}
+
+func hostInstance(name, fingerprint string) string {
+	plain := strings.Map(func(r rune) rune {
+		if r < 0x80 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			return r
+		}
+		return '-'
+	}, name)
+	return plain[:min(len(plain), 40)] + "-" + fingerprint[:min(len(fingerprint), 6)]
+}
+
+const nameKey = "name="
+
+func nameHint(name string) string {
+	// A record's text holds 255 bytes.
+	for len(name) > 200 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return nameKey + strings.ReplaceAll(name, `\`, `\\`)
+}
+
+// unescape undoes how DNS text is written: \DDD for a byte, and \ before one
+// that has a meaning.
+func unescape(text string) string {
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) {
+			if i+3 < len(text) {
+				if n, err := strconv.ParseUint(text[i+1:i+4], 10, 8); err == nil {
+					out = append(out, byte(n))
+					i += 3
+					continue
+				}
+			}
+			i++
+		}
+		out = append(out, text[i])
+	}
+	return string(out)
+}
+
+// NearbyHost is a host that says it is on the local network. Anyone there can
+// say anything: nothing in it is proof of which computer it is.
+type NearbyHost struct {
+	Name    string `json:"name"`
+	Hint    string `json:"hint"`    // the start of its certificate's fingerprint
+	Address string `json:"address"` // host:port
+}
+
+// BrowseHosts tells each host that answers on the local network, for as long
+// as timeout.
+func BrowseHosts(ctx context.Context, timeout time.Duration, each func(NearbyHost)) error {
+	if demo := demoNetwork(); demo != "" {
+		return browseDemo(ctx, demo, each)
+	}
+	return browseEach(ctx, HostServiceType, timeout, func(entry *zeroconf.ServiceEntry) {
+		if found, ok := nearbyHost(entry); ok {
+			each(found)
+		}
+	})
+}
+
+func nearbyHost(entry *zeroconf.ServiceEntry) (NearbyHost, bool) {
+	found := NearbyHost{Name: unescape(entry.Instance)}
+	for _, text := range entry.Text {
+		if hint, ok := strings.CutPrefix(text, "fp="); ok {
+			found.Hint = hint
+		}
+		if name, ok := strings.CutPrefix(text, nameKey); ok {
+			found.Name = unescape(name)
+		}
+	}
+	if raw, err := hex.DecodeString(found.Hint); err != nil || len(raw) != 8 || strings.ToLower(found.Hint) != found.Hint {
+		return found, false
+	}
+	if len(entry.AddrIPv4) == 0 || entry.Port < 1 || entry.Port > 65535 {
+		return found, false
+	}
+	found.Address = net.JoinHostPort(entry.AddrIPv4[0].String(), strconv.Itoa(entry.Port))
+	return found, true
 }
 
 // fingerprintHint is enough of the certificate's fingerprint to tell hosts
@@ -50,6 +141,9 @@ func fingerprintHint(fingerprint string) string {
 // certificate, and returns its host:port, or "" when it is not there. The
 // answer is only an address to try: anyone can advertise the same hint.
 func FindHost(ctx context.Context, fingerprint string, timeout time.Duration) (string, error) {
+	if demoNetwork() != "" {
+		return "", nil
+	}
 	found, err := browse(ctx, HostServiceType, timeout)
 	for _, entry := range found {
 		if slices.Contains(entry.Text, fingerprintHint(fingerprint)) && len(entry.AddrIPv4) > 0 {
@@ -141,36 +235,40 @@ func WaitDiscovery(ctx context.Context, timeout time.Duration) ([]*zeroconf.Serv
 	return browse(ctx, ServiceType, timeout)
 }
 
-func browse(ctx context.Context, service string, timeout time.Duration) ([]*zeroconf.ServiceEntry, error) {
+func browse(ctx context.Context, service string, timeout time.Duration) (found []*zeroconf.ServiceEntry, err error) {
+	err = browseEach(ctx, service, timeout, func(entry *zeroconf.ServiceEntry) { found = append(found, entry) })
+	return found, err
+}
+
+func browseEach(ctx context.Context, service string, timeout time.Duration, each func(*zeroconf.ServiceEntry)) error {
 	resolver, err := zeroconf.NewResolver(nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	entries := make(chan *zeroconf.ServiceEntry, 8)
-	var found []*zeroconf.ServiceEntry
 	browseCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := resolver.Browse(browseCtx, service, "local.", entries); err != nil {
-		return found, err
+		return err
 	}
 	for {
 		select {
 		case entry, ok := <-entries:
 			if !ok {
-				return found, nil
+				return nil
 			}
-			found = append(found, entry)
+			each(entry)
 		case <-browseCtx.Done():
 			// Drain entries already delivered before the cancellation boundary.
 			for {
 				select {
 				case entry, ok := <-entries:
 					if !ok {
-						return found, nil
+						return nil
 					}
-					found = append(found, entry)
+					each(entry)
 				default:
-					return found, nil
+					return nil
 				}
 			}
 		}

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -65,6 +66,12 @@ type Status struct {
 	// Code is the last code made that has not been used. It may have expired.
 	Code    *Code    `json:"code,omitempty"`
 	Devices []Device `json:"devices"`
+	// Request is a device that asks to be added, for a person to compare its
+	// digits and answer: Host.Answer.
+	Request *host.Request `json:"request,omitempty"`
+	// Nearby says that devices on the same network find this computer by
+	// themselves, and can ask. Without it they need the address and a code.
+	Nearby bool `json:"nearby"`
 	// ShellKeys are the API keys that this program was given by its shell and
 	// the host was not, by name. Conversations from other devices do not have
 	// them: a login service gets nothing that a shell sets.
@@ -523,6 +530,60 @@ func (h *Host) Code(ctx context.Context, fresh bool) (Code, error) {
 	return code, err
 }
 
+// attendAgain is how soon a screen tells a host that has started again that it
+// is there.
+const attendAgain = 500 * time.Millisecond
+
+// Attend has the host take requests from devices to be added, until ctx ends:
+// a screen that shows Status.Request is open in this program. The host knows
+// by a connection that ends with the program, however that ends.
+func (h *Host) Attend(ctx context.Context) {
+	for ctx.Err() == nil {
+		if response, err := h.request(ctx, "GET", "/attend", nil); err == nil {
+			_, _ = io.Copy(io.Discard, response.Body)
+			_ = response.Body.Close()
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(attendAgain):
+		}
+	}
+}
+
+// Answer allows or refuses the device that asks. Only call it for someone at
+// this computer who compared the digits. Allowing is what adds the device, and
+// it can then do anything the user can do here. The error is why it was not
+// added: host.ErrNotAsking when it had given up.
+func (h *Host) Answer(ctx context.Context, request string, allow bool) error {
+	var got answered
+	err := h.ask(ctx, "POST", "/answer", answerRequest{request, allow}, &got)
+	switch {
+	case errors.Is(err, localsocket.ErrNobody):
+		return ErrOff
+	case err == nil && got.Problem == host.ErrNotAsking.Error():
+		return host.ErrNotAsking
+	case err == nil && got.Problem != "":
+		return errors.New(got.Problem)
+	}
+	return err
+}
+
+// Disconnect closes the windows of a device and leaves it allowed. They do not
+// connect again by themselves, and its conversations wait as they do when it
+// leaves them. closed is how many conversations had a window.
+func (h *Host) Disconnect(ctx context.Context, id string) (closed int, err error) {
+	var got disconnected
+	err = h.ask(ctx, "POST", "/disconnect", disconnectRequest{id}, &got)
+	if errors.Is(err, localsocket.ErrNobody) {
+		err = ErrOff
+	}
+	return got.Conversations, err
+}
+
+// ErrOlder is a host that was started by an older version, and has not
+// restarted yet.
+var ErrOlder = errors.New("an older version of Obey Voice still lets the devices connect. It restarts into this one once no conversation is open")
+
 // Allow lets a paired device do anything the user can do at this computer,
 // commands included. Only call it for someone at this computer who asked to.
 func (h *Host) Allow(id string) error { return netapi.PermitFull.Set(h.dir, id, true) }
@@ -659,6 +720,31 @@ func (h *Host) OnPort(port int) error {
 	}
 	settings.Port = port
 	return h.SaveSettings(settings)
+}
+
+// InUse is how Status is said in a word or two, beside the way to its screen.
+func (s Status) InUse() string {
+	switch {
+	case !s.Supported && !s.On:
+		return ""
+	case !s.On:
+		return "Off"
+	}
+	var names []string
+	for _, d := range s.Devices {
+		if d.Connected {
+			names = append(names, d.Name)
+		}
+	}
+	switch {
+	case s.Request != nil:
+		return "On · " + s.Request.Name + " asks"
+	case len(names) == 0:
+		return "On"
+	case len(names) == 1:
+		return "On · " + names[0] + " connected"
+	}
+	return fmt.Sprintf("On · %s and %d more connected", names[0], len(names)-1)
 }
 
 // Waiting are the devices that are paired and not allowed yet.

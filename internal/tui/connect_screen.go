@@ -37,6 +37,12 @@ type connectModel struct {
 	busy          string
 	cancelBusy    context.CancelFunc
 	typeOnly      bool
+	nearby        <-chan connect.Search
+	search        connect.Search
+	asked         *connect.Asked // waits for the person at the other computer
+	allowed       string         // the computer that has just allowed this one
+	byCode        bool           // the address and code are shown
+	touched       bool           // the person has chosen or moved
 	note          string
 	noteErr       bool
 }
@@ -69,6 +75,7 @@ type (
 	}
 	computerPairedMsg struct {
 		ctx      context.Context
+		given    context.Context // ends when the person gives up
 		computer connect.Computer
 		err      error
 	}
@@ -113,6 +120,7 @@ func newConnectScreen(ctx context.Context, computers OtherComputers, cfg *config
 	}
 	m := connectModel{computers: computers, cfg: cfg, save: save, looks: make(map[string]computerLook), turn: make(map[string]int)}
 	m.ctx, m.stop = context.WithCancel(ctx)
+	m.nearby = computers.Nearby(m.ctx)
 	for i, placeholder := range []string{"desk.local or 192.168.1.20", "482913-XXXX-XXXX-XXXX-XXXX", ""} {
 		m.form[i] = textinput.New()
 		m.form[i].Prompt = ""
@@ -220,6 +228,10 @@ func (m connectModel) Update(msg tea.Msg) (connectModel, tea.Cmd) {
 			return m, nil
 		}
 		return m.onPaired(msg)
+	case nearbyMsg:
+		return m.onNearby(msg)
+	case computerAskedMsg:
+		return m.onAsked(msg)
 	case tea.KeyMsg:
 		return m.onKey(msg)
 	}
@@ -252,7 +264,10 @@ func (m connectModel) onList(msg computersMsg) (connectModel, tea.Cmd) {
 		}
 	}
 	if first && m.at == "" {
-		m.at = fieldKey(fieldAddress)
+		m.at = connectByCode
+		if found := m.found(); len(found) > 0 {
+			m.at = connectNear + found[0].ID
+		}
 		if len(m.known) > 0 {
 			m.at = hostDevice + m.known[0].ID
 		}
@@ -266,9 +281,10 @@ func (m connectModel) onList(msg computersMsg) (connectModel, tea.Cmd) {
 }
 
 func (m connectModel) onLook(msg computerLookedMsg) (connectModel, tea.Cmd) {
-	waited := m.looks[msg.id].kind() == connect.NotAllowed
+	waited := m.looks[msg.id].kind() == connect.NotAllowed || m.allowed == msg.id
 	m.looks[msg.id] = msg.computerLook
 	if waited && msg.err == nil {
+		m.allowed = ""
 		m.say(plainName(msg.there.Computer.Name)+" allows this device", false)
 		if m.at == hostDevice+msg.id {
 			m.open = msg.id
@@ -280,13 +296,17 @@ func (m connectModel) onLook(msg computerLookedMsg) (connectModel, tea.Cmd) {
 }
 
 func (m connectModel) onPaired(msg computerPairedMsg) (connectModel, tea.Cmd) {
-	m.done()
-	if msg.err != nil {
-		if !errors.Is(msg.err, context.Canceled) {
-			m.say(problemText(msg.err), true)
-		}
+	if msg.given.Err() != nil {
 		return m, nil
 	}
+	if msg.err != nil {
+		return m.notAdded(msg.err)
+	}
+	if m.asked != nil {
+		m.allowed = msg.computer.ID
+	}
+	m.done()
+	m.byCode = false
 	m.form[fieldAddress].SetValue("")
 	m.form[fieldCode].SetValue("")
 	m.known = append(slices.DeleteFunc(slices.Clone(m.known), func(c connect.Computer) bool { return c.ID == msg.computer.ID }), msg.computer)
@@ -296,7 +316,7 @@ func (m connectModel) onPaired(msg computerPairedMsg) (connectModel, tea.Cmd) {
 }
 
 func (m *connectModel) done() {
-	m.busy = ""
+	m.busy, m.asked = "", nil
 	if m.cancelBusy != nil {
 		m.cancelBusy()
 		m.cancelBusy = nil
@@ -304,6 +324,12 @@ func (m *connectModel) done() {
 }
 
 func (m connectModel) onKey(msg tea.KeyMsg) (connectModel, tea.Cmd) {
+	m.touched = true
+	if msg.Paste {
+		if m, cmd, ok := m.takeCommand(string(msg.Runes)); ok {
+			return m, cmd
+		}
+	}
 	if step := setupStep(msg, m.typing()); step != 0 {
 		m.at = moveSetup(m.rows(), m.at, step)
 		m.say("", false)
@@ -313,6 +339,7 @@ func (m connectModel) onKey(msg tea.KeyMsg) (connectModel, tea.Cmd) {
 	case "esc":
 		if m.busy != "" {
 			m.done()
+			m.settle()
 			return m, nil
 		}
 		return m, hostBack
@@ -354,6 +381,9 @@ func (m connectModel) choose() (connectModel, tea.Cmd) {
 		m.done()
 		m.at = setupRowBack
 		return m, nil
+	case connectByCode:
+		m.byCode, m.at = true, fieldKey(fieldAddress)
+		return m, m.focus()
 	case connectRowSound:
 		m.typeOnly = !m.typeOnly
 		return m, nil
@@ -362,6 +392,15 @@ func (m connectModel) choose() (connectModel, tea.Cmd) {
 	}
 	if m.busy != "" {
 		return m, nil
+	}
+	if m.at == fieldKey(fieldName) {
+		m.at = moveSetup(m.rows(), m.at, 1)
+		return m, m.focus()
+	}
+	for _, n := range m.found() {
+		if m.at == connectNear+n.ID {
+			return m.ask(n)
+		}
 	}
 	if m.at == connectRowPair || strings.HasPrefix(m.at, connectField) {
 		address, code := strings.TrimSpace(m.form[fieldAddress].Value()), strings.TrimSpace(m.form[fieldCode].Value())
@@ -432,14 +471,10 @@ func (m connectModel) begin(what string) (connectModel, context.Context) {
 
 func (m connectModel) pair(address, code string) (connectModel, tea.Cmd) {
 	m, ctx := m.begin("Pairing…")
-	computers, own := m.computers, m.ctx
-	device := strings.TrimSpace(m.form[fieldName].Value())
-	if device == "" {
-		device = computers.DeviceName()
-	}
+	computers, own, device := m.computers, m.ctx, m.device()
 	return m, func() tea.Msg {
 		computer, err := computers.Pair(ctx, address, code, device)
-		return computerPairedMsg{own, computer, err}
+		return computerPairedMsg{own, ctx, computer, err}
 	}
 }
 
@@ -497,24 +532,27 @@ func (m connectModel) rows() []setupRow {
 	if !m.listed {
 		return append(rows, setupText("Looking…"), setupRow{key: setupRowBack, label: "Back"})
 	}
+	if m.asked != nil {
+		return append(m.askedRows(), setupRow{key: setupRowBack, label: "Back"})
+	}
 	if len(m.known) > 0 {
 		rows = append(rows, setupHeading("Computers"))
 	}
 	for _, c := range m.known {
 		rows = append(rows, m.computerRows(c)...)
 	}
-	rows = append(rows, setupHeading("Add a computer"), setupText("On that computer choose Use on another device. It shows an address and a code."))
-	for i, label := range []string{"Address", "Code", "Call this device"} {
-		hint := ""
-		if i == fieldAddress {
-			hint = "The line that Copy address and code gives can be pasted here whole."
-		}
-		rows = append(rows, setupRow{key: connectField + string(rune('0'+i)), label: label, input: &m.form[i], hint: hint})
+	rows = append(rows, m.nearbyRows()...)
+	if m.byCode {
+		rows = append(rows, setupHeading("Use an address and code"),
+			setupText("On that computer choose Use on another device, then Use an address and code instead."),
+			setupRow{key: fieldKey(fieldAddress), label: "Address", input: &m.form[fieldAddress], hint: "The line that Copy address and code gives can be pasted here whole."},
+			setupRow{key: fieldKey(fieldCode), label: "Code", input: &m.form[fieldCode]},
+			setupRow{key: connectRowPair, label: "Pair"})
 	}
-	rows = append(rows, setupRow{key: connectRowPair, label: "Pair"})
 	if m.busy != "" {
 		rows = append(rows, setupRow{key: connectRowStop, label: "Stop", value: m.busy, mark: warningStyle})
 	}
+	rows = append(rows, setupRow{}, setupRow{key: fieldKey(fieldName), label: "Call this device", input: &m.form[fieldName], hint: "What the other computer calls it."})
 	sound, soundMark := setupOnOff(!m.typeOnly)
 	echo, echoMark := setupOnOff(m.echoRemoved())
 	return append(rows, setupHeading("Sound on this computer"),
@@ -565,7 +603,7 @@ func (m connectModel) computerRows(c connect.Computer) []setupRow {
 		rows = append(rows, m.thereRows(c, look.there)...)
 	}
 	return append(rows, setupRow{key: connectForget + c.ID, label: "Forget this computer", indent: 1,
-		hint: "Using it again takes a new code."})
+		hint: "To use it again, add it again."})
 }
 
 func (m connectModel) thereRows(c connect.Computer, there connect.There) []setupRow {

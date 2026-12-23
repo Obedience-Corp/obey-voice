@@ -65,6 +65,11 @@ type conversation struct {
 	mu    sync.Mutex
 	links map[context.Context]context.CancelCauseFunc
 	cut   error
+	// disconnected is a person here having closed the windows, until the
+	// person at the device goes back. refused is when a window that was
+	// reconnecting was first told so.
+	disconnected bool
+	refused      time.Time
 }
 
 // begin starts a conversation's process and waits until it answers.
@@ -126,6 +131,48 @@ func (c *conversation) sever(why error) (first bool) {
 	return true
 }
 
+var errDisconnected = errors.New("this device was disconnected")
+
+// disconnect cuts the links there are and refuses those that windows make by
+// themselves. cut is false when there was none.
+func (c *conversation) disconnect() (cut bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.disconnected, c.refused = true, time.Time{}
+	for _, cancel := range c.links {
+		cancel(errDisconnected)
+	}
+	return len(c.links) > 0
+}
+
+// reopen is the person at the device having gone back.
+func (c *conversation) reopen() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.disconnected = false
+}
+
+// olderReturns is how long the windows of a device are told that they were
+// disconnected, from the first that hears it. An older device gives up then,
+// and does not say when the person goes back: it is let in after this.
+const olderReturns = 15 * time.Second
+
+// closedHere says whether to refuse a link because of disconnect.
+func (c *conversation) closedHere() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case !c.disconnected:
+		return false
+	case c.refused.IsZero():
+		c.refused = time.Now()
+	case time.Since(c.refused) > olderReturns:
+		c.disconnected = false
+		return false
+	}
+	return true
+}
+
 // end has the conversation save and end, and waits until it has. Links it
 // still has carry its goodbye.
 func (c *conversation) end() {
@@ -154,6 +201,9 @@ func (c *conversation) link(ctx context.Context) (context.Context, func()) {
 	defer c.mu.Unlock()
 	if c.cut != nil {
 		cancel(c.cut)
+	}
+	if c.disconnected {
+		cancel(errDisconnected)
 	}
 	c.links[ctx] = cancel
 	return ctx, func() {

@@ -46,11 +46,27 @@ type desk struct {
 	creds   *netapi.Credentials
 	address string
 	stop    func()
+
+	requests *host.Requests
+}
+
+func (d *desk) request(t *testing.T) host.Request {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if now := d.requests.Now(); now != nil {
+			return *now
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no request is shown")
+		}
+	}
 }
 
 func (d *desk) serve(t *testing.T, bind string) {
 	t.Helper()
+	d.requests = host.NewRequests()
 	server := host.New(host.Options{
+		Requests:    d.requests,
 		Credentials: d.creds, Name: "desk", Program: "obey-voice",
 		Claims:  host.Claims{Dir: filepath.Join(d.creds.Dir, "open")},
 		Command: func(s host.Spec) *exec.Cmd { return exec.Command(os.Args[0], "conversation", s.Socket) },
@@ -113,6 +129,7 @@ func (d *desk) allow(t *testing.T, on bool) {
 func computers(t *testing.T) *Computers {
 	c := New(t.TempDir())
 	c.find = func(context.Context, string) string { return "" }
+	c.browse = func(ctx context.Context, _ func(netapi.NearbyHost)) error { <-ctx.Done(); return nil }
 	return c
 }
 

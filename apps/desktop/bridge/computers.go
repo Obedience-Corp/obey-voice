@@ -232,6 +232,34 @@ func (h *host) elsewhere(ctx context.Context, r request, o *output) (handled boo
 			})
 		}
 		o.reply(r, nil, nil)
+	case "nearby_watch":
+		h.nearbyWatch.stop()
+		if r.Enabled {
+			h.nearbyWatch.start(ctx, func(ctx context.Context) {
+				for search := range computers.Nearby(ctx) {
+					o.event("nearby", search)
+				}
+			})
+		}
+		o.reply(r, nil, nil)
+	case "computer_ask":
+		h.jobs.run(ctx, o, r, func(ctx context.Context) (any, error) {
+			name := strings.TrimSpace(r.Text)
+			if name == "" {
+				name = computers.DeviceName()
+			}
+			var to connect.Computer
+			asked, err := computers.Ask(ctx, r.ComputerID, name)
+			if err == nil {
+				o.event("asked", map[string]any{"request": r.ID, "name": asked.Name, "digits": asked.Digits})
+				to, err = asked.Wait(ctx)
+			}
+			if why, ok := errors.AsType[*connect.Error](err); ok && ctx.Err() == nil {
+				// Not a failure to dismiss: the screen says it where it asked.
+				return map[string]any{"refused": why}, nil
+			}
+			return to, err
+		})
 	case "computer_pair":
 		h.jobs.run(ctx, o, r, func(ctx context.Context) (any, error) {
 			address, code := connect.ParsePairing(r.Address + " " + r.Code)

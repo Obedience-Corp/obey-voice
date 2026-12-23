@@ -17,20 +17,19 @@ microphone and speaker. `--text` is typing only, and opens no microphone. See
 
 In the app, on the computer that does the work (macOS or Linux):
 
-1. Choose **Use on another device**, and turn on **Let my other devices
-   connect**. It goes on after you close the app, while the computer is awake. **Start when I log in** is
-   beside it.
-2. The screen shows an address and a code. **Copy address and code** copies
-   both as one line.
+1. Choose **Use on another device**, turn on **Let my other devices connect**,
+   and keep that screen open.
 
-On the other computer, which needs Obey Voice but no models:
+On the other computer, on the same network, which needs Obey Voice but no
+models:
 
-3. Choose **Connect to another computer** and enter the two, or paste the line
-   as the address.
+2. Choose **Connect to another computer**. The first one is listed by its name.
+   Choose it.
 
-Back on the first computer:
+Both screens now show the same six digits:
 
-4. The device appears by itself. Choose **Allow**.
+3. On the first computer, check that they are the same, and choose **Allow**.
+   If they are not, choose **Don't allow**: something is between the two.
 
 > A device that is allowed can do anything you can do at that computer,
 > including running commands and reading files. Allow only your own devices.
@@ -38,6 +37,15 @@ Back on the first computer:
 The other computer's screen goes on by itself. It lists each computer you can
 use, with a new conversation, the one you left open, and the saved ones.
 Leaving a conversation returns to the menu.
+
+**A computer that is not listed** is asleep, off, on another network, or has
+not turned on **Let my other devices connect**. Some networks also keep devices
+from finding each other, and macOS asks once whether a program may look on the
+local network (**System Settings**, **Privacy & Security**, **Local Network**).
+There is always the other way: **Use an address and code instead** on the first
+computer shows both, with **Copy address and code** for one line to paste.
+**Not listed? Use an address and code** on the other takes them. A device added
+with a code then has to be allowed.
 
 ## From a terminal
 
@@ -48,6 +56,7 @@ obey-voice host on            # Let devices connect, with no window open
 obey-voice host login on      # Start when you log in
 obey-voice host code          # The command that pairs one device, once
 obey-voice host status        # Is it on, where, and who is connected
+obey-voice host disconnect ID # Close a device's windows. It stays allowed
 obey-voice host off           # Stop. Every conversation is saved
 ```
 
@@ -82,9 +91,9 @@ these print JSON for a program with `--json`.
 ## In the desktop app
 
 The [desktop app](../apps/desktop/README.md) does all of this without a command.
-**Use on another device** turns it on, shows the address and code, and lists
-every device to allow or remove. It goes on after the app closes. **Other
-computers** pairs with a computer and opens its conversations in the app's own
+**Use on another device** turns it on, shows a device that asks with its six
+digits, and lists every device to disconnect, stop allowing or remove. **Other
+computers** finds a computer, asks it, and opens its conversations in the app's own
 Conversation screen. There, **Leave** is closing the window and **End and save**
 is quitting, in the table below. Both apps and the commands share one list of
 devices and one of computers.
@@ -93,7 +102,10 @@ devices and one of computers.
 
 What **Let my other devices connect** starts is a service of your user: a
 LaunchAgent on macOS, and a systemd user service on Linux. On Linux without
-systemd it is a plain process, and cannot start at login.
+systemd it is a plain process, and cannot start at login. Closing the app does
+not stop it. The start menu and the desktop app's Home say how it is beside **Use
+on another device**: **Off**, **On**, or **On** with the device that is
+connected.
 
 - **The computer has to be awake.** One that is asleep answers no device, and a
   laptop with its lid shut usually sleeps. While a device is connected to a
@@ -128,6 +140,7 @@ systemd it is a plain process, and cannot start at login.
 | You quit, as in the terminal app | Ends, and is saved on the computer |
 | The network drops | Goes on. The window says **Reconnecting** and returns to it by itself |
 | You close the window, or press `Ctrl+\` | Waits ten minutes. `connect` returns to it, `--new` starts another |
+| Someone chooses **Disconnect** at the computer | Waits ten minutes, as above. The window closes, and does not return by itself |
 | Nobody returns for ten minutes | Ends and is saved, once no job is running |
 | `host` is stopped or turned off | Ends and is saved, and the window says so |
 
@@ -145,8 +158,14 @@ paste or drop come from it.
 obey-voice host devices             # Paired devices, and which are allowed
 obey-voice host devices grant ID    # Allow a device
 obey-voice host devices revoke ID   # Stop allowing it
-obey-voice host devices remove ID   # Forget it: it has to pair again
+obey-voice host devices remove ID   # Forget it: it has to be added again
+obey-voice host disconnect DEVICE   # Close its windows now, by ID or name
 ```
+
+**Disconnect** is for now, and takes nothing away. The device's windows close,
+and none comes back by itself. What it had open waits ten minutes, and it can
+connect again whenever the person at it chooses to. A device with an older
+version cannot say that a person chose, so it has to wait 15 seconds.
 
 The app has all of this in the same screen, with what each device is doing
 now. Taking access away closes that device's
@@ -162,10 +181,22 @@ address. An address that is not private is refused without `--allow-public`.
 If this computer has a firewall, it has to let port 7263 in.
 
 On the local network the host announces itself, so that a device finds it again
-when its address changes. `--no-mdns` turns that off.
+when its address changes, and a new one can choose it by name. `--no-mdns`
+turns that off: adding a device then takes an address and a code.
 
 ## Security
 
+- The six digits come from the certificate each computer sees, a random number
+  from each, and the device's name. The host commits to its number before it
+  learns the device's. Something between the two has to show a certificate of its
+  own, so the digits differ, but for a chance of one in a million for each
+  request, and a person sees every request.
+- The host takes such requests only while **Use on another device** is open on
+  its screen, one at a time and six in a minute. A request ends after two
+  minutes, or when the device stops asking. Nothing is stored or handed out
+  before **Allow**.
+- The names and addresses that computers announce on the network prove nothing.
+  Only the digits do.
 - All traffic is encrypted. The letters in the pairing code are the start of the
   fingerprint of the host's certificate. The device checks them before it sends
   the code, and remembers the certificate itself: it sends nothing to a computer
@@ -186,13 +217,21 @@ when its address changes. `--no-mdns` turns that off.
 | Request | Answer |
 |---|---|
 | `POST /v1/pair` `{code, device_name}` | `{token, id, name, host}` |
+| `GET /v1/ask` | A WebSocket: a request to be added |
 | `POST /v1/conversations` `{resume?, continue?, work_dir?, persona?, text?}` | `{id}` |
 | `GET /v1/conversations` | `{conversations: [{id, device, started, links, yours}]}` |
 | `GET /v1/saved` | `{saved: [{id, title, persona?, turns, updated, open_on?, yours?}]}`, the newest 200 |
 | `GET /v1/conversations/{id}/link` | A WebSocket |
+| `POST /v1/conversations/{id}/return` | `{}`. A person went back after **Disconnect** |
 
-All but the first need the device's token and its grant. A refusal is
+All but the first two need the device's token and its grant. A refusal is
 `{code, error, command?}`.
+
+A request to be added (`internal/host/requests.go`) is these messages: the host's
+`{commitment}`, the device's `{number, device_name}`, the host's `{number}`, and
+once a person has answered, the host's `{paired: {token, id, name, host}}` or
+`{refusal}`. The device ends it with `{received: true}`, without which the host
+forgets it again. An older host answers 404, and needs a code.
 
 A link is a plain pipe to the conversation's agent socket (`internal/agentlink`):
 each text message is one line of JSON, and the host does not read it. There can

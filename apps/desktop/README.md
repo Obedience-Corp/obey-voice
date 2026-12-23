@@ -111,8 +111,8 @@ just dist verify
 - **Workers:** inspect/cancel tasks, control delivery, enable workers, and edit tier assignments, limits, and spending policy with revision checks.
 - **Meeting:** record, pause, resume, annotate, bookmark, stop, review history, and file notes to a destination.
 - **Library / Create audiobook:** select a Calibre book or an input file, choose narration options, and monitor or cancel rendering.
-- **Use on another device:** let your other computers use Obey Voice on this one. Turn it on, enter the address and code on the other computer, and allow it here. It stays on after the app closes; **Start when I log in** keeps it on after a restart. Phones and browsers without Obey Voice have a separate web page, opened from here, which stops when you leave its screen.
-- **Other computers:** use Obey Voice on another computer from this window, with the microphone and speaker you are at. Start a conversation there, go back to one you left, or open a saved one.
+- **Use on another device:** let your other computers use Obey Voice on this one. Turn it on, choose this computer in Obey Voice on the other one, check that both show the same six digits, and choose **Allow**. An address and code work too. It runs in the background after the app closes, and Home says whether it is on and who is connected. **Disconnect** closes a device’s windows and leaves it allowed; **Start when I log in** keeps it on after a restart. Phones and browsers without Obey Voice have a separate web page, opened from here, which stops when you leave its screen.
+- **Other computers:** use Obey Voice on another computer from this window, with the microphone and speaker you are at. Those on the same network are listed by name. Start a conversation there, go back to one you left, or open a saved one.
 
 Managers retain the active conversation and pause voice admission. Leaving conversation/managers for another workflow saves and closes the chat. The launcher never opens the microphone.
 

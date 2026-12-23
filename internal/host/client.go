@@ -314,11 +314,7 @@ func Pair(ctx context.Context, address, code, device string) (Known, error) {
 	if answer.Token == "" || answer.ID == "" {
 		return Known{}, errors.New("the host did not answer as one")
 	}
-	known.Name, known.Token, known.DeviceID = deviceName(answer.Host), answer.Token, answer.ID
-	if known.Name == "" {
-		known.Name = address
-	}
-	return known, nil
+	return known.as(answer), nil
 }
 
 // Client talks to a host this device is paired with.
@@ -360,6 +356,16 @@ func (c *Client) Start(ctx context.Context, want StartRequest) (string, error) {
 	var answer started
 	err := call(ctx, c.server, c.host, http.MethodPost, "/v1/conversations", want, &answer)
 	return answer.ID, err
+}
+
+// Return says that the person here chose to go back to a conversation, which a
+// window that reconnects by itself does not. An older host needs no telling.
+func (c *Client) Return(ctx context.Context, conversation string) error {
+	err := call(ctx, c.server, c.host, http.MethodPost, "/v1/conversations/"+url.PathEscape(conversation)+"/return", nil, &struct{}{})
+	if refusal, ok := errors.AsType[*Refusal](err); ok && refusal.Status == http.StatusNotFound && refusal.Code == "" {
+		return nil
+	}
+	return err
 }
 
 // callWait covers a conversation's process starting.

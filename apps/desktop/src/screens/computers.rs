@@ -27,6 +27,7 @@ impl VoiceApp {
                     });
                     ui.add_space(12.);
                 }
+                self.asked_card(ui);
                 let Some(list) = self.others.list.clone() else {
                     ui.spinner();
                     return;
@@ -44,30 +45,14 @@ impl VoiceApp {
                     card(ui, |ui| self.sound_here(ui, list.echo_removal));
                     ui.add_space(12.);
                 }
-                if list.computers.is_empty() || self.others.pairing.is_some() {
-                    card(ui, |ui| {
-                        ui.strong(if list.computers.is_empty() {
-                            "Use Obey Voice on another of your computers"
-                        } else {
-                            "Add another computer"
-                        });
-                        self.pair_form(ui);
-                    });
-                } else {
-                    card(ui, |ui| {
-                        egui::CollapsingHeader::new("Add another computer")
-                            .default_open(!self.others.pair_error.is_empty())
-                            .show(ui, |ui| self.pair_form(ui));
-                    });
-                }
+                card(ui, |ui| self.nearby_card(ui));
             });
     }
 
-    fn pair_form(&mut self, ui: &mut egui::Ui) {
-        ui.label("Its conversations, personas, models and files are used, with the microphone and speaker of the computer you are at.");
+    pub(super) fn pair_form(&mut self, ui: &mut egui::Ui) {
         say(
             ui,
-            "There, open Obey Voice and choose Use on another device. It shows an address and a code.",
+            "On that computer choose Use on another device, then Use an address and code instead.",
         );
         let pairing = self.others.pairing;
         ui.add_enabled_ui(pairing.is_none(), |ui| {
@@ -78,11 +63,6 @@ impl VoiceApp {
                     &mut self.others.address,
                 ),
                 ("Code", "482913-XXXX-XXXX-XXXX-XXXX", &mut self.others.code),
-                (
-                    "What to call this device there",
-                    "",
-                    &mut self.others.device_name,
-                ),
             ] {
                 let label = ui.label(RichText::new(label).color(muted(ui)));
                 ui.add(
@@ -131,7 +111,7 @@ impl VoiceApp {
             });
         });
         if self.others.forgetting.as_ref() == Some(&known.computer.id) {
-            let text = "This computer forgets it, and needs a new code to connect again. Nothing saved there is deleted.";
+            let text = "This computer forgets it. To use it again, add it again. Nothing saved there is deleted.";
             if let Some(yes) = ask(ui, text, "Forget computer", "Keep") {
                 self.others.forgetting = None;
                 if yes {

@@ -9,17 +9,28 @@ use std::time::Instant;
 impl VoiceApp {
     /// The engine looks at these only for as long as a screen shows them.
     pub(super) fn watch_devices(&mut self, from: Screen, to: Screen) {
-        for (screen, method) in [
-            (Screen::Host, "host_watch"),
-            (Screen::Computers, "computers_watch"),
-        ] {
-            if (from == screen) != (to == screen) {
-                self.request(method, json!({"enabled": to == screen}), Purpose::Ignore);
+        let shown: [(&str, &[Screen]); 3] = [
+            ("host_watch", &[Screen::Host, Screen::Home]),
+            ("computers_watch", &[Screen::Computers]),
+            ("nearby_watch", &[Screen::Computers]),
+        ];
+        for (method, screens) in shown {
+            let to = screens.contains(&to);
+            if screens.contains(&from) != to {
+                self.request(method, json!({"enabled": to}), Purpose::Ignore);
             }
+        }
+        if to != Screen::Computers {
+            // Nobody sees the digits any more.
+            if let Some((id, _)) = self.others.asking.take() {
+                self.cancel_request(id);
+            }
+            self.others.asked = None;
         }
         if to == Screen::Host {
             self.hosting.asking = None;
             self.hosting.notice.clear();
+            self.hosting.adding = false;
         }
     }
 
@@ -31,7 +42,7 @@ impl VoiceApp {
         self.request(
             if on { "host_on" } else { "host_off" },
             json!({"port": port.unwrap_or(0)}),
-            Purpose::Host(HostChange::Turn(on)),
+            Purpose::Host(HostChange::Turn),
         );
     }
     /// `fresh` replaces a code that still works.
@@ -138,7 +149,7 @@ impl VoiceApp {
 
     pub(super) fn device_result(&mut self, purpose: Purpose, result: Result<Value, String>) {
         match purpose {
-            Purpose::Host(HostChange::Turn(on)) => {
+            Purpose::Host(HostChange::Turn) => {
                 self.hosting.turning = None;
                 match result {
                     Ok(v) => {
@@ -152,14 +163,15 @@ impl VoiceApp {
                             Some(n @ 2..) => format!("{n} conversations were ended and saved."),
                             _ => String::new(),
                         };
-                        // The next thing to do is adding the first device.
-                        let none = |s: &crate::devices::HostStatus| s.devices.is_empty();
-                        if on && self.hosting.status.as_ref().is_some_and(none) {
-                            self.host_code(false);
-                        }
                     }
                     Err(error) => self.error = Some(error),
                 }
+            }
+            Purpose::Host(HostChange::Said(text)) => {
+                self.hosting.notice = match result {
+                    Ok(_) => text,
+                    Err(error) => error,
+                };
             }
             Purpose::Host(_) => {
                 if let Err(error) = result {
@@ -172,6 +184,7 @@ impl VoiceApp {
                     Ok(computer) => {
                         self.others.address.clear();
                         self.others.code.clear();
+                        self.others.by_code = false;
                         self.status = format!("Paired with {}", string(&computer, "name"));
                     }
                     Err(error) if error == "Cancelled" => {}
@@ -208,7 +221,9 @@ impl VoiceApp {
 
     pub(super) fn device_event(&mut self, event: &str, data: &Value) {
         match event {
-            "host" => self.hosting.status = serde_json::from_value(data.clone()).ok(),
+            "host" => self.host_told(data),
+            "nearby" => self.others.nearby = serde_json::from_value(data.clone()).ok(),
+            "asked" => self.asked(data),
             "computers" => {
                 let list: KnownList = serde_json::from_value(data.clone()).unwrap_or_default();
                 if self.others.list.is_none() {
@@ -285,5 +300,6 @@ impl VoiceApp {
             ctx.copy_text(text);
         }
         self.pause_away();
+        self.attend();
     }
 }
