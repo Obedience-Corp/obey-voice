@@ -16,6 +16,8 @@ import (
 	"time"
 
 	engine "github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
+	"github.com/Obedience-Corp/obey-voice/internal/connect"
+	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
 )
@@ -35,6 +37,15 @@ type request struct {
 	TextOnly       bool                         `json:"text_only"`
 	Silent         bool                         `json:"silent"`
 	Resume         string                       `json:"resume"`
+
+	// For this computer as the host of others, and for the others.
+	Address      string `json:"address"`
+	Code         string `json:"code"`
+	Port         int    `json:"port"`
+	DeviceID     string `json:"device_id"`
+	ComputerID   string `json:"computer_id"`
+	Conversation string `json:"conversation"`
+	Target       uint64 `json:"target"` // of cancel, the request to end
 }
 type output struct {
 	mu  sync.Mutex
@@ -77,6 +88,15 @@ type host struct {
 	stateCancel  context.CancelFunc
 	stateDone    chan struct{}
 	meeting      *meetingHost
+
+	jobs           jobs
+	hostWatch      watch
+	computersWatch watch
+	away           *awaySlot
+	endings        endings
+	// control and computers replace the user's own in tests.
+	control   func() (*hostctl.Host, error)
+	computers *connect.Computers
 }
 
 func run(parent context.Context, input io.Reader, writer io.Writer) error {
@@ -84,6 +104,10 @@ func run(parent context.Context, input io.Reader, writer io.Writer) error {
 }
 
 func runWithCatalog(parent context.Context, input io.Reader, writer io.Writer, catalog func(context.Context, json.RawMessage) (any, error)) error {
+	return (&host{}).serve(parent, input, writer, catalog)
+}
+
+func (h *host) serve(parent context.Context, input io.Reader, writer io.Writer, catalog func(context.Context, json.RawMessage) (any, error)) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	o := &output{enc: json.NewEncoder(writer)}
@@ -113,12 +137,14 @@ func runWithCatalog(parent context.Context, input io.Reader, writer io.Writer, c
 		}
 		cancel()
 	}()
-	h := &host{}
 	defer h.close(o)
 	var catalogs sync.WaitGroup
 	defer func() {
 		cancel()
 		catalogs.Wait()
+		h.jobs.wg.Wait()
+		h.hostWatch.wait()
+		h.computersWatch.wait()
 	}()
 	o.event("ready", map[string]any{"protocol": 1})
 	for {
@@ -139,12 +165,21 @@ func runWithCatalog(parent context.Context, input io.Reader, writer io.Writer, c
 				})
 				continue
 			}
+			if r.Method == "cancel" {
+				h.jobs.cancel(r.Target)
+				o.reply(r, nil, nil)
+				continue
+			}
+			if h.hosting(ctx, r, o) || h.elsewhere(ctx, r, o) || h.awayRequest(ctx, r, o) {
+				continue
+			}
 			result, err := h.handle(ctx, r, o)
 			o.reply(r, result, err)
 		}
 	}
 }
 func (h *host) close(o *output) {
+	h.leaveAway()
 	h.stopPreview()
 	if h.preview != nil {
 		<-h.preview.done
@@ -168,6 +203,15 @@ func (h *host) close(o *output) {
 		h.meeting = nil
 	}
 }
+
+var errOccupied = errors.New("End the current conversation or meeting first")
+
+// occupied says whether there is a conversation or a meeting. There is one at
+// a time, here or elsewhere.
+func (h *host) occupied() bool {
+	return h.controller != nil || h.meeting != nil || h.away.open()
+}
+
 func (h *host) handle(ctx context.Context, r request, o *output) (any, error) {
 	switch r.Method {
 	case "persona_preview":
@@ -222,8 +266,8 @@ func (h *host) handle(ctx context.Context, r request, o *output) (any, error) {
 		return nil, session.DefaultStore().Delete(r.SessionID)
 	case "start":
 		h.stopPreview()
-		if h.controller != nil || h.meeting != nil {
-			return nil, errors.New("End the current conversation or meeting first")
+		if h.occupied() {
+			return nil, errOccupied
 		}
 		rt, err := engine.BuildDesktopConversation(ctx, engine.DesktopOptions{SessionID: r.SessionID, PersonaID: r.PersonaID, TextOnly: r.TextOnly, Silent: r.Silent}, func(s string) { o.event("progress", s) })
 		if err != nil {
@@ -235,46 +279,17 @@ func (h *host) handle(ctx context.Context, r request, o *output) (any, error) {
 		}
 		configureRecordingFixture(rt)
 		configureOutputFixture(rt)
-		// The consumer owns the latest full snapshot; slow UI output cannot stall
-		// the TUI state machine, microphone, or model event bus.
-		states := make(chan engine.DesktopState, 1)
-		stateCtx, stateCancel := context.WithCancel(ctx)
-		h.stateCancel = stateCancel
-		stateDone := make(chan struct{})
-		h.stateDone = stateDone
-		go func() {
-			defer close(stateDone)
-			for {
-				select {
-				case s := <-states:
-					o.event("state", s)
-				case <-stateCtx.Done():
-					return
-				}
-			}
-		}()
-		h.controller = engine.StartDesktopController(ctx, rt, func(s engine.DesktopState) {
-			select {
-			case states <- s:
-			default:
-				select {
-				case <-states:
-				default:
-				}
-				select {
-				case states <- s:
-				default:
-				}
-			}
-		})
+		publish, cancel, done := latestState(ctx, o)
+		h.stateCancel, h.stateDone = cancel, done
+		h.controller = engine.StartDesktopController(ctx, rt, publish)
 		return map[string]any{"session_id": rt.SessionID}, nil
 	case "stop":
 		h.close(o)
 		return nil, nil
 	case "meeting_start":
 		h.stopPreview()
-		if h.controller != nil || h.meeting != nil {
-			return nil, errors.New("End the current conversation or meeting first")
+		if h.occupied() {
+			return nil, errOccupied
 		}
 		m, err := startMeeting(ctx, r, o)
 		if err != nil {
@@ -301,6 +316,39 @@ func (h *host) handle(ctx context.Context, r request, o *output) (any, error) {
 		h.controller.Send(engine.DesktopAction{Kind: r.Method, Text: r.Text, Enabled: r.Enabled, Paths: r.Paths, Image: r.Image})
 		return nil, nil
 	}
+}
+
+// latestState sends the newest snapshot. The consumer owns it; slow UI output
+// cannot stall the TUI state machine, microphone, or model event bus.
+func latestState(ctx context.Context, o *output) (publish func(engine.DesktopState), cancel context.CancelFunc, done chan struct{}) {
+	states := make(chan engine.DesktopState, 1)
+	ctx, cancel = context.WithCancel(ctx)
+	done = make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case s := <-states:
+				o.event("state", s)
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return func(s engine.DesktopState) {
+		select {
+		case states <- s:
+		default:
+			select {
+			case <-states:
+			default:
+			}
+			select {
+			case states <- s:
+			default:
+			}
+		}
+	}, cancel, done
 }
 
 type meetingHost struct {

@@ -12,16 +12,21 @@ impl VoiceApp {
         if self.starting {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(&self.status);
+                ui.add(egui::Label::new(&self.status).truncate());
             });
-            ui.label("Models load when you start a conversation.");
+            if self.away.is_some() {
+                self.away_opening(ui);
+            } else {
+                ui.label("Models load when you start a conversation.");
+            }
             return;
         }
         if !self.active {
             ui.label("Start or resume a conversation from Home.");
             return;
         }
-        if !self.state.work_dir.is_empty() {
+        self.away_bar(ui);
+        if self.away.is_none() && !self.state.work_dir.is_empty() {
             ui.label(format!(
                 "Directory: {} ({})",
                 self.state.work_dir, self.state.work_dir_source
@@ -33,7 +38,7 @@ impl VoiceApp {
             if self.state.audio_mode == "native" {
                 ui.label("Native audio · experimental").on_hover_text(format!("{} controls · transcription {}. Responses can be inaccurate or claim actions that did not occur.", self.state.audio_controls, self.state.audio_transcript));
             }
-            if self.state.audio_mode == "standard" {
+            if self.state.audio_mode == "standard" && self.away.is_none() {
                 ui.label("Standard audio");
             }
             if let Some(label) = self.state.brain_label() {
@@ -41,56 +46,75 @@ impl VoiceApp {
                     "Active persona's brain. Default means the provider chooses its model.",
                 );
             }
-            ui.label(
-                RichText::new(&self.state.session_id)
-                    .small()
-                    .color(muted(ui)),
-            );
-            ui.separator();
+            if self.away.is_none() {
+                ui.label(
+                    RichText::new(&self.state.session_id)
+                        .small()
+                        .color(muted(ui)),
+                );
+                ui.separator();
+            }
             ui.selectable_value(&mut self.activity, false, "Chat");
             ui.selectable_value(&mut self.activity, true, "Activity");
             ui.checkbox(&mut self.show_think, "Show thinking");
         });
+        // The recording is kept where the conversation is.
+        let record = if self.away.is_some() {
+            "Record"
+        } else {
+            "Record talk"
+        };
+        let reachable = self.reachable();
+        // When only typing, neither the microphone nor the speaker is here.
+        let sound = self.away.as_ref().is_none_or(|away| away.sound);
         ui.horizontal_wrapped(|ui| {
-            let mic = if self.state.mic {
-                "Pause microphone"
-            } else {
-                "Resume microphone"
+            if !reachable {
+                ui.disable();
+            }
+            // Short where the row would otherwise become two.
+            let mic = match (self.state.mic, ui.available_width() < 560.) {
+                (true, true) => "Pause mic",
+                (false, true) => "Resume mic",
+                (true, false) => "Pause microphone",
+                (false, false) => "Resume microphone",
             };
-            if ui
-                .add_enabled(self.state.voice_available, egui::Button::new(mic))
-                .clicked()
+            if sound
+                && ui
+                    .add_enabled(self.state.voice_available, egui::Button::new(mic))
+                    .clicked()
             {
                 self.action("mic", "", !self.state.mic);
             }
-            if ui
-                .add_enabled(
-                    self.state.output_available,
-                    egui::Button::new(if !self.state.output_available {
-                        "Spoken replies off"
-                    } else if self.state.muted {
-                        "Unmute voice"
-                    } else {
-                        "Mute voice"
-                    }),
-                )
-                .clicked()
+            if sound
+                && ui
+                    .add_enabled(
+                        self.state.output_available,
+                        egui::Button::new(if !self.state.output_available {
+                            "Spoken replies off"
+                        } else if self.state.muted {
+                            "Unmute voice"
+                        } else {
+                            "Mute voice"
+                        }),
+                    )
+                    .clicked()
             {
                 self.action("audio", "", self.state.muted);
             }
             if ui.button("Interrupt").clicked() {
                 self.action("interrupt", "", false);
             }
-            if ui
-                .button(
-                    if self.state.recording == "off" || self.state.recording.is_empty() {
-                        "Record talk"
-                    } else {
-                        "Stop recording"
-                    },
-                )
-                .clicked()
-            {
+            let mut recording = ui.button(
+                if self.state.recording == "off" || self.state.recording.is_empty() {
+                    record
+                } else {
+                    "Stop recording"
+                },
+            );
+            if let Some(name) = self.away_name() {
+                recording = recording.on_hover_text(format!("The recording is kept on {name}"));
+            }
+            if recording.clicked() {
                 self.action(
                     "text",
                     if self.state.recording == "off" || self.state.recording.is_empty() {
@@ -106,23 +130,26 @@ impl VoiceApp {
             }
         });
         ui.horizontal(|ui| {
-            ui.add(
-                egui::ProgressBar::new(self.state.input_level.clamp(0., 1.))
-                    .desired_width(110.)
-                    .text("Mic"),
-            );
-            ui.add(
-                egui::ProgressBar::new(self.state.output_level.clamp(0., 1.))
-                    .desired_width(110.)
-                    .text("Voice"),
-            );
-            ui.label(
-                RichText::new(&self.state.status).color(if self.state.error {
-                    Color32::from_rgb(177, 57, 73)
-                } else {
-                    muted(ui)
-                }),
-            );
+            let levels = [
+                (self.state.input_level, "Mic"),
+                (self.state.output_level, "Voice"),
+            ];
+            for (level, name) in levels.into_iter().filter(|_| sound) {
+                ui.add(
+                    egui::ProgressBar::new(level.clamp(0., 1.))
+                        .desired_width(110.)
+                        .text(name),
+                );
+            }
+            let status = match self.state.status.as_str() {
+                "Listening" if !sound => "Ready",
+                status => status,
+            };
+            ui.label(RichText::new(status).color(if self.state.error {
+                Color32::from_rgb(177, 57, 73)
+            } else {
+                muted(ui)
+            }));
         });
         self.audio_output_controls(ui);
         self.media_paste(ui);
@@ -283,7 +310,11 @@ impl VoiceApp {
             ui.horizontal_wrapped(|ui| {
                 for command in [
                     "/help",
-                    "/settings",
+                    if self.away.is_none() {
+                        "/settings"
+                    } else {
+                        "/session"
+                    },
                     "/personas",
                     "/workers",
                     "/work",
@@ -292,7 +323,11 @@ impl VoiceApp {
                     "/speakers",
                     "/compact",
                     "/copy",
-                    "/menu",
+                    if self.away.is_none() {
+                        "/menu"
+                    } else {
+                        "/timers"
+                    },
                 ] {
                     if command.starts_with(&self.composer) && ui.small_button(command).clicked() {
                         self.composer = command.into();
@@ -327,7 +362,9 @@ impl VoiceApp {
         );
         ui.horizontal(|ui| {
             let talk = ui.add_enabled(
-                self.state.voice_available,
+                self.state.voice_available
+                    && reachable
+                    && self.away.as_ref().is_none_or(|away| away.sound),
                 egui::Button::new(if self.talk_held {
                     "Release to send"
                 } else {
@@ -352,6 +389,7 @@ impl VoiceApp {
                 if ui
                     .add_enabled(
                         (!self.composer.trim().is_empty() || !self.state.attachments.is_empty())
+                            && reachable
                             && self.media.jobs == 0
                             && !self.state.attachment_busy
                             && self.media.submitted.is_none(),

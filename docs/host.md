@@ -79,6 +79,16 @@ obey-voice connect desk --text               # Type only
 `obey-voice computers` lists the computers a device is paired with. All of
 these print JSON for a program with `--json`.
 
+## In the desktop app
+
+The [desktop app](../apps/desktop/README.md) does all of this without a command.
+**Use on another device** turns it on, shows the address and code, and lists
+every device to allow or remove. It goes on after the app closes. **Other
+computers** pairs with a computer and opens its conversations in the app's own
+Conversation screen. There, **Leave** is closing the window and **End and save**
+is quitting, in the table below. Both apps and the commands share one list of
+devices and one of computers.
+
 ## In the background
 
 What **Let my other devices connect** starts is a service of your user: a

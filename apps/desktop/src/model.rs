@@ -12,11 +12,13 @@ pub enum Screen {
     Meeting,
     Library,
     Audiobook,
+    Host,
+    Computers,
     Remote,
     Settings,
 }
 impl Screen {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Home,
         Self::Chat,
         Self::Sessions,
@@ -25,7 +27,8 @@ impl Screen {
         Self::Meeting,
         Self::Library,
         Self::Audiobook,
-        Self::Remote,
+        Self::Host,
+        Self::Computers,
         Self::Settings,
     ];
     pub fn title(self) -> &'static str {
@@ -39,12 +42,25 @@ impl Screen {
             Self::Meeting => "Meeting",
             Self::Library => "Library",
             Self::Audiobook => "Create audiobook",
-            Self::Remote => "Use on another device",
+            Self::Host => "Use on another device",
+            Self::Computers => "Connect to another computer",
+            Self::Remote => "Web page for phones and browsers",
             Self::Settings => "Settings",
         }
     }
+    /// The name in the narrow sidebar.
+    pub fn nav_title(self) -> &'static str {
+        match self {
+            Self::Computers => "Other computers",
+            _ => self.title(),
+        }
+    }
+    /// A screen that a conversation stays open behind.
     pub fn manager(self) -> bool {
-        matches!(self, Self::Personas | Self::Workers | Self::Settings)
+        matches!(
+            self,
+            Self::Personas | Self::Workers | Self::Settings | Self::Host
+        )
     }
 }
 #[derive(Clone, Default, Deserialize)]
@@ -261,7 +277,17 @@ pub struct PersonaForm {
     pub open: bool,
 }
 #[derive(Clone)]
+pub enum HostChange {
+    Turn(bool),
+    Code,
+    Device,
+}
+#[derive(Clone)]
 pub enum Purpose {
+    Host(HostChange),
+    Pair,
+    AwayPersonas,
+    EndAway,
     Setup(crate::setup::Operation),
     Sessions,
     Personas,
@@ -293,6 +319,7 @@ pub enum Purpose {
     MovePlan(String),
     Start,
     Stop,
+    Leave,
     MeetingStart,
     MeetingStop,
     Ignore,

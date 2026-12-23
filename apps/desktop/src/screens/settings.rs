@@ -111,24 +111,25 @@ impl VoiceApp {
                 if self.group == "speakers" && self.search.is_empty() {
                     card(ui, |ui| {
                         ui.strong("Voice registration");
-                        if !self.active { ui.label("Open a voice conversation, then return here to register a voice using its microphone."); }
+                        if self.away.is_some() { ui.label("A voice is registered at the computer it is used on. Leave this conversation to register one here."); }
+                        else if !self.active { ui.label("Open a voice conversation, then return here to register a voice using its microphone."); }
                         field(ui, "Speaker name", &mut self.enroll_name);
                         ui.checkbox(&mut self.enroll_owner, "Register as your voice (owner)");
                         if self.state.enrollment.active {
                             let e = &self.state.enrollment;
                             ui.label(if e.processing { format!("Learning {}’s voice…", e.name) } else { format!("Recording {} · clip {} of 3 · {:.1} seconds", e.name, e.clip, e.seconds) });
                             if ui.button("Cancel registration").clicked() { self.action("enroll_cancel", "", false); }
-                        } else if ui.add_enabled(self.active && self.state.voice_available && !self.enroll_name.trim().is_empty(), egui::Button::new("Record voice samples")).clicked() {
+                        } else if ui.add_enabled(self.active && self.away.is_none() && self.state.voice_available && !self.enroll_name.trim().is_empty(), egui::Button::new("Record voice samples")).clicked() {
                             self.action("enroll", &self.enroll_name.clone(), self.enroll_owner);
                         }
-                        for name in self.state.speaker_names.clone() { ui.horizontal(|ui| {
+                        for name in if self.away.is_none() { self.state.speaker_names.clone() } else { vec![] } { ui.horizontal(|ui| {
                             ui.label(&name);
                             if ui.small_button("Remove registration…").clicked() { self.confirm = Some((format!("Remove the voice registration for {name}?"), vec!["@enroll_remove".into(),name])); }
                         }); }
-                        ui.label(&self.state.settings_message);
+                        if self.away.is_none() { ui.label(&self.state.settings_message); }
                     });
                 }
-                if self.group == "voice" && self.active && self.search.is_empty() {
+                if self.group == "voice" && self.active && self.away.is_none() && self.search.is_empty() {
                     ui.horizontal(|ui| {
                         if ui.button("Preview saved voice").clicked() {
                             let voice = super::provider_choices::saved_voice(&self.values);

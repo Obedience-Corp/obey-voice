@@ -41,6 +41,8 @@ pub struct Setup {
     pub progress: Progress,
     pub loaded: bool,
     pub existing: bool,
+    /// Where to go once setup has been put off.
+    pub next: Option<crate::model::Screen>,
     pub config_path: String,
     pub warning: String,
     pub error: Option<String>,

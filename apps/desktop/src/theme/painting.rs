@@ -96,11 +96,18 @@ pub fn orb(p: &egui::Painter, center: Pos2, radius: f32, dark: bool) {
     waveform(p, center, radius / 60., c.accent);
 }
 
-pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool) -> egui::Response {
-    let (r, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.), egui::Sense::click());
+pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool, height: f32) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Tab, ui.is_enabled(), selected, screen.title())
+        egui::WidgetInfo::selected(
+            egui::Role::Tab,
+            ui.is_enabled(),
+            selected,
+            screen.nav_title(),
+        )
     });
     let p = ui.painter();
     let c = palette(ui.visuals().dark_mode);
@@ -112,12 +119,17 @@ pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool) -> egui::Response 
     }
     let color = if selected { c.accent } else { c.muted };
     icon(p, r.left_center() + egui::vec2(22., 0.), screen, color);
-    p.text(
-        r.left_center() + egui::vec2(45., 0.),
-        egui::Align2::LEFT_CENTER,
-        screen.title(),
-        FontId::proportional(14.),
-        if selected { c.ink } else { c.muted },
+    let ink = if selected { c.ink } else { c.muted };
+    let write = |size| p.layout_no_wrap(screen.nav_title().into(), FontId::proportional(size), ink);
+    let (mut title, room) = (write(14.), r.width() - 45. - 10.);
+    if title.size().x > room {
+        // Beside a scrollbar the longest is a little too long.
+        title = write((14. * room / title.size().x).max(11.));
+    }
+    p.galley(
+        r.left_center() + egui::vec2(45., -title.size().y / 2.),
+        title,
+        ink,
     );
     response
 }
@@ -156,7 +168,16 @@ fn icon(p: &egui::Painter, c: Pos2, screen: Screen, color: Color32) {
                 line(d * 7., d * 10.);
             }
         }
-        Screen::Remote => {
+        Screen::Computers => {
+            p.rect_stroke(
+                Rect::from_center_size(c - egui::vec2(0., 2.), egui::vec2(18., 12.)),
+                2,
+                s,
+                egui::StrokeKind::Inside,
+            );
+            line(egui::vec2(-5., 8.), egui::vec2(5., 8.));
+        }
+        Screen::Host | Screen::Remote => {
             p.rect_stroke(
                 Rect::from_center_size(c, egui::vec2(11., 18.)),
                 3,

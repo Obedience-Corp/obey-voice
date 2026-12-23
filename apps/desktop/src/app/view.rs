@@ -12,6 +12,7 @@ impl eframe::App for VoiceApp {
         self.poll_media(ctx);
         self.setup_observe();
         self.resident_logic(ctx);
+        self.device_logic(ctx);
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("keep_in_tray", self.resident.enabled.to_string());
@@ -67,31 +68,45 @@ impl eframe::App for VoiceApp {
                 ui.label(RichText::new("WORKSPACE").size(10.).color(muted(ui)));
                 ui.add_space(2.);
                 ui.spacing_mut().item_spacing.y = 3.;
-                for screen in Screen::ALL {
-                    if screen == Screen::Chat && !self.active && !self.starting {
-                        continue;
-                    }
-                    if screen == Screen::Settings {
-                        continue;
-                    }
-                    if screen == Screen::Meeting {
-                        ui.add_space(22.);
-                        ui.label(RichText::new("TOOLS").size(10.).color(muted(ui)));
-                        ui.add_space(5.);
-                    }
-                    let enabled = !self.starting
-                        && self.screen != Screen::Setup
-                        && (!self.meeting_active || screen == Screen::Meeting);
-                    let clicked = ui
-                        .add_enabled_ui(enabled, |ui| {
-                            crate::theme::nav(ui, screen, self.screen == screen)
-                        })
-                        .inner
-                        .clicked();
-                    if clicked {
-                        self.navigate(screen);
-                    }
-                }
+                // A shorter window has shorter rows. One that is shorter still
+                // scrolls the list, and keeps what is below it.
+                let height = (ui.available_height() - 158.).max(80.);
+                let rows = Screen::ALL.len() - if self.active || self.starting { 1 } else { 2 };
+                let row = ((height - 48.) / rows as f32 - 3.).clamp(30., 42.);
+                ui.spacing_mut().scroll = egui::style::ScrollStyle {
+                    bar_width: 4.,
+                    ..egui::style::ScrollStyle::solid()
+                };
+                egui::ScrollArea::vertical()
+                    .id_salt("navigation")
+                    .max_height(height)
+                    .show(ui, |ui| {
+                        for screen in Screen::ALL {
+                            if screen == Screen::Chat && !self.active && !self.starting {
+                                continue;
+                            }
+                            if screen == Screen::Settings {
+                                continue;
+                            }
+                            if screen == Screen::Meeting {
+                                ui.add_space(22.);
+                                ui.label(RichText::new("TOOLS").size(10.).color(muted(ui)));
+                                ui.add_space(5.);
+                            }
+                            let enabled = !self.starting
+                                && self.screen != Screen::Setup
+                                && (!self.meeting_active || screen == Screen::Meeting);
+                            let clicked = ui
+                                .add_enabled_ui(enabled, |ui| {
+                                    crate::theme::nav(ui, screen, self.screen == screen, row)
+                                })
+                                .inner
+                                .clicked();
+                            if clicked {
+                                self.navigate(screen);
+                            }
+                        }
+                    });
                 // Blank space is a drag handle; interactive controls keep normal input.
                 let gap = (ui.available_height() - 160.).max(0.);
                 let (_, drag) = ui.allocate_exact_size(
@@ -105,7 +120,12 @@ impl eframe::App for VoiceApp {
                     !self.starting && !self.meeting_active && self.screen != Screen::Setup;
                 if ui
                     .add_enabled_ui(enabled, |ui| {
-                        crate::theme::nav(ui, Screen::Settings, self.screen == Screen::Settings)
+                        crate::theme::nav(
+                            ui,
+                            Screen::Settings,
+                            self.screen == Screen::Settings,
+                            42.,
+                        )
                     })
                     .inner
                     .clicked()
@@ -171,7 +191,12 @@ impl eframe::App for VoiceApp {
                         ui.set_min_size(ui.available_size());
                         // The page heading is part of the content, with no toolbar strip.
                         ui.horizontal(|ui| {
-                            let heading = ui.heading(self.screen.title());
+                            let narrow = self.away.is_some() && ui.available_width() < 560.;
+                            let heading = ui.heading(if narrow && self.screen == Screen::Chat {
+                                "Chat"
+                            } else {
+                                self.screen.title()
+                            });
                             let drag = ui.interact(
                                 heading.rect,
                                 ui.scope_id().with("heading_drag"),
@@ -180,18 +205,13 @@ impl eframe::App for VoiceApp {
                             if drag.drag_started() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                             }
-                            if self.active
-                                && self.screen.manager()
-                                && ui.button("Back to conversation").clicked()
-                            {
-                                self.navigate(Screen::Chat);
-                            }
+                            self.beside_title(ui, narrow);
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     if self.starting || self.task.is_some() {
                                         ui.spinner();
-                                    } else {
+                                    } else if self.away.is_none() {
                                         ui.label(
                                             RichText::new(if self.demo {
                                                 "PREVIEW"
@@ -239,6 +259,9 @@ impl eframe::App for VoiceApp {
                                     );
                                 });
                             });
+                        if self.active {
+                            self.away_note(ui);
+                        }
                         self.render_screen(ui);
                     });
             });

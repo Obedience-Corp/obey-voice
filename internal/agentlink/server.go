@@ -39,7 +39,7 @@ type Server struct {
 	// notice is what a terminal is shown while there is no chat to draw:
 	// why the assistant cannot start. The next drawn screen ends it.
 	notice string
-	// ended is the last line every terminal is sent, latched for one that
+	// ended is the last line every client looking is sent, latched for one that
 	// attaches after it.
 	ended []byte
 	told  bool
@@ -153,22 +153,21 @@ func (s *Server) Left() {
 	}
 }
 
-// End tells every terminal, attached now or later, that the conversation is
-// over.
+// End tells everyone looking, now or later, that the conversation is over.
 func (s *Server) End(how Ended) {
 	line := event(EventLeft, how)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ended = line
 	for c := range s.clients {
-		if c.terminal {
-			c.terminal, s.told = false, true
+		if c.terminal || c.watching {
+			c.terminal, c.watching, s.told = false, false, true
 			c.queue(line)
 		}
 	}
 }
 
-// Told says whether a terminal has been sent what End said.
+// Told says whether a client has been sent what End said.
 func (s *Server) Told() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,16 +175,20 @@ func (s *Server) Told() bool {
 }
 
 // Copy puts something on the clipboard of the computer each window is on.
-func (s *Server) Copy(what tui.Copied) { s.toTerminals(event(EventCopy, what)) }
+func (s *Server) Copy(what tui.Copied) {
+	s.toWindows(event(EventCopy, what), func(c *client) bool { return c.terminal || c.watching })
+}
 
 // Bell rings every window's terminal.
-func (s *Server) Bell() { s.toTerminals(event(EventBell, nil)) }
+func (s *Server) Bell() {
+	s.toWindows(event(EventBell, nil), func(c *client) bool { return c.terminal })
+}
 
-func (s *Server) toTerminals(line []byte) {
+func (s *Server) toWindows(line []byte, of func(*client) bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c := range s.clients {
-		if c.terminal {
+		if of(c) {
 			c.queue(line)
 		}
 	}
@@ -267,7 +270,7 @@ func (s *Server) serve(c *client) {
 				return
 			}
 			s.mu.Lock()
-			if r.Method == MethodAttach && s.ended != nil {
+			if s.ended != nil {
 				c.queue(s.ended)
 				s.told = true
 				s.mu.Unlock()
@@ -311,6 +314,15 @@ func (s *Server) serve(c *client) {
 			if seat != nil {
 				seat.Notice(r.Text)
 			}
+		case MethodPicture:
+			c.queue(event(EventPicture, picture(r.Text)))
+		case MethodPersonas:
+			all, err := personas()
+			if err != nil {
+				c.queue(event(EventError, "the personas could not be read: "+err.Error()))
+				break
+			}
+			c.queue(event(EventPersonas, all))
 		case MethodStop:
 			s.chat.Send(tui.ShutdownMsg())
 		case MethodDetach:

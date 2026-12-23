@@ -186,6 +186,10 @@ impl VoiceApp {
                     }
                     .into();
                     self.refresh();
+                    if let Some(next) = self.setup.next.take() {
+                        self.status = "Ready".into();
+                        self.navigate(next);
+                    }
                 }
             }
             Operation::Provider => self.setup.provider = Some(value),

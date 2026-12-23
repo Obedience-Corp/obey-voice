@@ -27,6 +27,9 @@ impl VoiceApp {
                     self.setup.invalidate();
                     self.starting = false;
                     self.active = false;
+                    self.away = None;
+                    self.hosting = Default::default();
+                    self.others.pairing = None;
                     self.meeting_active = false;
                     self.meeting_paused = false;
                     // This engine can no longer acknowledge meeting controls.
@@ -82,8 +85,12 @@ impl VoiceApp {
                         continue;
                     }
                     match v["event"].as_str().unwrap_or_default() {
+                        event @ ("host" | "computers" | "away" | "away_sound" | "away_unsent"
+                        | "away_copy" | "away_closed") => self.device_event(event, &v["data"]),
                         "ready" => {
                             self.connected = true;
+                            let screen = self.screen;
+                            self.watch_devices(Screen::Setup, screen);
                             self.status = "Ready".into();
                             self.setup_request(
                                 "setup_status",
@@ -169,6 +176,13 @@ impl VoiceApp {
             self.complete_persona_directory(id, purpose, result);
             return;
         }
+        if matches!(
+            purpose,
+            Purpose::Host(_) | Purpose::Pair | Purpose::AwayPersonas | Purpose::EndAway
+        ) {
+            self.device_result(purpose, result);
+            return;
+        }
         if matches!(purpose, Purpose::PersonaAudioCheck) {
             self.complete_persona_audio_check(id, result);
             return;
@@ -183,6 +197,10 @@ impl VoiceApp {
         }
         let v = match result {
             Ok(v) => v,
+            Err(err) if matches!(purpose, Purpose::Start) && self.away.is_some() => {
+                self.away_not_opened(err);
+                return;
+            }
             Err(err) => {
                 if matches!(purpose, Purpose::Task)
                     && self.task_title == "Install selected speech model"
@@ -199,7 +217,11 @@ impl VoiceApp {
                 }
                 if matches!(
                     purpose,
-                    Purpose::Start | Purpose::Stop | Purpose::MeetingStart | Purpose::MeetingStop
+                    Purpose::Start
+                        | Purpose::Stop
+                        | Purpose::Leave
+                        | Purpose::MeetingStart
+                        | Purpose::MeetingStop
                 ) {
                     self.starting = false;
                 }
@@ -220,6 +242,10 @@ impl VoiceApp {
             | Purpose::PersonaBrowse
             | Purpose::PersonaPreview
             | Purpose::PersonaAudioCheck
+            | Purpose::Host(_)
+            | Purpose::Pair
+            | Purpose::AwayPersonas
+            | Purpose::EndAway
             | Purpose::MovePlan(_) => {
                 unreachable!()
             }
@@ -229,7 +255,9 @@ impl VoiceApp {
                 self.active = true;
                 self.starting = false;
                 self.status = "Conversation ready".into();
+                self.load_away_personas();
             }
+            Purpose::Leave => self.starting = false,
             Purpose::Stop => {
                 self.active = false;
                 self.starting = false;
@@ -274,7 +302,7 @@ impl VoiceApp {
                 {
                     self.load_obey_catalog(false);
                 }
-                if self.active && self.screen == Screen::Settings {
+                if self.active && self.away.is_none() && self.screen == Screen::Settings {
                     self.request("settings_refresh", json!({}), Purpose::Ignore);
                 }
                 if install_stt {
