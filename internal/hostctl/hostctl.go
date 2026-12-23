@@ -319,22 +319,24 @@ type Update struct {
 }
 
 // Watch sends the status now and each time it changes, until ctx ends and the
-// channel is closed.
+// channel is closed. The same status comes again when its code expires, and
+// each minute, for a screen that shows how long ago something was.
 func (h *Host) Watch(ctx context.Context) <-chan Update {
 	out := make(chan Update)
 	go func() {
 		defer close(out)
 		var last *Update
+		var sent time.Time
 		for {
 			status, err := h.Status(ctx)
 			now := Update{status, err}
 			if ctx.Err() != nil {
 				return
 			}
-			if last == nil || !same(*last, now) {
+			if last == nil || !same(*last, now) || outdated(now.Status, sent, time.Now()) {
 				select {
 				case out <- now:
-					last = &now
+					last, sent = &now, time.Now()
 				case <-ctx.Done():
 					return
 				}
@@ -347,6 +349,12 @@ func (h *Host) Watch(ctx context.Context) <-chan Update {
 		}
 	}()
 	return out
+}
+
+// outdated says whether what was shown at sent no longer reads the same.
+func outdated(s Status, sent, now time.Time) bool {
+	expired := s.Code != nil && sent.Before(s.Code.Expires) && !now.Before(s.Code.Expires)
+	return expired || now.Sub(sent) >= time.Minute
 }
 
 func same(a, b Update) bool {
