@@ -214,6 +214,21 @@ def verify_npm_package(package, tag, sha):
         raise ReleaseError(f"npm {package}: published tarball integrity mismatch")
 
 
+def mark_latest(github, repo, tag, report):
+    """Point GitHub's Latest label, and every releases/latest link, at this release."""
+    path = f"repos/{repo}/releases/latest"
+    current = github.api(path, optional=True)
+    if current and stable_version(current["tag_name"]) > stable_version(tag):
+        report("github_latest", "unchanged", reason=f"{current['tag_name']} is newer")
+        return
+    if current is None or current["tag_name"] != tag:
+        github.gh("release", "edit", tag, "-R", repo, "--latest")
+        current = github.api(path, optional=True)
+        if current is None or current["tag_name"] != tag:
+            raise ReleaseError(f"GitHub does not show {tag} as the latest release; rerun release create")
+    report("github_latest", "verified")
+
+
 def execute(github, config, tag, report):
     for name, channel in config["channels"].items():
         if not channel["enabled"]:
@@ -245,6 +260,8 @@ def execute(github, config, tag, report):
                 for package in channel["packages"]:
                     verify_npm_package(package, tag, sha)
                 report(name, "verified", packages=channel["packages"], run=run)
+    # Last, so the label never points at a release whose installs are unproven.
+    mark_latest(github, repo, tag, report)
 
 
 def main():

@@ -59,6 +59,9 @@ The command:
 6. Tests the merged tap through public bottle installs on both hosts. Runs and
    verifies each other enabled channel. Exits successfully only after every
    enabled channel has public readback evidence.
+7. Marks the release as **Latest** on GitHub, which `releases/latest` links
+   follow, and checks that it moved. An older release never takes the label from
+   a newer one.
 
 Rerun the same `create` command after an interrupted upload, failed job or required
 review. It rechecks remote state rather than trusting a local checkpoint, reuses
@@ -178,7 +181,7 @@ annotated tag. **Release Artifacts** builds and validates both platforms before
 its publication job starts. It creates a draft release, uploads the complete set,
 downloads and verifies it, publishes, then verifies published readback. A failed
 build produces no public release; a failed upload/readback leaves a draft.
-Prerelease tags are marked as prereleases. Publication never changes `Latest`;
+Prerelease tags are marked as prereleases. This native-only path never changes `Latest`;
 package-channel promotion is separate and must reject downgrades.
 The [Homebrew lifecycle checks](homebrew-release.md) separately audit, install,
 bottle, upgrade and uninstall both platform packages in isolated prefixes.
