@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## v0.8.1
+
+**First conversation**
+
+- The app no longer closes when a conversation cannot start. A **Can't start** screen says what is missing, such as a model, Ollama itself or the program a provider needs, and offers the fix. This is checked before any speech model downloads.
+- With no model chosen and one suitable Ollama model on the computer, Obey Voice uses it and says so. With several, it lists them with their size and whether they fit in memory.
+- **Settings** looks for Ollama each time it opens. If Ollama was started after Obey Voice, it stayed "not available" until a restart.
+
+**Windows**
+
+- Install and update the terminal app with [Scoop](https://scoop.sh). [Install steps](docs/install.md#windows-preview).
+
+**Fixed**
+
+- Shortcuts in the persona list, such as `e` to edit, work with Caps Lock on.
+
 ## v0.8.0
 
 This list is the highlights. The [v0.8.0 release notes](https://github.com/Obedience-Corp/obey-voice/releases/tag/v0.8.0) list every pull request.
