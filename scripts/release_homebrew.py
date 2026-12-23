@@ -174,8 +174,12 @@ class Homebrew:
                 if release and not release["isDraft"]:
                     raise ReleaseError("published bottle release is incomplete; cannot mutate it")
                 sha = self.github.update_formula(self.repo, self.branch, self.base)
-                pr = self.github.pr(self.repo, self.branch, self.tag)
-                self.report("homebrew", "building", pr=pr["url"])
+                details = {}
+                # If this PR was merged early, main already has the formula and GitHub refuses an
+                # empty PR. The bottles still need building; their own PR follows below.
+                if normalized(without_bottles(current or "")) != normalized(self.base):
+                    details["pr"] = self.github.pr(self.repo, self.branch, self.tag)["url"]
+                self.report("homebrew", "building", **details)
                 run = self.github.workflow(self.repo, self.workflow, self.branch, sha, {"mode": "build"})
                 artifacts = scratch / "build"
                 self.github.gh("run", "download", str(run), "-R", self.repo, "--dir", str(artifacts))
