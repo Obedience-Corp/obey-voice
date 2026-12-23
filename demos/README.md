@@ -1,5 +1,21 @@
 # Demos
 
+## host-window.gif — Obey Voice on another computer
+
+`just demo-host-window` (needs `tmux`) shows three invented computers in one
+terminal. "desk" runs the real `obey-voice host`; "laptop" and "tablet" pair
+with it, are allowed, and each open a conversation of their own with the real
+`obey-voice connect`. The laptop's network is then cut and comes back to the
+same conversation, and quitting saves it. The laptop connects to another port
+than the one the desk prints, because it goes through the relay that gets cut.
+The model is scripted, every home is temporary, and no clipboard, audio or
+personal config is used. An MP4 is written to `bin/host-window.mp4`.
+
+![Obey Voice on another computer](host-window.gif)
+
+See [Obey Voice on another computer](../docs/host.md). The reproducible source
+is `host-window.tape`.
+
 ## add-voice.gif — a new Drama 3 voice from the Personas form
 
 `just demo-add-voice` records choosing a microphone and a script, reading it

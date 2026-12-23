@@ -6,27 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"sync"
-
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
-	"github.com/Obedience-Corp/obey-voice/internal/tui"
 )
 
 // Supported says whether this system has an agent socket at all.
 func Supported() bool { return supported }
 
 // Running says whether an agent for the product answers.
-func Running(slug string) bool {
-	if !supported {
-		return false
-	}
-	path := SocketPath(slug)
-	if private(filepath.Dir(path)) != nil {
+func Running(slug string) bool { return Answers(SocketPath(slug)) }
+
+// Answers says whether an agent is listening at path.
+func Answers(path string) bool {
+	if !supported || private(filepath.Dir(path)) != nil {
 		return false
 	}
 	conn, err := net.DialTimeout("unix", path, dialTimeout)
@@ -41,7 +36,7 @@ func Running(slug string) bool {
 type Conn struct {
 	Hello Hello
 
-	conn net.Conn
+	conn io.ReadWriteCloser
 	scan *bufio.Scanner
 	mu   sync.Mutex
 	enc  *json.Encoder
@@ -51,10 +46,19 @@ type Conn struct {
 // when nothing does; an agent speaking another protocol is an error that
 // says to restart it.
 func Dial(ctx context.Context, slug string) (*Conn, error) {
+	conn, err := DialSocket(ctx, SocketPath(slug))
+	if err != nil {
+		return nil, err
+	}
+	return Open(ctx, conn)
+}
+
+// DialSocket connects to the agent at path without reading anything from it.
+// It is the same check of the directory and the same ErrNoAgent as Dial.
+func DialSocket(ctx context.Context, path string) (net.Conn, error) {
 	if !supported {
 		return nil, ErrUnsupported
 	}
-	path := SocketPath(slug)
 	if err := private(filepath.Dir(path)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, ErrNoAgent
@@ -66,19 +70,34 @@ func Dial(ctx context.Context, slug string) (*Conn, error) {
 	if err != nil {
 		return nil, ErrNoAgent
 	}
-	c := &Conn{conn: conn, scan: bufio.NewScanner(conn), enc: json.NewEncoder(conn)}
-	c.scan.Buffer(make([]byte, 1<<16), lineLimit)
+	return conn, nil
+}
+
+// Open reads the agent's hello from a connection that reaches one, whatever
+// carries it: a socket on this computer, or a link through a host on another.
+// It owns link, and closes it on an error.
+func Open(ctx context.Context, link io.ReadWriteCloser) (*Conn, error) {
+	c := &Conn{conn: link, scan: bufio.NewScanner(link), enc: json.NewEncoder(link)}
+	c.scan.Buffer(make([]byte, 1<<16), LineLimit)
+	// Reading takes no context: closing the link is what ends it.
+	stop := context.AfterFunc(ctx, func() { _ = link.Close() })
 	first, ok := c.Next()
+	if !stop() {
+		return nil, ctx.Err()
+	}
 	if !ok || first.Event != EventHello || json.Unmarshal(first.Data, &c.Hello) != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("agentlink: the agent did not say hello")
+		_ = link.Close()
+		return nil, ErrNoHello
 	}
 	if c.Hello.Protocol != Protocol {
-		_ = conn.Close()
+		_ = link.Close()
 		return nil, &MismatchError{Agent: c.Hello.Protocol, Name: c.Hello.Name}
 	}
 	return c, nil
 }
+
+// ErrNoHello is a connection that ended before the agent said who it is.
+var ErrNoHello = errors.New("agentlink: the agent did not say hello")
 
 // MismatchError is an agent started by another version of the program.
 type MismatchError struct {
@@ -141,136 +160,4 @@ func Clear(ctx context.Context, slug string) error {
 	}
 	defer conn.Close()
 	return conn.Send(Request{Method: MethodClear})
-}
-
-// How an attached window ended.
-const (
-	// Left: the person asked to leave, or closed the window, and the agent
-	// is still running.
-	Left = "left"
-	// Gone: the agent went away.
-	Gone = "gone"
-)
-
-// Attach puts this terminal on the product's agent until the person leaves
-// or the agent goes. It returns how it ended: Left or Gone, or a refusal as
-// an error.
-func Attach(ctx context.Context, slug string, options ...tea.ProgramOption) (ended string, err error) {
-	conn, err := Dial(ctx, slug)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-	options = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithReportFocus(), tea.WithContext(ctx)}, options...)
-	p := tea.NewProgram(window{conn: conn}, options...)
-	go func() {
-		for {
-			e, ok := conn.Next()
-			if !ok {
-				p.Send(endedMsg{how: Gone})
-				return
-			}
-			switch e.Event {
-			case EventFrame:
-				var view string
-				if json.Unmarshal(e.Data, &view) == nil {
-					p.Send(frameMsg(view))
-				}
-			case EventRaw:
-				// Straight to the terminal, in one write, as the chat in
-				// a terminal of its own sends a picture: a frame drawn at
-				// the same moment cannot land in the middle of it.
-				var data []byte
-				if json.Unmarshal(e.Data, &data) == nil {
-					_, _ = os.Stdout.Write(data)
-				}
-			case EventLeft:
-				p.Send(endedMsg{how: Left})
-			case EventError:
-				var why string
-				_ = json.Unmarshal(e.Data, &why)
-				p.Send(endedMsg{err: fmt.Errorf("the agent refused the window: %s", why)})
-			}
-		}
-	}()
-	final, runErr := p.Run()
-	if graphics, _, _ := tui.TerminalGraphics(os.Getenv, os.Stdout); graphics {
-		_, _ = os.Stdout.WriteString(tui.FreeTerminalPictures)
-	}
-	w, _ := final.(window)
-	if w.err != nil {
-		return "", w.err
-	}
-	if runErr != nil && ctx.Err() == nil {
-		return "", runErr
-	}
-	if w.ended == "" {
-		w.ended = Left
-	}
-	return w.ended, nil
-}
-
-// window is the whole terminal client: its size and key presses go to the
-// agent, and what the agent draws is shown.
-type window struct {
-	conn     *Conn
-	view     string
-	attached bool
-	ended    string
-	err      error
-}
-
-type frameMsg string
-type endedMsg struct {
-	how string
-	err error
-}
-
-func (w window) Init() tea.Cmd { return nil }
-
-func (w window) View() string {
-	if w.view == "" {
-		// Nothing drawn yet. Keys go to the agent, so name the way out
-		// that does not depend on it.
-		return "\n  Connecting…\n\n  ctrl+\\ closes this window.\n"
-	}
-	return w.view
-}
-
-func (w window) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		// Asked again at every size: a font change resizes the window and
-		// its cells together.
-		graphics, cellW, cellH := tui.TerminalGraphics(os.Getenv, os.Stdout)
-		if !w.attached {
-			w.attached = true
-			_ = w.conn.Send(Request{Method: MethodAttach, Protocol: Protocol, W: msg.Width, H: msg.Height, Profile: int(lipgloss.ColorProfile()),
-				Graphics: graphics, CellW: cellW, CellH: cellH})
-		} else {
-			_ = w.conn.Send(Request{Method: MethodSize, W: msg.Width, H: msg.Height, CellW: cellW, CellH: cellH})
-		}
-	case tea.KeyMsg:
-		// Always this window's own way out, whatever the chat does with
-		// keys: the agent may be busy, or wedged.
-		if msg.String() == "ctrl+\\" {
-			w.ended = Left
-			return w, tea.Quit
-		}
-		key := tea.Key(msg)
-		_ = w.conn.Send(Request{Method: MethodKey, Key: &key})
-	case tea.MouseMsg:
-		event := tea.MouseEvent(msg)
-		_ = w.conn.Send(Request{Method: MethodMouse, Mouse: &event})
-	case tea.FocusMsg:
-		_ = w.conn.Send(Request{Method: MethodFocus})
-	case tea.BlurMsg:
-		_ = w.conn.Send(Request{Method: MethodBlur})
-	case frameMsg:
-		w.view = string(msg)
-	case endedMsg:
-		w.ended, w.err = msg.how, msg.err
-		return w, tea.Quit
-	}
-	return w, nil
 }

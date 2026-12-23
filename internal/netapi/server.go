@@ -2,7 +2,6 @@ package netapi
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -281,10 +280,8 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		seen[b] = struct{}{}
 		binds = append(binds, b)
 	}
-	for _, b := range binds {
-		if err := validateBind(b, s.opts.AllowPublic); err != nil {
-			return err
-		}
+	if err := validateBinds(binds, s.opts.AllowPublic); err != nil {
+		return err
 	}
 
 	detach := s.hub.attachBus(s.opts.Bus)
@@ -349,22 +346,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	server := &http.Server{
 		Handler:           s.rateLimit(s.authMiddleware(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{
-			Certificates: []tls.Certificate{s.opts.Credentials.Certificate},
-			MinVersion:   tls.VersionTLS12,
-		},
+		TLSConfig:         s.opts.Credentials.TLSConfig(),
 	}
 
-	lns := make([]net.Listener, 0, len(binds))
-	for _, b := range binds {
-		ln, err := net.Listen("tcp", b)
-		if err != nil {
-			for _, open := range lns {
-				_ = open.Close()
-			}
-			return fmt.Errorf("listen on %s: %w", b, err)
-		}
-		lns = append(lns, ln)
+	lns, err := listenAll(binds)
+	if err != nil {
+		return err
 	}
 	s.mu.Lock()
 	s.addr = lns[0].Addr()

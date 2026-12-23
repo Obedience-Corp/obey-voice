@@ -121,6 +121,9 @@ func (p *Player) ensureDeviceGeneration(sampleRate int, epoch *uint64) (rate int
 		p.lastCallback.Store(time.Now().UnixNano())
 		return rate, nil
 	}
+	if err := audio.DevicesOff(); err != nil {
+		return 0, err
+	}
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return 0, err

@@ -184,7 +184,7 @@ obey-voice render report.md --out-dir out/report --resume --json > render-result
 
 **Transcribe recordings from another tool.** `obey-voice transcribe --request /absolute/job/request.json --jsonl` accepts a request describing a finished 16 kHz mono WAV and streams timed transcript events. [Request format and client example](docs/transcribe-protocol.md).
 
-**Build your own interface.** Use the [Go embedding example](examples/embed/README.md) to run the voice agent inside another application, or connect a client through the [HTTPS/WebSocket serve protocol](docs/serve-protocol.md). For phone or tablet access, choose **Use on another device** in the TUI. [Remote access guide](docs/usage.md#remote-access-phone--another-device).
+**Build your own interface.** Use the [Go embedding example](examples/embed/README.md) to run the voice agent inside another application, or connect a client through the [HTTPS/WebSocket serve protocol](docs/serve-protocol.md). For phone or tablet access, choose **Use on another device** in the TUI. To use it from another computer's terminal, run [`obey-voice host`](docs/host.md). [Remote access guide](docs/usage.md#remote-access-phone--another-device).
 
 ## Python SDK
 

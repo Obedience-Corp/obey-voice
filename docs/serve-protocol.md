@@ -45,7 +45,7 @@ config directory (normally `~/.obey/agents/voice/obey-voice/`). Keep `key.pem` o
 the server. Then run:
 
 ```bash
-obey-voice connect <certificate-hostname-or-ip>:7262 \
+obey-voice connect --lines <certificate-hostname-or-ip>:7262 \
   --token <token> --ca-cert ./server-cert.pem
 ```
 

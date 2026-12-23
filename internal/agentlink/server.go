@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -38,6 +39,10 @@ type Server struct {
 	// notice is what a terminal is shown while there is no chat to draw:
 	// why the assistant cannot start. The next drawn screen ends it.
 	notice string
+	// ended is the last line every terminal is sent, latched for one that
+	// attaches after it.
+	ended []byte
+	told  bool
 }
 
 // Listen starts serving the product named by slug. There is one agent for a
@@ -46,7 +51,15 @@ func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) 
 	if !supported {
 		return nil, ErrUnsupported
 	}
-	path := SocketPath(slug)
+	return ListenAt(ctx, SocketPath(slug), name, chat)
+}
+
+// ListenAt is Listen on a socket of the caller's choosing. Its directory is
+// made if it is not there, and has to be this user's alone.
+func ListenAt(ctx context.Context, path, name string, chat Chat) (*Server, error) {
+	if !supported {
+		return nil, ErrUnsupported
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("agentlink: create %s: %w", filepath.Dir(path), err)
 	}
@@ -158,6 +171,51 @@ func (s *Server) Left() {
 	}
 }
 
+// End tells every terminal, attached now or later, that the conversation is
+// over.
+func (s *Server) End(how Ended) {
+	line := event(EventLeft, how)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ended = line
+	for c := range s.clients {
+		if c.terminal {
+			c.terminal, s.told = false, true
+			c.queue(line)
+		}
+	}
+}
+
+// Told says whether a terminal has been sent what End said.
+func (s *Server) Told() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.told
+}
+
+// Copy puts something on the clipboard of the computer each window is on.
+func (s *Server) Copy(what tui.Copied) { s.toTerminals(event(EventCopy, what)) }
+
+// Bell rings every window's terminal.
+func (s *Server) Bell() { s.toTerminals(event(EventBell, nil)) }
+
+func (s *Server) toTerminals(line []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		if c.terminal {
+			c.queue(line)
+		}
+	}
+}
+
+// Clients is how many connections there are.
+func (s *Server) Clients() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.clients)
+}
+
 func (s *Server) accept() {
 	defer s.wg.Done()
 	for {
@@ -208,7 +266,7 @@ func (s *Server) recount(terminalGone bool) {
 func (s *Server) serve(c *client) {
 	c.queue(event(EventHello, Hello{Protocol: Protocol, Name: s.name, PID: os.Getpid()}))
 	scan := bufio.NewScanner(c.conn)
-	scan.Buffer(make([]byte, 1<<16), lineLimit)
+	scan.Buffer(make([]byte, 1<<16), LineLimit)
 	for scan.Scan() {
 		var r Request
 		if json.Unmarshal(scan.Bytes(), &r) != nil {
@@ -221,6 +279,12 @@ func (s *Server) serve(c *client) {
 				return
 			}
 			s.mu.Lock()
+			if r.Method == MethodAttach && s.ended != nil {
+				c.queue(s.ended)
+				s.told = true
+				s.mu.Unlock()
+				break
+			}
 			if r.Method == MethodAttach {
 				c.terminal, c.graphics = true, r.Graphics
 				if s.notice != "" {
@@ -356,8 +420,7 @@ func (c *client) write() {
 			}
 			c.mu.Unlock()
 			for _, line := range lines {
-				_ = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-				if _, err := c.conn.Write(line); err != nil {
+				if err := c.writeLine(line); err != nil {
 					// Reading ends with the connection, and that is
 					// where the client is forgotten.
 					_ = c.conn.Close()
@@ -373,4 +436,17 @@ func (c *client) write() {
 			}
 		}
 	}
+}
+
+// writeLine gives the client writeTimeout for each part of a line rather than
+// for all of it: a picture takes longer than that to cross a slow network,
+// and a client that keeps reading is not stuck.
+func (c *client) writeLine(line []byte) error {
+	for part := range slices.Chunk(line, 64<<10) {
+		_ = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if _, err := c.conn.Write(part); err != nil {
+			return err
+		}
+	}
+	return nil
 }

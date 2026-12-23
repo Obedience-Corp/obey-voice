@@ -20,6 +20,9 @@ const recorderStallTimeout = 5 * time.Second
 // recognition; this keeps the device's own rate, so a voice keeps its detail.
 // onBlock runs on the audio thread and owns the slice it is given.
 func RecordMono(ctx context.Context, deviceName string, onBlock func([]float32)) (int, error) {
+	if err := DevicesOff(); err != nil {
+		return 0, err
+	}
 	mctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return 0, fmt.Errorf("init audio context: %w", err)

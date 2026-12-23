@@ -1,0 +1,403 @@
+package host
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/coder/websocket"
+
+	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/netapi"
+)
+
+// Options configures a Server. All of it is required, except On.
+type Options struct {
+	Credentials *netapi.Credentials
+	// Name is what this host calls itself to a device.
+	Name string
+	// Program is the command that a person types on this computer, for the
+	// commands a refusal tells them to run.
+	Program string
+	// Command is the process for a conversation. The host sets its standard
+	// streams: when standard input closes it must save and end.
+	Command func(Spec) *exec.Cmd
+	// Claims is where conversation processes say what they have open.
+	Claims Claims
+	// Latest is the ID of the newest saved conversation, or "", and Saved
+	// whether one can be opened.
+	Latest func() string
+	Saved  func(id string) error
+	// WorkDir checks a folder a device asked to work in.
+	WorkDir func(dir string) error
+	// On is told what happens, for the person at the host. It must return
+	// promptly.
+	On func(Event)
+}
+
+// Event is something that happened at the host.
+type Event struct {
+	What   string
+	Device Device
+}
+
+// What an Event says happened.
+const (
+	Paired  = "paired"  // a device used the code, which now needs replacing
+	Opened  = "opened"  // a device started a conversation
+	Closed  = "closed"  // one of its conversations ended
+	Removed = "removed" // a device lost its access with a conversation open
+)
+
+// Server is the host.
+type Server struct {
+	opts    Options
+	limiter *netapi.RateLimiter
+	// pairing is one budget for every address together: the code is short,
+	// and addresses are free.
+	pairing *netapi.RateLimiter
+
+	mu            sync.Mutex
+	conversations map[string]*conversation
+	stopping      bool
+	starting      sync.WaitGroup
+}
+
+// New is a host that is not listening yet.
+func New(opts Options) *Server {
+	if opts.On == nil {
+		opts.On = func(Event) {}
+	}
+	return &Server{
+		opts:          opts,
+		limiter:       netapi.NewRateLimiter(30, 10*time.Second),
+		pairing:       netapi.NewRateLimiter(10, 10*time.Second),
+		conversations: make(map[string]*conversation),
+	}
+}
+
+// accessEvery is how soon taking a device's access away cuts it off.
+const accessEvery = 200 * time.Millisecond
+
+// Serve answers on every listener until ctx ends, and then has every
+// conversation save and end.
+func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/pair", s.pair)
+	mux.HandleFunc("POST /v1/conversations", s.allowed(s.start))
+	mux.HandleFunc("GET /v1/conversations", s.allowed(s.list))
+	mux.HandleFunc("GET /v1/conversations/{id}/link", s.allowed(s.link))
+	server := &http.Server{
+		Handler:           s.limited(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		TLSConfig:         s.opts.Credentials.TLSConfig(),
+		// A device that finds another certificate than its own hangs up, and
+		// so does every scanner. None of it is the host's news.
+		ErrorLog: log.New(io.Discard, "", 0),
+	}
+	watching, stopWatching := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWatching()
+	go s.watchAccess(watching)
+
+	failed := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() { failed <- server.ServeTLS(listener, "", "") }()
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-failed:
+	}
+	// The conversations say goodbye over links the server is still carrying,
+	// so they end first.
+	s.endAll()
+	_ = server.Close()
+	return err
+}
+
+func (s *Server) endAll() {
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.starting.Wait()
+	var wg sync.WaitGroup
+	for _, c := range s.running() {
+		wg.Go(func() { c.end() })
+	}
+	wg.Wait()
+	// The last line each sent still has to cross.
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if !slices.ContainsFunc(s.running(), func(c *conversation) bool { return c.linked() > 0 }) {
+			return
+		}
+	}
+}
+
+func (s *Server) running() []*conversation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := make([]*conversation, 0, len(s.conversations))
+	for _, c := range s.conversations {
+		all = append(all, c)
+	}
+	return all
+}
+
+// watchAccess ends the conversations of a device that is no longer paired or
+// granted. The commands a conversation has running end with it.
+func (s *Server) watchAccess(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(accessEvery):
+		}
+		allowed := make(map[string]bool)
+		for _, c := range s.running() {
+			ok, known := allowed[c.device.ID]
+			if !known {
+				ok = s.hasAccess(c.device.ID)
+				allowed[c.device.ID] = ok
+			}
+			if !ok && c.sever(errNoAccess) {
+				s.opts.On(Event{Removed, c.device})
+				go c.end()
+			}
+		}
+	}
+}
+
+var errNoAccess = errors.New("this device's access was removed")
+
+func (s *Server) hasAccess(device string) bool {
+	if !s.opts.Credentials.Paired(device) {
+		return false
+	}
+	ok, err := netapi.PermitFull.Allowed(s.opts.Credentials.Dir, device)
+	return err == nil && ok
+}
+
+func (s *Server) limited(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.limiter.Allow(r.RemoteAddr) {
+			refuse(w, &Refusal{Status: http.StatusTooManyRequests, Message: "too many requests. Try again in a few seconds"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// allowed lets a request through from a device that is paired and has been
+// granted full access.
+func (s *Server) allowed(next func(http.ResponseWriter, *http.Request, Device)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		info, ok := s.opts.Credentials.RequestDevice(r)
+		if !ok {
+			refuse(w, &Refusal{Status: http.StatusUnauthorized, Code: CodeUnpaired, Message: "this device is not paired with " + s.opts.Name})
+			return
+		}
+		if !s.hasAccess(info.ID) {
+			refuse(w, &Refusal{Status: http.StatusForbidden, Code: CodeNotGranted,
+				Message: "this device is paired with " + s.opts.Name + ", but has not been allowed to use it",
+				Command: s.opts.Program + " host devices grant " + info.ID})
+			return
+		}
+		next(w, r, Device{ID: info.ID, Name: info.DeviceName})
+	}
+}
+
+func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
+	if !s.pairing.Allow("everyone") {
+		refuse(w, &Refusal{Status: http.StatusTooManyRequests, Message: "too many pairing attempts. Try again in a few seconds"})
+		return
+	}
+	var body pairRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "malformed request"})
+		return
+	}
+	name := deviceName(body.DeviceName)
+	if name == "" {
+		// Without one, pairing would hand out the token that names nobody.
+		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "a device needs a name"})
+		return
+	}
+	token, id, err := s.opts.Credentials.ExchangePairingCodeForDevice(body.Code, name)
+	if err != nil {
+		refuse(w, &Refusal{Status: http.StatusUnauthorized, Code: CodeBadCode, Message: "that pairing code is wrong, or has been used or expired. Get a new one from the host"})
+		return
+	}
+	device := Device{ID: id, Name: name}
+	s.opts.On(Event{Paired, device})
+	reply(w, http.StatusOK, paired{Token: token, Host: s.opts.Name, Device: device})
+}
+
+// deviceName is a name fit to print: it is shown in the host's terminal, and
+// anyone with a code chooses it.
+func deviceName(name string) string {
+	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, name)), " ")
+	if runes := []rune(name); len(runes) > 40 {
+		name = string(runes[:40])
+	}
+	return name
+}
+
+func (s *Server) list(w http.ResponseWriter, _ *http.Request, by Device) {
+	out := conversationList{Conversations: []Conversation{}}
+	for _, c := range s.running() {
+		if !c.over() {
+			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID})
+		}
+	}
+	slices.SortFunc(out.Conversations, func(a, b Conversation) int { return a.Started.Compare(b.Started) })
+	reply(w, http.StatusOK, out)
+}
+
+func (s *Server) start(w http.ResponseWriter, r *http.Request, by Device) {
+	var body StartRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "malformed request"})
+		return
+	}
+	id, err := s.open(r.Context(), by, body)
+	if err != nil {
+		var refusal *Refusal
+		if !errors.As(err, &refusal) {
+			refusal = &Refusal{Status: http.StatusInternalServerError, Message: err.Error()}
+		}
+		refuse(w, refusal)
+		return
+	}
+	reply(w, http.StatusOK, started{ID: id})
+}
+
+func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string, error) {
+	bad := func(message string) error { return &Refusal{Status: http.StatusBadRequest, Message: message} }
+	saved := want.Resume
+	switch {
+	case want.Resume != "" && want.Continue:
+		return "", bad("resume one conversation or continue the latest, not both")
+	case (want.Resume != "" || want.Continue) && (want.WorkDir != "" || want.Persona != ""):
+		return "", bad("a saved conversation keeps its own folder and persona")
+	case want.Continue:
+		if saved = s.opts.Latest(); saved == "" {
+			return "", bad("there is no saved conversation to continue")
+		}
+	}
+	if saved != "" {
+		if err := s.opts.Saved(saved); err != nil {
+			return "", bad(fmt.Sprintf("cannot open conversation %q: %v", saved, err))
+		}
+		if holder, held := s.opts.Claims.Holder(saved); held {
+			if holder.Device.ID == by.ID && s.find(holder.Conversation, by) != nil {
+				return holder.Conversation, nil
+			}
+			return "", &Refusal{Status: http.StatusConflict, Code: CodeOpenElsewhere, Message: "that conversation is open on " + holder.Device.Name + ". End it there first"}
+		}
+	}
+	if want.WorkDir != "" {
+		if err := s.opts.WorkDir(want.WorkDir); err != nil {
+			return "", bad(err.Error())
+		}
+	}
+
+	s.mu.Lock()
+	if s.stopping {
+		s.mu.Unlock()
+		return "", &Refusal{Status: http.StatusServiceUnavailable, Message: s.opts.Name + " is stopping"}
+	}
+	s.starting.Add(1)
+	s.mu.Unlock()
+	defer s.starting.Done()
+
+	id := newID()
+	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona}
+	logs := filepath.Join(s.opts.Credentials.Dir, "logs", time.Now().Format("20060102-150405")+"-"+id+".log")
+	c, err := begin(ctx, s.opts.Command(spec), spec, logs)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.conversations[id] = c
+	s.mu.Unlock()
+	s.opts.On(Event{Opened, by})
+	go func() {
+		<-c.done
+		s.mu.Lock()
+		delete(s.conversations, id)
+		s.mu.Unlock()
+		s.opts.On(Event{Closed, by})
+	}()
+	return id, nil
+}
+
+func newID() string {
+	var raw [6]byte
+	_, _ = rand.Read(raw[:])
+	return hex.EncodeToString(raw[:])
+}
+
+// find is a running conversation of the device's own.
+func (s *Server) find(id string, by Device) *conversation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.conversations[id]; c != nil && c.device.ID == by.ID {
+		return c
+	}
+	return nil
+}
+
+func (s *Server) link(w http.ResponseWriter, r *http.Request, by Device) {
+	c := s.find(r.PathValue("id"), by)
+	if c == nil {
+		// The same answer for another device's conversation and for none.
+		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
+		return
+	}
+	socket, err := agentlink.DialSocket(r.Context(), c.socket)
+	if err != nil {
+		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
+		return
+	}
+	defer socket.Close()
+	// Accept refuses a page from another site: its Origin is not this host.
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = ws.CloseNow() }()
+	ctx, unlink := c.link(r.Context())
+	defer unlink()
+	_ = pump(ctx, ws, socket)
+}
+
+func refuse(w http.ResponseWriter, why *Refusal) {
+	reply(w, cmp.Or(why.Status, http.StatusInternalServerError), why)
+}
+
+func reply(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

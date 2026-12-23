@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -14,6 +15,10 @@ import (
 // ServiceType is the mDNS/Bonjour type advertised by obey-voice serve.
 // Clients browse for _obey-voice._tcp.local.
 const ServiceType = "_obey-voice._tcp"
+
+// HostServiceType is what obey-voice host advertises. It is not serve, and a
+// client looking for one must not be shown the other.
+const HostServiceType = "_obey-voice-host._tcp"
 
 // Discovery advertises the serve endpoint on the local network via mDNS.
 // It never carries the bearer token or pairing code — only the port and a
@@ -27,6 +32,34 @@ type Discovery struct {
 // Returns nil, nil for loopback because advertising a LAN service that is not
 // reachable from the LAN would mislead clients.
 func StartDiscovery(bind string, fingerprint string, instance string) (*Discovery, error) {
+	return advertise(ServiceType, bind, instance, []string{"path=/v1/stream", fingerprintHint(fingerprint)})
+}
+
+// StartHostDiscovery is StartDiscovery for obey-voice host.
+func StartHostDiscovery(bind string, fingerprint string, instance string) (*Discovery, error) {
+	return advertise(HostServiceType, bind, instance, []string{fingerprintHint(fingerprint)})
+}
+
+// fingerprintHint is enough of the certificate's fingerprint to tell hosts
+// apart. The full one is what a client pins.
+func fingerprintHint(fingerprint string) string {
+	return "fp=" + fingerprint[:min(len(fingerprint), 16)]
+}
+
+// FindHost looks on the local network for the obey-voice host with this
+// certificate, and returns its host:port, or "" when it is not there. The
+// answer is only an address to try: anyone can advertise the same hint.
+func FindHost(ctx context.Context, fingerprint string, timeout time.Duration) (string, error) {
+	found, err := browse(ctx, HostServiceType, timeout)
+	for _, entry := range found {
+		if slices.Contains(entry.Text, fingerprintHint(fingerprint)) && len(entry.AddrIPv4) > 0 {
+			return net.JoinHostPort(entry.AddrIPv4[0].String(), strconv.Itoa(entry.Port)), nil
+		}
+	}
+	return "", err
+}
+
+func advertise(service, bind, instance string, txt []string) (*Discovery, error) {
 	host, portStr, err := net.SplitHostPort(bind)
 	if err != nil {
 		return nil, fmt.Errorf("parse bind for mDNS: %w", err)
@@ -53,21 +86,11 @@ func StartDiscovery(bind string, fingerprint string, instance string) (*Discover
 	if instance == "" {
 		instance = hostname
 	}
-	// Truncate fingerprint for TXT; full fingerprint is available over TLS
-	// pair/status for clients that already connected.
-	hint := fingerprint
-	if len(hint) > 16 {
-		hint = hint[:16]
-	}
-	txt := []string{
-		"path=/v1/stream",
-		"fp=" + hint,
-	}
 	// RegisterProxy keeps the DNS answers aligned with the exact address the
 	// HTTPS listener bound. Register would publish every address on iface.
 	server, err := zeroconf.RegisterProxy(
 		instance,
-		ServiceType,
+		service,
 		"local.",
 		port,
 		hostname,
@@ -115,6 +138,10 @@ func interfaceForIP(ip net.IP) (*net.Interface, error) {
 // WaitDiscovery is a test helper: browse briefly for obey-voice instances.
 // Production clients use platform Bonjour APIs; this is only for tests.
 func WaitDiscovery(ctx context.Context, timeout time.Duration) ([]*zeroconf.ServiceEntry, error) {
+	return browse(ctx, ServiceType, timeout)
+}
+
+func browse(ctx context.Context, service string, timeout time.Duration) ([]*zeroconf.ServiceEntry, error) {
 	resolver, err := zeroconf.NewResolver(nil)
 	if err != nil {
 		return nil, err
@@ -123,7 +150,7 @@ func WaitDiscovery(ctx context.Context, timeout time.Duration) ([]*zeroconf.Serv
 	var found []*zeroconf.ServiceEntry
 	browseCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if err := resolver.Browse(browseCtx, ServiceType, "local.", entries); err != nil {
+	if err := resolver.Browse(browseCtx, service, "local.", entries); err != nil {
 		return found, err
 	}
 	for {

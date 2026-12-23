@@ -10,6 +10,7 @@ Everything else lives here.
 |------|--------|
 | [Install](install.md) | Requirements, Homebrew, Linux archive, source builds |
 | [Usage](usage.md) | Local voice, remote access, commands, TUI, personas |
+| [Another computer](host.md) | `host` and `connect`: use Obey Voice on one computer from another |
 | [Chat images](chat-images.md) | Image/GIF paste, previews, model support, and review recording |
 | [Narration](narration.md) | `render`, audiobooks, Calibre, narrate pipeline |
 | [Scenes](scene.md) | `scene`, scripted two-persona conversation audio |

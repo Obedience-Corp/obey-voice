@@ -993,9 +993,15 @@ func resolveServeBindHosts() []string {
 // private LAN address plus loopback so local clients (the Mac app,
 // same-machine tools) and LAN devices reach one serve.
 func explicitOrAutoBindHosts() []string {
-	if serveBind != "" {
+	return bindHosts(serveBind)
+}
+
+// bindHosts is the addresses a comma-separated --bind names, or the default
+// ones when it names none.
+func bindHosts(bind string) []string {
+	if bind != "" {
 		hosts := make([]string, 0, 2)
-		for h := range strings.SplitSeq(serveBind, ",") {
+		for h := range strings.SplitSeq(bind, ",") {
 			if h = strings.TrimSpace(h); h != "" {
 				hosts = append(hosts, h)
 			}

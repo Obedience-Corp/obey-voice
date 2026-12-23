@@ -240,6 +240,9 @@ func (c *Capture) openDeviceLocked() error {
 }
 
 func (c *Capture) openMalgoDevice() error {
+	if err := DevicesOff(); err != nil {
+		return err
+	}
 	mctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return fmt.Errorf("init audio context: %w", err)

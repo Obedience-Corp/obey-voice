@@ -153,6 +153,8 @@ type App struct {
 	// app ending: the app is an agent that keeps running with no window, and
 	// only shutdownMsg stops it.
 	leave tea.Cmd
+	// elsewhere is set where the window is on another computer.
+	elsewhere *Elsewhere
 }
 
 // discoverProviders is the startup provider scan. It starts every installed

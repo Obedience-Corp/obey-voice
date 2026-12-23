@@ -13,8 +13,10 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 )
 
+const clipboardTimeout = 3 * time.Second
+
 func (systemClipboard) ReadImage() ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), clipboardTimeout)
 	defer cancel()
 	return readImageClipboard(ctx, runtime.GOOS)
 }

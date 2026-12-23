@@ -148,6 +148,12 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	if msg.err != nil {
+		if open, ok := errors.AsType[*SessionOpenError](msg.err); ok && a.leave == nil {
+			a.conversation.finishStartup()
+			a.screen = screenLauncher
+			a.launcher = a.launcher.withBanner(open.Error(), true)
+			return a, nil
+		}
 		var bindingErr *PersonaBindingError
 		if !errors.As(msg.err, &bindingErr) {
 			var bindingValue PersonaBindingError

@@ -13,6 +13,12 @@ obey-voice --text       # Text input, voice output
 obey-voice --no-voice   # Voice input, text output
 ```
 
+## Obey Voice on another computer
+
+`obey-voice host` on one computer and `obey-voice connect` on another give you
+the terminal app of the first in the terminal of the second, with conversations
+of its own. See [Obey Voice on another computer](host.md).
+
 ## Remote access (phone / another device)
 
 Any device on the same Tailscale tailnet can use remote voice. Open the Obey Voice
@@ -35,12 +41,12 @@ obey-voice serve --open
 
 # Ops
 obey-voice serve --revoke-tokens   # Invalidate the bearer; next serve mints a new one
-obey-voice connect <host:port> --token <token>   # Debug text client; system-trusted TLS
+obey-voice connect --lines <host:port> --token <token>   # Debug text client; system-trusted TLS
 # Private/self-signed certificate, copied from the server through a trusted channel:
-obey-voice connect <host:port> --token <token> --ca-cert ./server-cert.pem
+obey-voice connect --lines <host:port> --token <token> --ca-cert ./server-cert.pem
 ```
 
-`connect` verifies the server certificate before sending the token. For managed
+`connect --lines` verifies the server certificate before sending the token. For managed
 self-signed servers, copy `serve/cert.pem` from the server's Obey Voice config
 directory; never copy `key.pem`. `--fingerprint <sha256>` optionally adds a leaf
 certificate pin, but no longer bypasses chain, validity, or hostname checks.
@@ -61,6 +67,7 @@ On the client: open the printed URL → enter the pairing code → **Start** →
 |------|---------|-------------------|
 | Full local voice | `obey-voice` (TUI) | This machine’s mic + speakers |
 | Remote keyboard only | Termius/SSH → `obey-voice` | Still this machine |
+| The app on another computer | `obey-voice connect` → [`obey-voice host`](host.md) | Typing only |
 | Remote voice (LAN/tailnet) | TUI → **Use on another device**, or `obey-voice serve` / `--tailscale` | Client mic + speakers via WebSocket |
 
 ## Commands
