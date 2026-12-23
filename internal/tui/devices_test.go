@@ -183,6 +183,13 @@ func TestHostScreenNamesKeysOnlyTheShellHas(t *testing.T) {
 	wantText(t, told(m, s).View(), "do not have EXAMPLE_API_KEY, set only in your shell")
 }
 
+func TestHostScreenShowsAProblemWhileItIsOn(t *testing.T) {
+	m, _ := hostScreen(t)
+	s := on()
+	s.Problem = "It is waiting."
+	wantText(t, told(m, s).View(), "It is waiting.", "They see it as")
+}
+
 // The screens fit, with many devices that have long names, and whatever is
 // chosen is on the screen.
 func TestDeviceScreensFit(t *testing.T) {

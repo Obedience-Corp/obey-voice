@@ -91,6 +91,11 @@ systemd it is a plain process, and cannot start at login.
   works in your terminal. Sign in to that provider's own program, or save the
   key in Obey Voice's settings. The screen and `host status` name the keys this
   affects. `obey-voice host` in a terminal does have them.
+- **A models folder on another drive** may need your permission on macOS, also
+  when the folder is a link. The host reads a little of it when you turn it on,
+  so that macOS asks while you are there: choose **Allow**. If the host cannot
+  read it, the screen and `host status` say so. Allow it later in **System
+  Settings**, **Privacy & Security**, **Files and Folders**.
 - **After an update** the host restarts into the new version by itself, once no
   conversation is open and no code is waiting to be used.
 - **One host at a time** for each user. A second says that there is one.

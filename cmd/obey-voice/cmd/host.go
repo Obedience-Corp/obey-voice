@@ -210,6 +210,9 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 			}
 		}()
 	}
+	if flags.background {
+		go process.CheckModels(ctx, config.ModelsDir())
+	}
 	told := false
 	go process.Watch(ctx, func() {
 		switch {

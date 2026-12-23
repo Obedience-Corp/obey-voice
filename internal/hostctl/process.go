@@ -40,6 +40,7 @@ type Process struct {
 	address   string
 	localOnly bool
 	updated   bool
+	problem   string
 	code      *madeCode
 	changed   chan struct{}
 	release   func()
@@ -150,7 +151,7 @@ func (p *Process) status() processStatus {
 	defer p.mu.Unlock()
 	s := processStatus{Running: running, Keys: apiKeys(), Status: Status{
 		Background: p.Background, Name: p.Name, Address: p.address, LocalOnly: p.localOnly,
-		Since: p.since, Version: p.Version, Updated: p.updated,
+		Since: p.since, Version: p.Version, Updated: p.updated, Problem: p.problem,
 	}}
 	if p.code != nil {
 		if code, err := p.printed(); err == nil {

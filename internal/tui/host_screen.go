@@ -319,6 +319,9 @@ func (m hostModel) rows() []setupRow {
 			at = "This computer has no network now, so no other device can reach it."
 		}
 		rows = append(rows, setupText(at))
+		if s.Problem != "" {
+			rows = append(rows, setupRow{label: s.Problem, mark: errorStyle, indent: 1})
+		}
 		if len(s.ShellKeys) > 0 {
 			rows = append(rows, setupRow{label: hostctl.KeysNote(s.ShellKeys), mark: warningStyle, indent: 1})
 		}
