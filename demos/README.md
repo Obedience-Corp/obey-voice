@@ -16,6 +16,22 @@ personal config is used. An MP4 is written to `bin/host-window.mp4`.
 See [Obey Voice on another computer](../docs/host.md). The reproducible source
 is `host-window.tape`.
 
+## connected-sound.mp4 — talking to a conversation on another computer
+
+`just demo-connected-sound` (needs `tmux`, `ffmpeg`, `uv`, the voice models and
+an Ollama model, `DEMO_MODEL`) writes `bin/connected-sound.mp4`, which has
+sound. "desk" runs the real `obey-voice host` and "laptop" the real
+`obey-voice connect`. A question is spoken and answered, a long reply is
+interrupted by voice, and another persona is called by name.
+
+Speech recognition, voices, model and link are real. The laptop's microphone
+and speaker are files, so nothing is recorded or played while it runs. What the
+microphone heard and what the speaker played are mixed at their true times, and
+the picture is the laptop's terminal by the same clock. Pauses are not cut.
+
+See [Sound from another computer](../docs/connected-sound.md). The reproducible
+source is `fixtures/connected-sound.py`.
+
 ## add-voice.gif — a new Drama 3 voice from the Personas form
 
 `just demo-add-voice` records choosing a microphone and a script, reading it

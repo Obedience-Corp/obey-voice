@@ -99,6 +99,12 @@ demo-host-window: build
         vhs demos/host-window.tape
     ls -lh demos/host-window.gif bin/host-window.mp4
 
+# A conversation on one computer spoken to and heard at another, with its sound:
+# bin/connected-sound.mp4. Real speech recognition, voices and Ollama model, with
+# files for the microphone and speaker. Needs tmux, ffmpeg and uv.
+demo-connected-sound: build
+    uv run --with pillow demos/fixtures/connected-sound.py bin/obey-voice bin/connected-sound.mp4
+
 # Muse Spark Settings: Model lists the Muse catalog and saves the choice.
 # Stand-in muse with an invented catalog; no inference or audio.
 demo-muse-settings: build

@@ -94,5 +94,7 @@ echo 0.2
 loud. `out` gets `mic.wav` and `speaker.wav`, which start together and keep time
 with each other, and `log.jsonl`, whose times are from the same moment.
 
+`just demo-connected-sound` makes a video of such a conversation, with its sound.
+
 `TestLiveSound` in `cmd/obey-voice/cmd` holds the same kind of conversation in
 one process, with or without a link, to compare the two.
