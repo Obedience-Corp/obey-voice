@@ -112,8 +112,19 @@ Open Anyway**. [Download, checksum and update steps](docs/install.md#desktop-app
 
 ### Windows (preview)
 
-The terminal app runs on 64-bit Windows 10 and 11. Releases after v0.7.0 include a
-zip that needs no compiler.
+The terminal app runs on 64-bit Windows 10 and 11. From v0.8.1, install it with
+[Scoop](https://scoop.sh):
+
+```powershell
+scoop install git
+scoop bucket add obedience https://github.com/Obedience-Corp/scoop-bucket
+scoop install obedience/obey-voice
+obey-voice
+```
+
+Or download the zip from the
+[latest release](https://github.com/Obedience-Corp/obey-voice/releases/latest).
+Neither needs a compiler or administrator rights.
 [Windows install steps and what is different](docs/install.md#windows-preview).
 
 ### Build from source

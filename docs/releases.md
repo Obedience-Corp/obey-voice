@@ -153,10 +153,20 @@ and `APPLE_NOTARY_PROFILE` (an existing `notarytool` keychain profile).
 Normal `just desktop install` remains the local development install and does
 not require signing credentials, tags, or a release.
 
+### Scoop
+
+The Windows zip is published through `obey-voice.json` in
+`Obedience-Corp/scoop-bucket`. `just release create` writes the manifest on a
+release branch from the verified archive, and the bucket's own `obey-voice.yml`
+workflow installs it on Windows, updates it from the previous version, runs it
+and uninstalls it. Only then is the manifest merged, and the same check runs once
+more against the public bucket. It goes before Homebrew, which can wait
+a long time for a macOS machine. Scoop starts with v0.8.1.
+
 ### Adding channels
 
-`packaging/release-channels.json` is the explicit channel inventory. Homebrew is
-enabled. npm is **not configured** until launcher/platform packages and a publisher
+`packaging/release-channels.json` is the explicit channel inventory. Homebrew and
+Scoop are enabled. npm is **not configured** until launcher/platform packages and a publisher
 exist; disabled channels are printed and recorded, never reported as published.
 
 To enable npm, implement `release-npm.yml` on main with `workflow_dispatch` input

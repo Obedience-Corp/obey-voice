@@ -1,6 +1,12 @@
 {
   "repository": "Obedience-Corp/obey-voice",
   "channels": {
+    "scoop": {
+      "enabled": true,
+      "since": "v0.8.1",
+      "repository": "Obedience-Corp/scoop-bucket",
+      "workflow": "obey-voice.yml"
+    },
     "homebrew": {
       "enabled": true,
       "repository": "Obedience-Corp/homebrew-tap",

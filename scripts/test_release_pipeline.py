@@ -11,6 +11,7 @@ from unittest.mock import Mock, call, patch
 
 from release_homebrew import Homebrew, TAGS, bottle_formula, reject_downgrade, validate_bottles
 from release_pipeline import check_npm_downgrade, execute, load_config, mark_latest, verify_npm_package
+from release_scoop import Scoop, reject_downgrade as reject_scoop_downgrade, render as render_manifest
 from release_service import GitHub, ReleaseError
 
 
@@ -376,6 +377,82 @@ class ReleasePipelineTests(unittest.TestCase):
         with patch("release_pipeline.public_bytes", return_value=b'{"version":"0.10.0"}'):
             with self.assertRaisesRegex(ReleaseError, "downgrade"):
                 check_npm_downgrade(["@obey/voice"], "v0.9.0")
+
+
+class ScoopTests(unittest.TestCase):
+    TAG = "v0.8.1"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        native = Path(temporary.name)
+        archive = native / "obey-voice-v0.8.1-windows-amd64.zip"
+        archive.write_bytes(b"synthetic zip")
+        self.wanted = render_manifest(self.TAG, hashlib.sha256(b"synthetic zip").hexdigest())
+        self.files = {"main": None, "release/obey-voice-v0.8.1": None}
+        self.events, self.reports, self.merges, self.failing = [], [], True, None
+        github = Mock()
+        github.file.side_effect = lambda repo, path, ref: (self.files[ref], "blob" if self.files[ref] else None)
+        github.ref.return_value = SOURCE
+        github.api.side_effect = self.put
+        github.gh.return_value = json.dumps([{"number": 1, "isDraft": False, "url": "https://example.invalid/pr"}])
+        github.workflow.side_effect = self.workflow
+        github.merge.side_effect = self.merge
+        self.scoop = Scoop(github, {"repository": "Obedience-Corp/scoop-bucket", "workflow": "obey-voice.yml"},
+                           self.TAG, native, lambda *args, **kwargs: self.reports.append(args))
+        public = patch("release_scoop.public_bytes", side_effect=lambda url: self.files["main"].encode())
+        public.start()
+        self.addCleanup(public.stop)
+
+    def put(self, path, body, method=None):
+        self.files[body["branch"]] = base64.b64decode(body["content"]).decode()
+        return {"commit": {"sha": SOURCE}}
+
+    def workflow(self, repo, workflow, ref, sha, inputs):
+        self.events.append(inputs["mode"])
+        if inputs["mode"] == self.failing:
+            raise ReleaseError("synthetic workflow failure")
+        return 42
+
+    def merge(self, repo, pr, sha):
+        self.events.append("merge")
+        if self.merges:
+            self.files["main"] = self.files["release/obey-voice-v0.8.1"]
+
+    def test_first_version_is_checked_before_it_is_merged(self):
+        self.scoop.run()
+        self.assertEqual(self.events, ["verify", "merge", "public"])
+        self.assertEqual(self.files["main"], self.wanted)
+        self.assertEqual(self.reports[-1], ("scoop", "verified"))
+
+    def test_failed_install_check_publishes_nothing(self):
+        self.failing = "verify"
+        with self.assertRaisesRegex(ReleaseError, "synthetic"):
+            self.scoop.run()
+        self.assertEqual((self.events, self.files["main"]), (["verify"], None))
+
+    def test_resume_after_merge_checks_the_public_install_only(self):
+        self.files["main"] = self.wanted
+        self.scoop.run()
+        self.assertEqual(self.events, ["public"])
+
+    def test_unmerged_manifest_is_not_reported_as_published(self):
+        self.merges = False
+        with self.assertRaisesRegex(ReleaseError, "awaits review"):
+            self.scoop.run()
+        self.assertNotIn(("scoop", "verified"), self.reports)
+
+    def test_newer_or_unreadable_manifest_is_never_replaced(self):
+        reject_scoop_downgrade(None, self.TAG)
+        reject_scoop_downgrade('{"version": "0.8.0"}', self.TAG)
+        for text in ('{"version": "0.10.0"}', '{"version": "nightly"}', "{}", "not json"):
+            with self.assertRaises(ReleaseError):
+                reject_scoop_downgrade(text, self.TAG)
+
+    def test_manifest_installs_the_versioned_archive(self):
+        archive = json.loads(self.wanted)["architecture"]["64bit"]
+        self.assertTrue(archive["url"].endswith("/v0.8.1/obey-voice-v0.8.1-windows-amd64.zip"))
+        self.assertEqual(archive["extract_dir"], "obey-voice-windows-amd64")
 
 
 class WorkflowSelectionTests(unittest.TestCase):
