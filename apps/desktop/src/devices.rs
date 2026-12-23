@@ -23,6 +23,8 @@ pub struct HostStatus {
     pub request: Option<Request>,
     /// Devices on the same network find this computer by themselves.
     pub nearby: bool,
+    /// Why they do not, where they should.
+    pub nearby_problem: String,
     /// The state in a few words, for the way to the screen.
     pub in_use: String,
     pub problem: String,

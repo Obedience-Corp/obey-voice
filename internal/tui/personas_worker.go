@@ -8,6 +8,9 @@ import (
 )
 
 func (m personasModel) workerModelCatalog() ([]string, bool) {
+	if strings.EqualFold(m.effectiveStackWorkerProvider(), museProvider) {
+		return m.brainModels.museModels(true)
+	}
 	if !m.brainModels.loaded {
 		return nil, false
 	}

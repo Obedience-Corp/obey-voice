@@ -606,6 +606,13 @@ func (m settingsModel) Update(msg tea.Msg) (settingsModel, tea.Cmd) {
 	case enrollProgressMsg, enrollEnrollingMsg, enrollClosedMsg, enrollDoneMsg:
 		return m.updateEnroll(msg)
 
+	case voicePreviewTickMsg:
+		text, next := m.preview.tick(msg)
+		if text != "" {
+			m.message = text
+		}
+		return m, next
+
 	case voicePreviewDoneMsg:
 		if m.preview.applyDone(msg) && msg.message != "" {
 			m.message = msg.message

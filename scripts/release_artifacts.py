@@ -2,6 +2,7 @@
 """Package and verify the shared native payload used by distribution channels."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -9,12 +10,17 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 
-PLATFORMS = ("linux-amd64", "macos-arm64")
+HOMEBREW_PLATFORMS = ("linux-amd64", "macos-arm64")
+PLATFORMS = (*HOMEBREW_PLATFORMS, "windows-amd64")
+# STATUS_INVALID_IMAGE_NOT_MZ: Windows reports a DLL it cannot load only through the exit code.
+WINDOWS_DAMAGED_DLL = 0xC000012F
 RELEASE_TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?\Z")
 
 
@@ -47,15 +53,61 @@ def archive_name(value, platform):
     checked_version(value)
     if platform not in PLATFORMS:
         raise ValueError(f"unsupported platform: {platform}")
-    return f"obey-voice-{value}-{platform}.tar.gz"
+    return f"obey-voice-{value}-{platform}{archive_suffix(platform)}"
+
+
+def archive_suffix(platform):
+    return ".zip" if platform == "windows-amd64" else ".tar.gz"
+
+
+def executable(platform):
+    return "obey-voice.exe" if platform == "windows-amd64" else "obey-voice"
+
+
+def libraries(platform):
+    # Windows looks for DLLs in the program's own folder, not in lib/.
+    return {"linux-amd64": ("lib/libsherpa-onnx-c-api.so", "lib/libonnxruntime.so"),
+            "macos-arm64": ("lib/libsherpa-onnx-c-api.dylib", "lib/libonnxruntime.dylib"),
+            "windows-amd64": ("sherpa-onnx-c-api.dll", "onnxruntime.dll")}[platform]
 
 
 def required_files(platform):
-    suffix = "so" if platform == "linux-amd64" else "dylib"
-    module = "linux" if platform == "linux-amd64" else "macos"
-    return {"obey-voice", "LICENSE", "NOTICE", f"lib/libsherpa-onnx-c-api.{suffix}",
-            f"lib/libonnxruntime.{suffix}", f"licenses/sherpa-onnx-go-{module}-LICENSE",
-            "licenses/onnxruntime-LICENSE", "licenses/onnxruntime-ThirdPartyNotices.txt"}
+    module = platform.split("-")[0]
+    files = {executable(platform), "LICENSE", "NOTICE", *libraries(platform),
+             f"licenses/sherpa-onnx-go-{module}-LICENSE",
+             "licenses/onnxruntime-LICENSE", "licenses/onnxruntime-ThirdPartyNotices.txt"}
+    if platform == "windows-amd64":
+        files.add("licenses/mingw-w64-runtime-COPYING.txt")
+    return files
+
+
+def write_archive(stage, archive, root):
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for path in sorted(p for p in stage.rglob("*") if p.is_file()):
+                bundle.write(path, f"{root}/{path.relative_to(stage).as_posix()}")
+        return
+    with tarfile.open(archive, "w:gz", format=tarfile.PAX_FORMAT) as tar:
+        tar.add(stage, arcname=root)
+
+
+@contextmanager
+def open_archive(archive):
+    """Yield (name, kind, mode, open) for each entry; kind is file, dir or other."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as bundle:
+            entries = []
+            for info in bundle.infolist():
+                mode = info.external_attr >> 16
+                special = stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)
+                kind = "other" if special else "dir" if info.is_dir() else "file"
+                name = info.filename[:-1] if kind == "dir" else info.filename
+                entries.append((name, kind, mode, lambda info=info: bundle.open(info)))
+            yield entries
+        return
+    with tarfile.open(archive, "r:gz") as tar:
+        yield [(member.name, "file" if member.isfile() else "dir" if member.isdir() else "other",
+                member.mode, lambda member=member: tar.extractfile(member)) for member in tar.getmembers()]
 
 
 def package(stage, platform, value, output):
@@ -70,16 +122,15 @@ def package(stage, platform, value, output):
     manifest = {"name": "obey-voice", "version": value, "platform": platform,
                 "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "files": [{"path": p.relative_to(stage).as_posix(), "sha256": digest(p)} for p in files]}
-    (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", newline="\n")
     output.mkdir(parents=True, exist_ok=True)
     archive = output / name
-    with tarfile.open(archive, "w:gz", format=tarfile.PAX_FORMAT) as tar:
-        tar.add(stage, arcname=f"obey-voice-{platform}")
-    (output / (name + ".sha256")).write_text(f"{digest(archive)}  {name}\n")
+    write_archive(stage, archive, f"obey-voice-{platform}")
+    (output / (name + ".sha256")).write_text(f"{digest(archive)}  {name}\n", newline="\n")
     verify(archive, value, platform)
     # The Apple app's local vendor-engine workflow consumes the unversioned path.
     # Public releases use only the versioned archive and its checksum sidecar.
-    shutil.copyfile(archive, stage.parent / f"obey-voice-{platform}.tar.gz")
+    shutil.copyfile(archive, stage.parent / f"obey-voice-{platform}{archive_suffix(platform)}")
     print(archive)
 
 
@@ -91,22 +142,24 @@ def verify(archive, value, platform):
     if checksum != f"{digest(archive)}  {expected}\n":
         raise ValueError(f"archive checksum mismatch: {expected}")
     root = f"obey-voice-{platform}"
-    with tarfile.open(archive, "r:gz") as tar:
+    with open_archive(archive) as members:
         entries = {}
+        modes = {}
         seen = set()
-        for member in tar.getmembers():
-            path = PurePosixPath(member.name)
+        for name, kind, mode, open_entry in members:
+            path = PurePosixPath(name)
             if (path.is_absolute() or ".." in path.parts or not path.parts
-                    or member.name != path.as_posix()
-                    or path.parts[0] != root or member.name in seen
-                    or not (member.isfile() or member.isdir())):
-                raise ValueError(f"unsafe archive entry: {member.name}")
-            seen.add(member.name)
-            if member.isfile():
-                entries[path.relative_to(root).as_posix()] = member
+                    or name != path.as_posix() or "\\" in name
+                    or path.parts[0] != root or name in seen
+                    or kind == "other"):
+                raise ValueError(f"unsafe archive entry: {name}")
+            seen.add(name)
+            if kind == "file":
+                relative = path.relative_to(root).as_posix()
+                entries[relative], modes[relative] = open_entry, mode
         if "manifest.json" not in entries:
             raise ValueError("missing manifest.json")
-        manifest = json.load(tar.extractfile(entries["manifest.json"]))
+        manifest = json.load(entries["manifest.json"]())
         if (manifest.get("name"), manifest.get("version"), manifest.get("platform")) != ("obey-voice", value, platform):
             raise ValueError("manifest identity does not match the release")
         records = manifest["files"]
@@ -115,41 +168,72 @@ def verify(archive, value, platform):
             raise ValueError("manifest file inventory does not match archive")
         if required_files(platform) - declared:
             raise ValueError("archive is missing required native payload files")
-        if not entries["obey-voice"].mode & 0o111:
+        if platform != "windows-amd64" and not modes["obey-voice"] & 0o111:
             raise ValueError("obey-voice is not executable")
         for record in records:
-            stream = tar.extractfile(entries[record["path"]])
-            if hashlib.file_digest(stream, "sha256").hexdigest() != record["sha256"]:
+            with entries[record["path"]]() as stream:
+                actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            if actual != record["sha256"]:
                 raise ValueError(f"payload checksum mismatch: {record['path']}")
+
+
+def extract(archive, destination):
+    # verify() has already rejected unsafe names and links.
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(destination)
+        return
+    with tarfile.open(archive, "r:gz") as tar:
+        tar.extractall(destination, filter="data")
+
+
+def smoke_environment(scratch, platform):
+    env = {key: val for key, val in os.environ.items()
+           if not key.startswith(("DYLD_", "LD_", "OBEY_VOICE_", "SAMANTHA_"))}
+    env.update(HOME=scratch, XDG_CONFIG_HOME=scratch, XDG_CACHE_HOME=scratch, NO_COLOR="1")
+    if platform == "windows-amd64":
+        # PATH is part of the DLL search, so keep the builder's compiler out of it.
+        env.update(USERPROFILE=scratch, PATH=os.path.join(os.environ["SYSTEMROOT"], "System32"))
+        import ctypes
+        # SEM_FAILCRITICALERRORS, inherited by the program: no dialog for a damaged DLL.
+        ctypes.windll.kernel32.SetErrorMode(0x0001)
+    return env
+
+
+def reports_broken_library(result, library, platform):
+    if platform == "windows-amd64":
+        return result.returncode & 0xFFFFFFFF == WINDOWS_DAMAGED_DLL
+    return result.returncode != 0 and library.encode() in result.stderr
 
 
 def smoke(archive, value, platform):
     verify(archive, value, platform)
     with tempfile.TemporaryDirectory(prefix="obey-voice-release-") as scratch:
-        with tarfile.open(archive, "r:gz") as tar:
-            tar.extractall(scratch, filter="data")
+        extract(archive, scratch)
         root = Path(scratch) / f"obey-voice-{platform}"
-        env = {key: val for key, val in os.environ.items()
-               if not key.startswith(("DYLD_", "LD_", "OBEY_VOICE_", "SAMANTHA_"))}
-        env.update(HOME=scratch, XDG_CONFIG_HOME=scratch, XDG_CACHE_HOME=scratch, NO_COLOR="1")
-        result = subprocess.run([str(root / "obey-voice"), "--version"], cwd=scratch,
+        program = str(root / executable(platform))
+        env = smoke_environment(scratch, platform)
+        result = subprocess.run([program, "--version"], cwd=scratch,
                                 env=env, check=True, text=True, capture_output=True, timeout=30)
         if value not in result.stdout.split():
             raise ValueError(f"CLI version does not match {value}: {result.stdout!r}")
         print(result.stdout.strip())
         # Prove the executable depends on the bundled library, not the module cache.
-        suffix = "so" if platform == "linux-amd64" else "dylib"
-        for name in (f"libsherpa-onnx-c-api.{suffix}", f"libonnxruntime.{suffix}"):
-            library = root / "lib" / name
+        for name in libraries(platform):
+            library = root / name
             hidden = library.with_suffix(".missing")
             library.rename(hidden)
+            if platform == "windows-amd64":
+                # Windows has its own onnxruntime.dll in System32, so with ours gone the
+                # program would load that one. A damaged copy shows ours is tried first.
+                library.write_text("not a DLL")
             try:
-                missing = subprocess.run([str(root / "obey-voice"), "--version"], cwd=scratch,
+                broken = subprocess.run([program, "--version"], cwd=scratch,
                                          env=env, capture_output=True, timeout=30)
-                if missing.returncode == 0 or name.encode() not in missing.stderr:
-                    raise ValueError(f"expected loader failure without bundled {name}; check dependency paths")
+                if not reports_broken_library(broken, library.name, platform):
+                    raise ValueError(f"expected loader failure without a usable bundled {library.name}; check dependency paths")
             finally:
-                hidden.rename(library)
+                hidden.replace(library)
 
 
 def main():
@@ -175,5 +259,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, KeyError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         raise SystemExit(f"release artifact: {error}") from error

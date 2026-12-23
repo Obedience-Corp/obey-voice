@@ -17,6 +17,7 @@ class HomebrewRendererTests(PayloadFixture):
             checksum = archive.with_name(archive.name + ".sha256").read_text().split()[0]
             self.assertIn(checksum, formula)
         self.assertNotIn("@@", formula)
+        self.assertNotIn("windows", formula)
 
     def test_prerelease_keeps_exact_version_override(self):
         self.tag = "v1.2.3-rc.1"

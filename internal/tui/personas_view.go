@@ -217,7 +217,7 @@ func (m personasModel) stackLines() []string {
 	}
 	voiceValue := "‹ " + voiceLabel + " ›"
 	if m.preview.previewing != "" {
-		voiceValue += dimStyle.Render("  [p stop] ♫ " + m.preview.previewing)
+		voiceValue += dimStyle.Render("  [p stop] " + m.preview.label())
 	} else {
 		voiceValue += dimStyle.Render("  [p preview]")
 	}

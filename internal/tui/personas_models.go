@@ -49,6 +49,9 @@ type personaModelPicker struct {
 	cancel           context.CancelFunc
 
 	obey obeyPairPicker
+
+	muse        *discovery.ProviderInfo // once it has been read
+	museLoading bool
 }
 
 // obeyPairPicker holds the Obey row catalog: "daemon-provider/model" pairs
@@ -95,6 +98,7 @@ func (m *personasModel) loadBrainModels() tea.Cmd {
 	m.brainModels.err = ""
 	m.brainModels.byProvider = nil
 	m.brainModels.workerByProvider = nil
+	m.brainModels.muse, m.brainModels.museLoading = nil, false
 
 	seq := m.brainModels.seq
 	cfg := m.cfg.Clone()
@@ -203,6 +207,7 @@ func (m *personasModel) resetBrainModels() {
 	m.brainModels.err = ""
 	m.brainModels.byProvider = nil
 	m.brainModels.workerByProvider = nil
+	m.brainModels.muse, m.brainModels.museLoading = nil, false
 	m.brainModels.clearCustom()
 	m.brainModels.obey.reset()
 }
@@ -280,6 +285,9 @@ func (m personasModel) brainModelCatalog(provider string) (models []string, ok b
 	if strings.EqualFold(strings.TrimSpace(provider), "obey") {
 		o := m.brainModels.obey
 		return o.pairs, o.loaded
+	}
+	if strings.EqualFold(strings.TrimSpace(provider), museProvider) {
+		return m.brainModels.museModels(false)
 	}
 	if !m.brainModels.loaded {
 		return nil, false
@@ -488,6 +496,9 @@ func (m personasModel) stackModelNote() string {
 			return "obey daemon reports no models · (default) or (custom)"
 		}
 		return ""
+	}
+	if strings.EqualFold(provider, museProvider) && m.brainModels.museLoading {
+		return "scanning models…"
 	}
 	switch {
 	case m.brainModels.loading:

@@ -24,6 +24,9 @@ type voicePreview struct {
 	newPreviewPlayer func() audio.Engine
 	ensure           func(context.Context, *config.Config, func(string, float64)) error
 	newTTS           func(*config.Config) (tts.Provider, func(), error)
+	// For an engine that loads slowly, and nil for others.
+	progress *previewProgress
+	engine   *heldEngine
 }
 
 type voicePreviewDoneMsg struct {
@@ -40,7 +43,7 @@ func (p *voicePreview) cancel() {
 		p.previewCancel()
 		p.previewCancel = nil
 	}
-	p.previewing = ""
+	p.previewing, p.progress = "", nil
 	p.previewID++ // Retire completions even when no replacement preview starts.
 	if p.previewPlayer != nil {
 		p.previewPlayer.Stop()
@@ -52,6 +55,10 @@ func (p *voicePreview) close() {
 		return
 	}
 	p.cancel()
+	if p.engine != nil {
+		p.engine.close()
+		p.engine = nil
+	}
 	if p.previewPlayer != nil {
 		_ = p.previewPlayer.Close()
 		p.previewPlayer = nil
@@ -74,7 +81,7 @@ func (p *voicePreview) applyDone(msg voicePreviewDoneMsg) bool {
 	if p == nil || msg.id != p.previewID || msg.voice != p.previewing {
 		return false
 	}
-	p.previewing = ""
+	p.previewing, p.progress = "", nil
 	p.previewCancel = nil
 	return true
 }
@@ -87,7 +94,17 @@ func (p *voicePreview) start(cfg config.Config, voice tts.Voice) tea.Cmd {
 	p.previewCancel = cancel
 	player := p.player()
 	applyPreviewVoice(&cfg, voice)
+	if loadsSlowly(&cfg) {
+		return p.startSlow(ctx, &cfg, voice, player)
+	}
 	return playVoicePreview(ctx, p.previewID, voice, player, &cfg, p.ensure, p.newTTS)
+}
+
+func (p *voicePreview) provider() func(*config.Config) (tts.Provider, func(), error) {
+	if p.newTTS != nil {
+		return p.newTTS
+	}
+	return ttsproviders.NewProvider
 }
 
 func applyPreviewVoice(cfg *config.Config, voice tts.Voice) {

@@ -251,6 +251,9 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 	case personaModelsMsg:
 		m.applyBrainModels(msg)
 
+	case personaMuseMsg:
+		m.applyMuseModels(msg)
+
 	case personaObeyPairsMsg:
 		m.applyObeyPairs(msg)
 
@@ -259,6 +262,13 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 
 	case personaVoicesMsg:
 		m.applyVoiceCatalog(msg)
+
+	case voicePreviewTickMsg:
+		text, next := m.preview.tick(msg)
+		if text != "" {
+			m.message = text
+		}
+		return m, next
 
 	case voicePreviewDoneMsg:
 		if m.preview.applyDone(msg) && msg.message != "" {

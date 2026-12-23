@@ -95,3 +95,11 @@ func TestStartupScanDoesNotStartMuse(t *testing.T) {
 		t.Fatalf("startup read the catalog %d times", *calls)
 	}
 }
+
+func TestPersonaScanDoesNotStartMuse(t *testing.T) {
+	calls := museOnPath(t, func(context.Context) ([]string, error) { return []string{"model-a"}, nil })
+	muse := byName(DiscoverProviderCatalogs(t.Context(), notBrainConfig()))["muse-spark"]
+	if !muse.Available || !muse.ModelsPending || *calls != 0 {
+		t.Fatalf("muse-spark = %+v after %d reads", muse, *calls)
+	}
+}

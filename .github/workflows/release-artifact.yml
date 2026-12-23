@@ -26,8 +26,14 @@ jobs:
           - runner: macos-15
             platform: macos-arm64
             recipe: macos-artifact
+          - runner: windows-2025
+            platform: windows-amd64
+            recipe: windows-artifact
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +56,8 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install bash
       - name: Check packaging and publication failure paths
+        # The fixtures need Unix file modes and symlinks.
+        if: runner.os != 'Windows'
         run: just release artifact-test
       - name: Build and verify relocated native archive
         env:

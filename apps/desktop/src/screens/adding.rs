@@ -67,6 +67,9 @@ impl VoiceApp {
     pub(super) fn host_add(&mut self, ui: &mut egui::Ui, status: &HostStatus) {
         ui.strong("Add a device");
         if !status.nearby {
+            if !status.nearby_problem.is_empty() {
+                ui.colored_label(accent(ui), &status.nearby_problem);
+            }
             self.host_code_shown(ui, status);
             return;
         }

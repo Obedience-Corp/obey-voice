@@ -107,6 +107,12 @@ The app is ad-hoc signed and is not notarized by Apple, so macOS refuses the
 first launch until you approve it under **System Settings → Privacy & Security →
 Open Anyway**. [Download, checksum and update steps](docs/install.md#desktop-app-macos).
 
+### Windows (preview)
+
+The terminal app runs on 64-bit Windows 10 and 11. Releases after v0.7.0 include a
+zip that needs no compiler.
+[Windows install steps and what is different](docs/install.md#windows-preview).
+
 ### Build from source
 
 For local development or the desktop app, start with a checkout:
@@ -156,6 +162,12 @@ obey-voice render article.md --out out/article.wav
 ```
 
 Text, Markdown, HTML, and article URLs work with `render` too. Digital PDFs require Poppler's `pdftotext`. Batch narration uses TTS without a microphone or a conversation brain. For supported languages and a working CLI example, see [Choose an audiobook narrator](docs/narration.md#choose-an-audiobook-narrator). For section pauses, Calibre setup, and the prompt-controlled narration pipeline, see [Narration and audiobooks](docs/narration.md).
+
+**A more expressive voice.** Drama 3 can laugh, sigh and whisper, and can speak in a voice copied from a short recording of yours. It is an optional 24.6 GB download for Apple Silicon Macs and x86_64 Linux, and needs about 29 GB of free memory to run at full speed. [Set up Drama 3](docs/narration.md#expressive-speech-with-drama-3).
+
+```bash
+obey-voice models ensure --drama-3
+```
 
 ## Meeting notes
 
@@ -229,6 +241,8 @@ Needs Python 3.11+ and Obey Voice v0.7.0 or later. The SDK is Apache-2.0. [Guide
 - [Benchmarks](docs/benchmarks/README.md) and [conversation scenarios](tests/convoflow/README.md): compare models, latency, and routing.
 - [Pipeline debugging](docs/pipeline-debugging.md): inspect live turns or replay recorded conversations.
 - [All docs](docs/README.md): feature guides, configuration, protocols, and development.
+
+Drama 3 voices: Built with Fish Audio. The model runs on your computer, under [its own license](https://huggingface.co/Jmica/Drama-3-GGUF/blob/main/LICENSE).
 
 Built with [Festival](https://github.com/Obedience-Corp/festival), with optional festival integration (meeting note routing and persona working directory assignment).
 

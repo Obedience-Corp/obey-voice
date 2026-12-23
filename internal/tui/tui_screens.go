@@ -516,6 +516,9 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.launcher, cmd = a.launcher.Update(msg)
 	case screenSettings:
 		a.settings, cmd = a.settings.Update(msg)
+		var modelsCmd tea.Cmd
+		a, modelsCmd = a.loadPendingModels() // for a provider just picked
+		cmd = tea.Batch(cmd, modelsCmd)
 	case screenConversation:
 		a.conversation, cmd = a.conversation.Update(msg)
 		if eventMsg, ok := msg.(busEventMsg); ok {

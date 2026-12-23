@@ -141,8 +141,8 @@ func fingerprintHint(fingerprint string) string {
 // certificate, and returns its host:port, or "" when it is not there. The
 // answer is only an address to try: anyone can advertise the same hint.
 func FindHost(ctx context.Context, fingerprint string, timeout time.Duration) (string, error) {
-	if demoNetwork() != "" {
-		return "", nil
+	if demo := demoNetwork(); demo != "" {
+		return findInDemo(ctx, demo, fingerprint[:16])
 	}
 	found, err := browse(ctx, HostServiceType, timeout)
 	for _, entry := range found {
