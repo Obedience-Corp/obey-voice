@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tui-1, tui-2, brain, rest]
+        part: [tui-1, tui-2, brain, audio, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

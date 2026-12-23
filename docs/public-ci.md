@@ -11,7 +11,7 @@ versions, native code, or code that depends on the operating system. Every push 
 `main` runs it, so a macOS failure the filter missed shows up there, before a
 release: `just release` refuses a `main` whose CI has not passed.
 
-`scripts/ci-test-shard.sh` splits the Go race suite over four jobs. The `rest` part
+`scripts/ci-test-shard.sh` splits the Go race suite over five jobs. The `rest` part
 is every package the others do not name, so a new package needs no change to CI.
 
 Closing or merging a pull request cancels its unfinished CI (`ci-closed.yml`).
