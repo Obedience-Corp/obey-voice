@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Obedience-Corp/obey-voice/internal/nativestderr"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
-	"golang.org/x/sys/unix"
 )
 
 // serveHumanOut receives all human-readable banner and log output. With
@@ -70,7 +70,7 @@ func configureServeStdio() (func(), error) {
 	// serveHumanOut and serveDiagOut then address the same file through their
 	// own handle; each line still has exactly one writer, and both handles are
 	// O_APPEND so their writes cannot overwrite each other.
-	restoreStderr, err := redirectStderrTo(file)
+	restoreStderr, err := nativestderr.Redirect(file)
 	if err != nil {
 		_ = file.Close()
 		return restore, err
@@ -111,23 +111,6 @@ func openServeLogFile(path string) (*os.File, error) {
 		return nil, fmt.Errorf("restrict serve log file to 0600: %w", err)
 	}
 	return file, nil
-}
-
-// redirectStderrTo points fd 2 at file, returning a function that puts the
-// original descriptor back.
-func redirectStderrTo(file *os.File) (func(), error) {
-	saved, err := unix.Dup(unix.Stderr)
-	if err != nil {
-		return nil, fmt.Errorf("save stderr: %w", err)
-	}
-	if err := unix.Dup2(int(file.Fd()), unix.Stderr); err != nil {
-		_ = unix.Close(saved)
-		return nil, fmt.Errorf("redirect stderr to the serve log file: %w", err)
-	}
-	return func() {
-		_ = unix.Dup2(saved, unix.Stderr)
-		_ = unix.Close(saved)
-	}, nil
 }
 
 // serveHumanIsTerminal reports whether human output is going to a console.

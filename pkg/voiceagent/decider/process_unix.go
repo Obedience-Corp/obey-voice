@@ -57,3 +57,5 @@ func installLock(ctx context.Context, path string) (func(), error) {
 		}
 	}
 }
+
+func setNonblock(fd uintptr) error { return syscall.SetNonblock(int(fd), true) }

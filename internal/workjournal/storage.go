@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/work"
 )
 
@@ -510,7 +511,7 @@ func (s *storage) Detail(id string, redacted string, originalBytes int64) (Detai
 	if err != nil {
 		return Detail{}, err
 	}
-	err = dir.Sync()
+	err = dirsync.Sync(dir)
 	closeErr := dir.Close()
 	if err != nil {
 		return Detail{}, err

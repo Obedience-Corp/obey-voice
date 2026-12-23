@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 )
 
@@ -59,7 +60,7 @@ func syncAudioDirectory(dir string) error {
 		return err
 	}
 	defer f.Close()
-	return f.Sync()
+	return dirsync.Sync(f)
 }
 
 func (s Store) PersistAudio(ctx context.Context, ref utterance.AudioRef, data []byte) error {
@@ -121,7 +122,7 @@ func (s Store) PersistAudio(ctx context.Context, ref utterance.AudioRef, data []
 		return err
 	}
 	defer parent.Close()
-	return parent.Sync()
+	return dirsync.Sync(parent)
 }
 func privateAudioDir(dir string) error {
 	absolute, err := filepath.Abs(dir)

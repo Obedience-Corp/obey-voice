@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -71,7 +70,7 @@ func toolRunCommandWithTimeoutOutcome(ctx context.Context, workDir string, args 
 	}
 	ctx, cancel := context.WithTimeout(ctx, clampCommandTimeout(timeout))
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd := shellCommand(ctx, command)
 	cmd.Dir = workDir
 	configureCommandCancellation(cmd)
 	cmd.WaitDelay = 100 * time.Millisecond

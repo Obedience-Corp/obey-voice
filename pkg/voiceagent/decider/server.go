@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/decision"
@@ -174,7 +173,7 @@ func startNative(ctx context.Context, modelsDir, weights string, model Model, de
 	raw, err := listener.SyscallConn()
 	if err == nil {
 		var nonblockErr error
-		err = raw.Control(func(fd uintptr) { nonblockErr = syscall.SetNonblock(int(fd), true) })
+		err = raw.Control(func(fd uintptr) { nonblockErr = setNonblock(fd) })
 		if err == nil {
 			err = nonblockErr
 		}
