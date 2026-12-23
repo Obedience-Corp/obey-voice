@@ -113,6 +113,12 @@ demo-add-voice:
     vhs demos/add-voice.tape
     just _optimize-demo-gif demos/add-voice.gif
 
+# Install Drama 3 from Settings in a throwaway HOME; needs DRAMA3_MODEL, a complete model file.
+[no-cd]
+demo-install-drama-3: build
+    vhs demos/install-drama-3.tape
+    just _optimize-demo-gif demos/install-drama-3.gif
+
 # Review the picture panel (/image, copy, save) with a fake clipboard and viewer.
 [no-cd]
 demo-picture-actions:

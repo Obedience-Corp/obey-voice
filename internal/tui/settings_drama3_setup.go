@@ -119,7 +119,7 @@ func (m *settingsModel) applyDrama3Setup(msg tea.Msg) tea.Cmd {
 func drama3ProgressText(p config.AssetProgress) string {
 	switch p.Phase {
 	case "download":
-		return fmt.Sprintf("%s: %d%% · %.1f of %.1f GB", p.Asset, int(p.Pct), float64(p.Bytes)/1e9, float64(p.Total)/1e9)
+		return fmt.Sprintf("%s: %d%% · %s", p.Asset, int(p.Pct), p.SizeText())
 	case "verify":
 		return p.Asset + ": checking the file…"
 	case "extract":

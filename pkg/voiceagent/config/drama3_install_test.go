@@ -308,3 +308,14 @@ func TestDrama3Platforms(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetProgressSizeText(t *testing.T) {
+	for want, p := range map[string]AssetProgress{
+		"5.2 of 10.5 MB":  {Bytes: 5_200_000, Total: 10_453_333},
+		"24.3 of 24.6 GB": {Bytes: 24_288_821_760, Total: 24_603_394_560},
+	} {
+		if got := p.SizeText(); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

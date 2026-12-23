@@ -40,7 +40,7 @@ func runEnsureDrama3(cmd *cobra.Command, cfg *config.Config, backend string, asJ
 		case "download":
 			if last, seen := shown[p.Asset]; !seen || step > last {
 				shown[p.Asset] = step
-				fmt.Fprintf(out, "  %s: %3.0f%%  %.1f of %.1f GB\n", p.Asset, p.Pct, float64(p.Bytes)/1e9, float64(p.Total)/1e9)
+				fmt.Fprintf(out, "  %s: %3.0f%%  %s\n", p.Asset, p.Pct, p.SizeText())
 			}
 		}
 	})

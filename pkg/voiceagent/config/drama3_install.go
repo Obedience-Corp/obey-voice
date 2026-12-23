@@ -219,6 +219,9 @@ func (d drama3Install) installModel(ctx context.Context, path string, emit func(
 		}
 	}
 	emit(drama3ModelAsset, assetPhaseStart, 0, 0)
+	if info, err := os.Stat(path + ".part"); err == nil && info.Size() > 0 {
+		emit(drama3ModelAsset, assetPhaseVerify, info.Size(), d.model.size) // reading back a large part takes a while
+	}
 	if err := downloadResumable(ctx, path, d.model.url, drama3ModelAsset, d.model.size, d.model.sha256, func(bytes, total int64) {
 		emit(drama3ModelAsset, assetPhaseDownload, bytes, total)
 	}); err != nil {
@@ -264,4 +267,13 @@ func drama3PlatformsFor(goos, goarch, backend string, nvidia, otherGPU bool) ([]
 	default:
 		return nil, fmt.Errorf("drama-3 needs an Apple Silicon Mac or 64-bit Intel/AMD Linux; this is %s", cmp.Or(here, "unknown"))
 	}
+}
+
+// SizeText shows how much has arrived, in MB for files under a gigabyte.
+func (p AssetProgress) SizeText() string {
+	unit, name := 1e9, "GB"
+	if p.Total < 1e9 {
+		unit, name = 1e6, "MB"
+	}
+	return fmt.Sprintf("%.1f of %.1f %s", float64(p.Bytes)/unit, float64(p.Total)/unit, name)
 }
