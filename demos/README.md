@@ -29,6 +29,16 @@ and speaker are files, so nothing is recorded or played while it runs. What the
 microphone heard and what the speaker played are mixed at their true times, and
 the picture is the laptop's terminal by the same clock. Pauses are not cut.
 
+By default both run on one computer. To make it with two, give it the other one
+as the laptop, which needs `tmux`, `python3` and its own build of `obey-voice`:
+
+```bash
+DEMO_LAPTOP=you@laptop DEMO_LAPTOP_BINARY=/path/on/laptop/obey-voice \
+  DEMO_ADDRESS=192.0.2.20 just demo-connected-sound
+```
+
+`DEMO_ADDRESS` is this computer's address on the network they share.
+
 See [Sound from another computer](../docs/connected-sound.md). The reproducible
 source is `fixtures/connected-sound.py`.
 

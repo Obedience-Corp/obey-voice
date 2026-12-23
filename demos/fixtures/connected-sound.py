@@ -2,7 +2,7 @@
 """A conversation on one computer, spoken to and heard at another, as an MP4.
 
 "desk" runs the real `obey-voice host` and "laptop" the real `obey-voice
-connect`, on one computer in disposable homes. Speech recognition, the voices
+connect`, in disposable homes. Speech recognition, the voices
 and the Ollama model are real. The laptop's microphone hears WAV files and its
 speaker is a WAV file (`connect --sound-script`), so no device is opened and
 nothing is heard while it runs.
@@ -15,14 +15,22 @@ as they are: all three are timed by the same clock.
 
 DEMO_MODELS is the folder with the voice models (default: the installed one,
 which is only read) and DEMO_MODEL the Ollama model.
-DEMO_KEEP is a folder to be made for the recordings and their log, and
-DEMO_FONTS the one with JetBrainsMono Nerd Font.
+DEMO_KEEP is a folder to be made for the recordings and their log,
+DEMO_FONTS the one with JetBrainsMono Nerd Font, and DEMO_FALLBACK_FONT a font
+for the symbols that one lacks.
+
+Both run on this computer unless there is another to be the laptop:
+DEMO_LAPTOP is where `ssh` finds it, DEMO_LAPTOP_BINARY the obey-voice there
+and DEMO_ADDRESS this computer's address on the network they share. It needs
+tmux and python3. A folder is made in its /tmp and removed afterwards.
 """
 import array
 import json
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,8 +45,27 @@ PORT = 17463
 COLUMNS, ROWS = 112, 34
 FPS = 20
 FONTS = Path(os.environ.get('DEMO_FONTS', Path.home() / 'Library/Fonts'))
-MODELS = Path(os.environ.get('DEMO_MODELS', Path.home() / '.obey/agents/voice/obey-voice/models'))
+MODELS = Path(os.environ.get('DEMO_MODELS', Path.home() / '.cache/obey-voice/models'))
 MODEL = os.environ.get('DEMO_MODEL', 'qwen3:8b')
+FALLBACKS = [os.environ.get('DEMO_FALLBACK_FONT', ''), '/System/Library/Fonts/Menlo.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+             '/usr/share/fonts/TTF/DejaVuSans.ttf']
+LAPTOP = os.environ.get('DEMO_LAPTOP', '')
+ADDRESS = os.environ.get('DEMO_ADDRESS', '127.0.0.1')
+
+# Runs where the window is, so that its pictures and its sound have one clock.
+CAMERA = '''
+import json, subprocess, sys, time
+last = None
+while True:
+    at = time.time()
+    screen = subprocess.run(sys.argv[2:], capture_output=True, text=True)
+    if screen.returncode:
+        break
+    if screen.stdout != last:
+        last = screen.stdout
+        print(json.dumps([(at + time.time()) / 2, last]), flush=True)
+    time.sleep(max(0, at + 1 / int(sys.argv[1]) - time.time()))
+'''
 
 SPOKEN = {
     'capital': 'What is the capital of France? Answer in one short sentence.',
@@ -85,8 +112,26 @@ class Terminal:
 
     def __init__(self, size=19):
         self.fonts = [ImageFont.truetype(str(FONTS / f'JetBrainsMonoNerdFont-{style}.ttf'), size) for style in ('Regular', 'Bold')]
+        fallback = next((f for f in FALLBACKS if f and Path(f).exists()), None)
+        if not fallback:
+            raise SystemExit('no font for symbols: set DEMO_FALLBACK_FONT')
+        self.fallback = ImageFont.truetype(fallback, size)
+        self.missing = bytes(self.fonts[0].getmask('\U0010fffe'))
         self.width = round(self.fonts[0].getlength('M'))
         self.height = round(size * 1.32)
+
+    def letter(self, canvas, x, y, letter, cells, bold, ink):
+        letter = {'\U0001f399': '\uf130'}.get(letter, letter)
+        if 0x2800 <= ord(letter) < 0x2900:
+            # Braille draws pictures here, so its dots are spread over the cell.
+            for bit, (column, row) in enumerate(((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3))):
+                if ord(letter) >> bit & 1:
+                    cx, cy = x + self.width * (2 * column + 1) / 4, y + self.height * (2 * row + 1) / 8
+                    canvas.ellipse((cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5), fill=ink)
+        elif bytes(self.fonts[0].getmask(letter)) != self.missing:
+            canvas.text((x, y + 1), letter, font=self.fonts[bold], fill=ink)
+        else:
+            canvas.text((x + cells * self.width / 2, y + 1 + self.fonts[0].getmetrics()[0]), letter, font=self.fallback, fill=ink, anchor='ms')
 
     def draw(self, canvas, left, top, screen):
         fore, back, bold, dim, swap = TEXT, None, False, False, False
@@ -126,20 +171,26 @@ class Terminal:
                     if paper:
                         canvas.rectangle((x, y, x + cells * self.width - 1, y + self.height - 1), fill=paper)
                     if letter != ' ':
-                        canvas.text((x, y + 1), letter, font=self.fonts[bold], fill=ink)
+                        self.letter(canvas, x, y, letter, cells, bold, ink)
                     column += cells
 
 
 class Computers:
     def __init__(self, root, binary):
-        self.root, self.binary = root, binary
-        self.frames, self.running = [], True
-        for name in ('desk', 'laptop'):
-            config = root / name / '.obey/agents/voice/obey-voice'
+        self.root, self.frames = root, []
+        self.at = {'desk': root / 'desk', 'laptop': root / 'laptop'}
+        (root / 'models').mkdir()
+        for model in MODELS.iterdir():
+            # Named one by one, so that nothing is ever saved among them, and
+            # without the voice that needs most of the memory.
+            if 'drama' not in model.name:
+                (root / 'models' / model.name).symlink_to(model)
+        for name, folder in self.at.items():
+            config, tools = folder / '.obey/agents/voice/obey-voice', folder / 'bin'
             config.mkdir(parents=True)
-            models = root / 'models'
-            (config / 'config.yaml').write_text(f'''models_dir: {models}
-brain_provider: ollama
+            tools.mkdir()
+            models = f'models_dir: {root / "models"}\n' if name == 'desk' else ''
+            (config / 'config.yaml').write_text(f'''{models}brain_provider: ollama
 ollama_model: {MODEL}
 active_persona: obey
 tts_provider: kokoro
@@ -150,85 +201,105 @@ voice_workers_disabled: true
 voice_work_enabled: false
 skills_enabled: false
 ''')
-        (root / 'models').mkdir()
-        for model in MODELS.iterdir():
-            # Named one by one, so that nothing is ever saved among them, and
-            # without the voice that needs most of the memory.
-            if 'drama' not in model.name:
-                (root / 'models' / model.name).symlink_to(model)
-        tools = root / 'bin'
-        tools.mkdir()
-        (tools / 'obey-voice').symlink_to(binary)
-        for name in ('pbcopy', 'pbpaste', 'wl-copy', 'xclip', 'osascript'):
-            (tools / name).write_text('#!/bin/sh\ncat > /dev/null\n')
-            (tools / name).chmod(0o755)
+            (tools / 'obey-voice').symlink_to(os.environ['DEMO_LAPTOP_BINARY'] if name == 'laptop' and LAPTOP else binary)
+            for tool in ('pbcopy', 'pbpaste', 'wl-copy', 'xclip', 'osascript'):
+                (tools / tool).write_text('#!/bin/sh\ncat > /dev/null\n')
+                (tools / tool).chmod(0o755)
 
-    def command(self, home, *args):
-        return ['env', '-i', f'HOME={self.root / home}', f'PATH={self.root / "bin"}:/usr/bin:/bin:/usr/sbin', f'XDG_RUNTIME_DIR={self.root / home}',
+    def on(self, name, *command):
+        """The command that runs this one on that computer."""
+        if name == 'laptop' and LAPTOP:
+            return ['ssh', '-o', 'BatchMode=yes', '-o', 'ControlMaster=auto', '-o', f'ControlPath={self.root / "ssh"}', '-o', 'ControlPersist=60',
+                    LAPTOP, shlex.join(map(str, command))]
+        return list(map(str, command))
+
+    def ask(self, name, *command, text=None):
+        return subprocess.run(self.on(name, *command), input=text, check=True, capture_output=True, text=True).stdout
+
+    def move_laptop(self):
+        """Puts the laptop's folder on the other computer."""
+        made = Path(self.ask('laptop', 'mktemp', '-d', '/tmp/ovs.XXXXXX').strip())
+        packed = subprocess.run(['tar', '-C', str(self.at['laptop']), '-cf', '-', '.'], check=True, capture_output=True, env={**os.environ, 'COPYFILE_DISABLE': '1'}).stdout
+        self.at['laptop'] = made
+        subprocess.run(self.on('laptop', 'tar', '-C', made, '-xf', '-'), input=packed, check=True)
+
+    def fetch(self):
+        """The recordings, brought here."""
+        out = self.root / 'laptop/out'
+        if LAPTOP:
+            packed = subprocess.run(self.on('laptop', 'tar', '-C', self.at['laptop'], '-cf', '-', 'out'), check=True, capture_output=True).stdout
+            subprocess.run(['tar', '-C', str(self.root / 'laptop'), '-xf', '-'], input=packed, check=True)
+        return out
+
+    def leave(self):
+        if LAPTOP and self.at['laptop'] != self.root / 'laptop':
+            self.ask('laptop', 'python3', '-c', 'import shutil, sys; shutil.rmtree(sys.argv[1])', self.at['laptop'])
+
+    def command(self, name, *args):
+        home = self.at[name]
+        return ['env', '-i', f'HOME={home}', f'PATH={home / "bin"}:/usr/bin:/bin:/usr/sbin', f'XDG_RUNTIME_DIR={home}',
                 'TERM=tmux-256color', 'COLORTERM=truecolor', 'CLICOLOR_FORCE=1', 'FORCE_COLOR=1', 'OBEY_VOICE_COLOR_PROFILE=truecolor',
                 'LANG=en_US.UTF-8', 'obey-voice', *args]
 
-    def tmux(self, *args):
-        env = {k: v for k, v in os.environ.items() if k != 'TMUX'}
-        return subprocess.run(['tmux', '-f', '/dev/null', '-S', str(self.root / 'tmux'), *args], check=True, capture_output=True, text=True, env=env).stdout
+    def tmux_command(self, name, *args):
+        tmux = 'tmux' if name == 'laptop' and LAPTOP else shutil.which('tmux')
+        return ['env', '-u', 'TMUX', tmux, '-u', '-f', '/dev/null', '-S', self.at[name] / 'tmux', *args]
+
+    def tmux(self, name, *args):
+        return self.ask(name, *self.tmux_command(name, *args))
 
     def open(self, name, *args):
-        self.tmux('new-session', '-d', '-s', name, '-x', str(COLUMNS), '-y', str(ROWS), '-c', str(self.root / name), *args,
+        self.tmux(name, 'new-session', '-d', '-s', name, '-x', COLUMNS, '-y', ROWS, '-c', self.at[name], *args,
                   ';', 'set', '-g', 'status', 'off', ';', 'set', '-g', 'remain-on-exit', 'on', ';', 'set', '-sa', 'terminal-overrides', ',*:RGB')
 
     def until(self, name, pattern, wait=60):
         end = time.time() + wait
         while time.time() < end:
-            screen = self.tmux('capture-pane', '-p', '-J', '-S', '-100', '-t', name)
+            screen = self.tmux(name, 'capture-pane', '-p', '-J', '-S', '-100', '-t', name)
             if found := re.search(pattern, screen):
                 return found[1] if found.groups() else found[0]
             time.sleep(0.1)
         raise SystemExit(f'{name} never showed {pattern!r}:\n{screen}')
 
-    def film(self):
-        last = None
-        while self.running:
-            at = time.time()
-            screen = self.tmux('capture-pane', '-e', '-p', '-t', 'laptop')
-            if screen != last:
-                self.frames.append(((at + time.time()) / 2, screen))
-                last = screen
-            time.sleep(max(0, at + 1 / FPS - time.time()))
+    def film(self, camera):
+        for line in camera.stdout:
+            self.frames.append(json.loads(line))
 
     def run(self):
         """Holds the conversation, and returns when the recordings began and its log."""
         for name, text in SPOKEN.items():
-            subprocess.run(self.command('laptop', 'render', '--stdin', '--tts-provider', 'kokoro', '--voice', 'am_michael', '--out', str(self.root / f'{name}.wav')),
-                           input=text, text=True, check=True, capture_output=True)
+            self.ask('desk', *self.command('desk', 'render', '--stdin', '--tts-provider', 'kokoro', '--voice', 'am_michael',
+                                           '--out', self.at['laptop'] / f'{name}.wav'), text=text)
         for persona, voice in (('obey', 'af_heart'), ('jarvis', 'bm_george')):
-            subprocess.run(self.command('desk', 'persona', 'edit', persona, '--tts-provider', 'kokoro', '--voice', voice), check=True, capture_output=True)
-        (self.root / 'talk.script').write_text(SCRIPT)
-        out = self.root / 'out'
-        self.open('desk', *self.command('desk', 'host', '--name', 'desk', '--bind', '127.0.0.1', '--port', str(PORT), '--no-mdns'))
+            self.ask('desk', *self.command('desk', 'persona', 'edit', persona, '--tts-provider', 'kokoro', '--voice', voice))
+        (self.at['laptop'] / 'talk.script').write_text(SCRIPT)
+        if LAPTOP:
+            self.move_laptop()
+        out = self.at['laptop'] / 'out'
+        self.open('desk', *self.command('desk', 'host', '--name', 'desk', '--bind', ADDRESS, '--port', PORT, '--no-mdns'))
         code = self.until('desk', r'--code (\d{6}(?:-[A-Z2-7]{4}){4})')
-        self.open('laptop', *self.command('laptop', 'connect', f'127.0.0.1:{PORT}', '--code', code, '--name', 'laptop',
-                                          '--sound-script', str(self.root / 'talk.script'), '--sound-out', str(out)))
+        self.open('laptop', *self.command('laptop', 'connect', f'{ADDRESS}:{PORT}', '--code', code, '--name', 'laptop',
+                                          '--sound-script', self.at['laptop'] / 'talk.script', '--sound-out', out))
         device = self.until('laptop', r'obey-voice host devices grant ([0-9a-f]{16})')
-        subprocess.run(self.command('desk', 'host', 'devices', 'grant', device), check=True, capture_output=True)
-        camera = threading.Thread(target=self.film)
-        camera.start()
+        self.ask('desk', *self.command('desk', 'host', 'devices', 'grant', device))
+        camera = subprocess.Popen(self.on('laptop', 'python3', '-c', CAMERA, FPS, *self.tmux_command('laptop', 'capture-pane', '-e', '-p', '-t', 'laptop')),
+                                  stdout=subprocess.PIPE, text=True)
+        filming = threading.Thread(target=self.film, args=(camera,))
+        filming.start()
         try:
-            for _ in range(1800):
-                time.sleep(0.1)
-                if (out / 'log.jsonl').exists() and 'script done' in (out / 'log.jsonl').read_text():
-                    break
-            else:
-                raise SystemExit('the conversation never finished:\n' + self.tmux('capture-pane', '-p', '-t', 'laptop'))
+            self.ask('laptop', 'sh', '-c', 'n=0; until grep -qs "script done" "$1"; do n=$((n+1)); [ $n -lt 900 ] || exit 1; sleep 0.2; done', 'sh', out / 'log.jsonl')
+        except subprocess.CalledProcessError:
+            raise SystemExit('the conversation never finished:\n' + self.tmux('laptop', 'capture-pane', '-p', '-t', 'laptop'))
         finally:
-            self.running = False
-            camera.join()
             # The window goes first, which closes the recordings.
-            self.tmux('send-keys', '-t', 'laptop', 'C-\\')
+            self.tmux('laptop', 'send-keys', '-t', 'laptop', 'C-\\')
             time.sleep(2)
-            self.tmux('send-keys', '-t', 'desk', 'C-c')
+            self.tmux('desk', 'send-keys', '-t', 'desk', 'C-c')
             time.sleep(2)
-            self.tmux('kill-server')
-        return [json.loads(line) for line in (out / 'log.jsonl').read_text().splitlines()]
+            self.tmux('laptop', 'kill-server')
+            self.tmux('desk', 'kill-server')
+            filming.join()
+        return [json.loads(line) for line in (self.fetch() / 'log.jsonl').read_text().splitlines()]
 
 
 def clock(line):
@@ -298,14 +369,18 @@ def main():
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else 'bin/obey-voice').resolve()
     # Short: a socket's path has to fit in about a hundred characters.
     with tempfile.TemporaryDirectory(prefix='ovs', dir='/tmp', ignore_cleanup_errors=True) as temporary:
-        computers = Computers(Path(temporary), binary)
-        log = computers.run()
+        root = Path(temporary)
+        computers = Computers(root, binary)
+        try:
+            log = computers.run()
+        finally:
+            computers.leave()
         for line in log:
             print(f"{line['ms'] / 1000:8.3f}  {line['what']}")
         if keep := os.environ.get('DEMO_KEEP'):
-            subprocess.run(['cp', '-R', str(computers.root / 'out'), keep], check=True)
+            subprocess.run(['cp', '-R', str(root / 'laptop/out'), keep], check=True)
             (Path(keep) / 'frames.json').write_text(json.dumps(computers.frames))
-        film(computers, log, computers.root / 'out')
+        film(computers, log, root / 'laptop/out')
 
 
 if __name__ == '__main__':
