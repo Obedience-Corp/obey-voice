@@ -1,0 +1,20 @@
+name: Stop CI for a closed PR
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+# Joining the PR's CI group cancels its unfinished run. After a merge main runs
+# the same checks, and the old run would only hold machines main is waiting for.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  stop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "CI for this PR is no longer needed."
