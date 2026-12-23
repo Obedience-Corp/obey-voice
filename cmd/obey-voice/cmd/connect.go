@@ -3,21 +3,18 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/connect"
+	"github.com/Obedience-Corp/obey-voice/internal/connect/window"
 	"github.com/Obedience-Corp/obey-voice/internal/host"
-	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
@@ -27,6 +24,8 @@ var (
 	connectDevice string
 	connectNew    bool
 	connectWant   host.StartRequest
+
+	connectSoundScript, connectSoundOut string
 )
 
 var connectCmd = &cobra.Command{
@@ -38,8 +37,10 @@ You talk to it and hear it at this computer: its microphone and speaker are the
 ones used, chosen in Obey Voice's settings here. With --text you type only, and
 no microphone is opened.
 
-On the other computer, run "obey-voice host". It prints the command to pair
-this one with it, once:
+The app has this under "Connect to another computer".
+
+On the other computer, choose "Use on another device" in the app, or run
+"obey-voice host". It shows the command to pair this one with it, once:
 
   obey-voice connect 192.168.1.20 --code 482913-ABCD-EFGH-JKLM-NPQR
 
@@ -52,6 +53,8 @@ After that its name is enough:
 Quitting ends the conversation and saves it there. Losing the network does
 not: this window reconnects by itself, and if you close it, connecting again
 returns to the conversation for the next ten minutes.
+
+"obey-voice computers" lists the computers this one is paired with.
 
 --lines is a different tool: a line-by-line client for "obey-voice serve", for
 debugging its protocol. It needs --token. Commands: /interrupt, /clear,
@@ -107,92 +110,37 @@ func init() {
 	rootCmd.AddCommand(connectCmd)
 }
 
-func knownHosts() host.KnownHosts {
-	return host.KnownHosts{Dir: filepath.Join(config.ConfigDir(), "connect")}
-}
-
-// computerName is what this computer is called, without its network's part.
-func computerName() string {
-	name, _ := os.Hostname()
-	name, _, _ = strings.Cut(name, ".")
-	if name == "" {
-		name = "computer"
-	}
-	return name
-}
-
 func runConnect(ctx context.Context, out io.Writer, who string) error {
-	known := knownHosts()
+	computers := connect.New(config.ConfigDir())
 	program := config.CurrentProduct().Command
-	var to host.Known
+	var to connect.Computer
 	var err error
 	if connectCode != "" {
-		name := connectDevice
-		if name == "" {
-			name = computerName()
-		}
-		if to, err = host.Pair(ctx, who, connectCode, name); err != nil {
+		if to, err = computers.Pair(ctx, who, connectCode, cmp.Or(connectDevice, computers.DeviceName())); err != nil {
 			return fmt.Errorf("pair with %s: %w", who, err)
 		}
-		if err := known.Save(to); err != nil {
-			return err
-		}
 		fmt.Fprintf(out, "Paired with %[1]s. From now on: %[2]s connect %[1]s\n", to.Name, program)
-	} else if to, err = known.Find(who); errors.Is(err, host.ErrUnknownHost) {
-		return fmt.Errorf("this device is not paired with %s. Run `%s host` there and copy the command it prints", who, program)
-	} else if err != nil {
-		return err
+	} else if to, err = computers.Find(who); err != nil {
+		return withCommand(err, program)
+	}
+	conversation, err := openThere(ctx, out, computers, to)
+	if err != nil {
+		return withCommand(err, program)
 	}
 
-	client, err := host.NewClient(to)
-	if err != nil {
-		return err
-	}
-	id, err := openThere(ctx, out, client, to)
-	if err != nil && !isRefusal(err) && ctx.Err() == nil {
-		// Computers change address. One that answers with the same
-		// certificate is the same computer.
-		if address, _ := netapi.FindHost(ctx, to.Fingerprint(), 3*time.Second); address != "" && address != to.Address {
-			moved := to
-			moved.Address = address
-			if client, err = host.NewClient(moved); err != nil {
-				return err
-			}
-			if id, err = openThere(ctx, out, client, to); err == nil {
-				if to, err = known.Move(to, address); err != nil {
-					fmt.Fprintf(out, "Could not remember the new address of %s: %v\n", to.Name, err)
-				}
-				err = nil
-			}
-		}
-	}
-	if err != nil {
-		return explain(err, to, program)
-	}
-
-	dial := func(ctx context.Context) (*agentlink.Conn, error) {
-		link, err := client.Link(ctx, id)
-		if err == nil {
-			var conn *agentlink.Conn
-			if conn, err = agentlink.Open(ctx, link); err == nil {
-				return conn, nil
-			}
-		}
-		if final := explain(err, to, program); final != err {
-			return nil, &agentlink.Final{Err: final}
-		}
-		return nil, err
-	}
-	stopSound := func() {}
+	var sound window.Sound
 	if !connectWant.Text {
-		if stopSound, err = useThisSound(ctx, dial); err != nil {
+		cfg, err := loadConversationSettings()
+		if err == nil {
+			sound, err = window.NewSound(cfg, connectSoundScript, connectSoundOut)
+		}
+		if err != nil {
 			return fmt.Errorf("%w. With --text you can type without sound", err)
 		}
 	}
-	closed, err := agentlink.Window{Elsewhere: to.Name, Dial: dial}.Run(ctx)
-	stopSound()
+	closed, err := window.Run(ctx, conversation, sound)
 	if err != nil {
-		return err
+		return withCommand(err, program)
 	}
 	switch {
 	case closed.How == agentlink.Left:
@@ -207,75 +155,50 @@ func runConnect(ctx context.Context, out io.Writer, who string) error {
 	return nil
 }
 
-// grantEvery is how often a device that has just paired asks whether it has
-// been let in.
-const grantEvery = 2 * time.Second
-
-// openThere has the host open the conversation asked for. Just after pairing
-// it waits for the person to allow this device, which they do at the host.
-func openThere(ctx context.Context, out io.Writer, client *host.Client, to host.Known) (string, error) {
-	id, err := openConversation(ctx, out, client, to)
-	var refusal *host.Refusal
-	if connectCode == "" || !errors.As(err, &refusal) || refusal.Code != host.CodeNotGranted {
-		return id, err
+// openThere has the other computer open the conversation asked for. Just after
+// pairing it waits for the person to allow this device, which they do there.
+func openThere(ctx context.Context, out io.Writer, computers *connect.Computers, to connect.Computer) (*connect.Conversation, error) {
+	opened, err := openConversation(ctx, out, computers, to)
+	why, ok := errors.AsType[*connect.Error](err)
+	if connectCode == "" || !ok || why.Kind != connect.NotAllowed {
+		return opened, err
 	}
-	fmt.Fprintf(out, "\n%s has to allow this device first. Run this there:\n\n  %s\n\nIt can then do anything you can do at that computer, commands included.\nWaiting. Ctrl+C stops waiting.\n", to.Name, refusal.Command)
-	for {
-		select {
-		case <-ctx.Done():
-			return "", err
-		case <-time.After(grantEvery):
-		}
-		id, err := openConversation(ctx, out, client, to)
-		if refusal = nil; !errors.As(err, &refusal) || refusal.Code != host.CodeNotGranted {
-			return id, err
-		}
+	fmt.Fprintf(out, "\n%s has to allow this device first. Run this there:\n\n  %s\n\nIt can then do anything you can do at that computer, commands included.\nWaiting. Ctrl+C stops waiting.\n", to.Name, why.Command)
+	if err := computers.WaitAllowed(ctx, to.ID); err != nil {
+		return nil, err
 	}
+	return openConversation(ctx, out, computers, to)
 }
 
-func openConversation(ctx context.Context, out io.Writer, client *host.Client, to host.Known) (string, error) {
-	want := connectWant
-	if !connectNew && want == (host.StartRequest{Text: want.Text}) {
-		running, err := client.Conversations(ctx)
+func openConversation(ctx context.Context, out io.Writer, computers *connect.Computers, to connect.Computer) (*connect.Conversation, error) {
+	if !connectNew && connectWant == (host.StartRequest{Text: connectWant.Text}) {
+		there, err := computers.Look(ctx, to.ID)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		for i := len(running) - 1; i >= 0; i-- {
-			// One that is typed only has no sound to give this window.
-			if running[i].Yours && running[i].Links == 0 && (want.Text || !running[i].Text) {
-				fmt.Fprintf(out, "Returning to the conversation this device left open on %s. --new starts another.\n", to.Name)
-				return running[i].ID, nil
-			}
+		if left, ok := there.Left(!connectWant.Text); ok {
+			fmt.Fprintf(out, "Returning to the conversation this device left open on %s. --new starts another.\n", to.Name)
+			return computers.Return(ctx, to.ID, left.ID)
 		}
 	}
-	return client.Start(ctx, want)
+	return computers.Start(ctx, to.ID, connectWant)
 }
 
-func isRefusal(err error) bool {
-	_, ok := errors.AsType[*host.Refusal](err)
-	return ok
-}
-
-// explain is an error that trying again will not change, told in terms of what
-// to do about it. Any other comes back as it was.
-func explain(err error, to host.Known, program string) error {
-	if refusal, ok := errors.AsType[*host.Refusal](err); ok {
-		switch {
-		case refusal.Code == host.CodeNotGranted:
-			return fmt.Errorf("this device may not use %s yet. To allow it, run `%s` there", to.Name, refusal.Command)
-		case refusal.Code == host.CodeUnpaired:
-			return fmt.Errorf("this device is not paired with %s any more. Run `%s host` there and copy the command it prints", to.Name, program)
-		case refusal.Code == host.CodeNoConversation:
-			return fmt.Errorf("the conversation on %[1]s has ended. If anything was said it is saved there: `%[2]s connect %[1]s --continue` opens it", to.Name, program)
-		case refusal.Status == http.StatusTooManyRequests || refusal.Status >= http.StatusInternalServerError:
-			return err
-		}
-		// Not the refusal itself: a window stops trying when explain changes
-		// the error it is given.
-		return errors.New(refusal.Message)
+// withCommand adds what to type to a reason another computer gave.
+func withCommand(err error, program string) error {
+	why, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		return err
 	}
-	if _, ok := errors.AsType[*agentlink.MismatchError](err); ok {
-		return fmt.Errorf("%s and this device have versions of Obey Voice that do not work together. Update the older one", to.Name)
+	switch why.Kind {
+	case connect.Unknown:
+		return fmt.Errorf("%w. Run `%s host` there and copy the command it prints", err, program)
+	case connect.NotAllowed:
+		return fmt.Errorf("%w. To allow it, run `%s` there", err, why.Command)
+	case connect.Unpaired:
+		return fmt.Errorf("%w: run `%s host` there and copy the command it prints", err, program)
+	case connect.Ended:
+		return fmt.Errorf("%w: `%s connect %s --continue` opens it", err, program, why.Computer)
 	}
 	return err
 }

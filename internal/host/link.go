@@ -10,7 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 )
 
 // How often each end of a link checks that the other is still there, and how
@@ -29,7 +29,7 @@ func pump(ctx context.Context, ws *websocket.Conn, socket net.Conn) error {
 	defer cancel(nil)
 	stop := context.AfterFunc(ctx, func() { _ = socket.Close() })
 	defer stop()
-	ws.SetReadLimit(agentlink.LineLimit)
+	ws.SetReadLimit(localsocket.LineLimit)
 	go func() { cancel(toSocket(ctx, ws, socket)) }()
 	go func() { cancel(keepAlive(ctx, ws)) }()
 	err := toLink(ctx, ws, socket)

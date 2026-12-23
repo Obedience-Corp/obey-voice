@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -67,6 +68,9 @@ type KnownHosts struct{ Dir string }
 // ErrUnknownHost is a host this device has not paired with.
 var ErrUnknownHost = errors.New("this device is not paired with that computer")
 
+// ErrAddressForm is text that is no address.
+var ErrAddressForm = errors.New("is not a computer's name or address")
+
 // WithPort is an address with the host's own port where it names none.
 func WithPort(address string) (string, error) {
 	address = strings.TrimSpace(address)
@@ -75,10 +79,10 @@ func WithPort(address string) (string, error) {
 		host, port = strings.Trim(address, "[]"), strconv.Itoa(DefaultPort)
 	}
 	if host == "" || strings.ContainsAny(host, "/@?# \t") {
-		return "", fmt.Errorf("%q is not a computer's name or address", address)
+		return "", fmt.Errorf("%q %w", address, ErrAddressForm)
 	}
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-		return "", fmt.Errorf("%q is not a port", port)
+		return "", fmt.Errorf("%q, with port %q, %w", host, port, ErrAddressForm)
 	}
 	return net.JoinHostPort(host, port), nil
 }
@@ -112,6 +116,40 @@ func (k KnownHosts) Save(host Known) error {
 	return nil
 }
 
+// List is every host remembered, by name.
+func (k KnownHosts) List() ([]Known, error) {
+	files, err := filepath.Glob(filepath.Join(k.Dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var hosts []Known
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if host, err := parseKnown(data); err == nil {
+			hosts = append(hosts, host)
+		}
+	}
+	slices.SortFunc(hosts, func(a, b Known) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Address, b.Address))
+	})
+	return hosts, nil
+}
+
+// Forget drops the host remembered at an address.
+func (k KnownHosts) Forget(address string) error {
+	err := os.Remove(k.path(address))
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrUnknownHost
+	}
+	return err
+}
+
 // Move changes the address a host is remembered at.
 func (k KnownHosts) Move(host Known, address string) (Known, error) {
 	old := host.Address
@@ -133,17 +171,13 @@ func (k KnownHosts) Find(who string) (Known, error) {
 			return Known{}, err
 		}
 	}
-	files, err := filepath.Glob(filepath.Join(k.Dir, "*.json"))
+	hosts, err := k.List()
 	if err != nil {
 		return Known{}, err
 	}
 	var found []Known
-	for _, file := range files {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return Known{}, err
-		}
-		if host, err := parseKnown(data); err == nil && strings.EqualFold(host.Name, strings.TrimSpace(who)) {
+	for _, host := range hosts {
+		if strings.EqualFold(host.Name, strings.TrimSpace(who)) {
 			found = append(found, host)
 		}
 	}
@@ -169,6 +203,9 @@ func parseKnown(data []byte) (host Known, err error) {
 // ErrOtherComputer is a server that does not hold the certificate expected of
 // it. Nothing was sent to it.
 var ErrOtherComputer = errors.New("a different computer answered at that address, so nothing was sent to it")
+
+// ErrClock is a host whose certificate is right and not valid now.
+var ErrClock = errors.New("this is the right computer, but its certificate is not valid now. Check the clock of both")
 
 // certificateAt is the certificate of the server at an address. It is asked
 // for with nothing trusted, so the handshake always ends there: the server
@@ -310,6 +347,13 @@ func (c *Client) Conversations(ctx context.Context) ([]Conversation, error) {
 	return answer.Conversations, err
 }
 
+// Saved are the conversations saved on the host, the newest first.
+func (c *Client) Saved(ctx context.Context) ([]Saved, error) {
+	var answer savedList
+	err := call(ctx, c.server, c.host, http.MethodGet, "/v1/saved", nil, &answer)
+	return answer.Saved, err
+}
+
 // Start has the host start a conversation, or find the one that has the
 // session asked for open already, and returns its ID.
 func (c *Client) Start(ctx context.Context, want StartRequest) (string, error) {
@@ -355,7 +399,7 @@ func unanswered(err error, host Known) error {
 	}
 	if refused, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		if len(refused.UnverifiedCertificates) > 0 && fingerprint(refused.UnverifiedCertificates[0]) == host.Fingerprint() {
-			return fmt.Errorf("this is the right computer, but its certificate is not valid now. Check the clock of both: %w", refused.Err)
+			return fmt.Errorf("%w: %w", ErrClock, refused.Err)
 		}
 		return ErrOtherComputer
 	}

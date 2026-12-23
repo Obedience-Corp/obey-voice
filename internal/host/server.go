@@ -22,11 +22,11 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 )
 
-// Options configures a Server. All of it is required, except On.
+// Options configures a Server. All of it is required, except List and On.
 type Options struct {
 	Credentials *netapi.Credentials
 	// Name is what this host calls itself to a device.
@@ -43,6 +43,8 @@ type Options struct {
 	// whether one can be opened.
 	Latest func() string
 	Saved  func(id string) error
+	// List is the saved conversations, the newest first.
+	List func() []Saved
 	// WorkDir checks a folder a device asked to work in.
 	WorkDir func(dir string) error
 	// On is told what happens, for the person at the host. It must return
@@ -76,6 +78,9 @@ type Server struct {
 	conversations map[string]*conversation
 	stopping      bool
 	starting      sync.WaitGroup
+	beginning     int                   // conversations being started
+	listeners     map[net.Listener]bool // those Serve answers on
+	serve         func(net.Listener)    // nil until Serve
 }
 
 // New is a host that is not listening yet.
@@ -88,7 +93,55 @@ func New(opts Options) *Server {
 		limiter:       netapi.NewRateLimiter(30, 10*time.Second),
 		pairing:       netapi.NewRateLimiter(10, 10*time.Second),
 		conversations: make(map[string]*conversation),
+		listeners:     make(map[net.Listener]bool),
 	}
+}
+
+// Conversations are the ones running now, oldest first.
+func (s *Server) Conversations() []Conversation {
+	out := []Conversation{}
+	for _, c := range s.running() {
+		if !c.over() {
+			out = append(out, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Text: c.text})
+		}
+	}
+	slices.SortFunc(out, func(a, b Conversation) int { return a.Started.Compare(b.Started) })
+	return out
+}
+
+// RefuseIfIdle has the server start no more conversations, when none is open or
+// being started. It is for a host about to end that must interrupt nobody.
+func (s *Server) RefuseIfIdle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.conversations) > 0 || s.beginning > 0 {
+		return false
+	}
+	s.stopping = true
+	return true
+}
+
+// Add has a running Serve answer on one more listener.
+func (s *Server) Add(listener net.Listener) { s.Swap(nil, listener) }
+
+// Swap has a running Serve answer on another listener in place of one of its
+// own, for a computer whose address has changed. Links on the old address are
+// left to end by themselves.
+func (s *Server) Swap(old, now net.Listener) {
+	s.mu.Lock()
+	serve := s.serve
+	if s.stopping || serve == nil {
+		s.mu.Unlock()
+		_ = now.Close()
+		return
+	}
+	delete(s.listeners, old)
+	s.listeners[now] = true
+	s.mu.Unlock()
+	if old != nil {
+		_ = old.Close()
+	}
+	serve(now)
 }
 
 // accessEvery is how soon taking a device's access away cuts it off.
@@ -102,6 +155,7 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	mux.HandleFunc("POST /v1/conversations", s.allowed(s.start))
 	mux.HandleFunc("GET /v1/conversations", s.allowed(s.list))
 	mux.HandleFunc("GET /v1/conversations/{id}/link", s.allowed(s.link))
+	mux.HandleFunc("GET /v1/saved", s.allowed(s.saved))
 	server := &http.Server{
 		Handler:           s.limited(mux),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -115,9 +169,29 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	defer stopWatching()
 	go s.watchAccess(watching)
 
-	failed := make(chan error, len(listeners))
+	failed := make(chan error, 1)
+	serve := func(listener net.Listener) {
+		go func() {
+			err := server.ServeTLS(listener, "", "")
+			s.mu.Lock()
+			wanted := s.listeners[listener]
+			s.mu.Unlock()
+			if wanted {
+				select {
+				case failed <- err:
+				default:
+				}
+			}
+		}()
+	}
+	s.mu.Lock()
+	s.serve = serve
 	for _, listener := range listeners {
-		go func() { failed <- server.ServeTLS(listener, "", "") }()
+		s.listeners[listener] = true
+	}
+	s.mu.Unlock()
+	for _, listener := range listeners {
+		serve(listener)
 	}
 	var err error
 	select {
@@ -264,13 +338,24 @@ func deviceName(name string) string {
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request, by Device) {
-	out := conversationList{Conversations: []Conversation{}}
-	for _, c := range s.running() {
-		if !c.over() {
-			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID, Text: c.text})
+	running := s.Conversations()
+	for i := range running {
+		running[i].Yours = running[i].Device.ID == by.ID
+	}
+	reply(w, http.StatusOK, conversationList{running})
+}
+
+func (s *Server) saved(w http.ResponseWriter, _ *http.Request, by Device) {
+	out := savedList{Saved: []Saved{}}
+	if s.opts.List != nil {
+		out.Saved = append(out.Saved, s.opts.List()...)
+	}
+	out.Saved = out.Saved[:min(len(out.Saved), savedLimit)]
+	for i := range out.Saved {
+		if holder, held := s.opts.Claims.Holder(out.Saved[i].ID); held {
+			out.Saved[i].OpenOn, out.Saved[i].Yours = holder.Device.Name, holder.Device.ID == by.ID
 		}
 	}
-	slices.SortFunc(out.Conversations, func(a, b Conversation) int { return a.Started.Compare(b.Started) })
 	reply(w, http.StatusOK, out)
 }
 
@@ -328,11 +413,17 @@ func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string
 		return "", &Refusal{Status: http.StatusServiceUnavailable, Message: s.opts.Name + " is stopping"}
 	}
 	s.starting.Add(1)
+	s.beginning++
 	s.mu.Unlock()
-	defer s.starting.Done()
+	defer func() {
+		s.mu.Lock()
+		s.beginning--
+		s.mu.Unlock()
+		s.starting.Done()
+	}()
 
 	id := newID()
-	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona, Text: want.Text}
+	spec := Spec{ID: id, Socket: conversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona, Text: want.Text}
 	logs := filepath.Join(s.opts.Credentials.Dir, "logs", time.Now().Format("20060102-150405")+"-"+id+".log")
 	c, err := begin(ctx, s.opts.Command(spec), spec, logs)
 	if err != nil {
@@ -375,7 +466,7 @@ func (s *Server) link(w http.ResponseWriter, r *http.Request, by Device) {
 		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
 		return
 	}
-	socket, err := agentlink.DialSocket(r.Context(), c.socket)
+	socket, err := localsocket.Dial(r.Context(), c.socket)
 	if err != nil {
 		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
 		return
@@ -390,6 +481,8 @@ func (s *Server) link(w http.ResponseWriter, r *http.Request, by Device) {
 	ctx, unlink := c.link(r.Context())
 	defer unlink()
 	_ = pump(ctx, ws, socket)
+	// It was here until now, and not only when it connected.
+	s.opts.Credentials.RequestDevice(r)
 }
 
 func refuse(w http.ResponseWriter, why *Refusal) {

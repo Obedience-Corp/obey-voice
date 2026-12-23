@@ -228,14 +228,6 @@ func TestAWindowThatComesLateIsToldOfTheEnd(t *testing.T) {
 	until(t, "told", server.Told)
 }
 
-func TestConversationSocketsFit(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", "/tmp/"+strings.Repeat("long", 40))
-	path := ConversationSocket("0123456789ab")
-	if len(path) > 100 || path == ConversationSocket("ba9876543210") {
-		t.Errorf("socket %q", path)
-	}
-}
-
 // An attempt that a dying network has swallowed neither fails nor succeeds.
 // The ones after it do not wait for it, and it is dropped when one succeeds.
 func TestAStuckAttemptHoldsNothingUp(t *testing.T) {

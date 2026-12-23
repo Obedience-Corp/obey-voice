@@ -12,14 +12,12 @@ package agentlink
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 )
 
 // Protocol is what both ends must agree on. An agent outlives the program
@@ -29,53 +27,24 @@ const Protocol = 1
 
 const (
 	socketName = "agent.sock"
-	// dialTimeout bounds finding out whether an agent is running. Usually
-	// the answer is at once, either way.
-	dialTimeout = 200 * time.Millisecond
 	// writeTimeout is how long a client may take to read a line before it
 	// is dropped. The agent never waits on a window.
 	writeTimeout = 5 * time.Second
-	// LineLimit is the longest line either end reads: a pasted picture, in
-	// base64, is the largest thing sent.
-	LineLimit = 48 << 20
+	// LineLimit is the longest line either end reads.
+	LineLimit = localsocket.LineLimit
 )
 
 var (
-	// ErrUnsupported means this system has no agent socket yet. Windows
-	// needs a loopback port and a token where the others use a socket in a
-	// private directory.
-	ErrUnsupported = errors.New("agentlink: not available on this system")
+	// ErrUnsupported means this system has no agent socket yet.
+	ErrUnsupported = localsocket.ErrUnsupported
 	// ErrTaken means an agent for this product is already running.
 	ErrTaken = errors.New("agentlink: an agent is already running")
 	// ErrNoAgent means nothing answers on the product's socket.
 	ErrNoAgent = errors.New("agentlink: no agent is running")
 )
 
-var supported = runtime.GOOS != "windows"
-
-// SocketPath is per user and per product. The runtime directory is cleaned
-// at logout; the shared temporary directory needs the uid in the name. The
-// directory is 0700, which is the access check.
-func SocketPath(slug string) string {
-	if dir := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); dir != "" {
-		return filepath.Join(dir, slug, socketName)
-	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", slug, os.Getuid()), socketName)
-}
-
-// ConversationSocket is where the conversation named by id is served, for a
-// host that runs one process for each. A socket's path has to fit in about a
-// hundred bytes, and macOS's temporary directory uses half of them: one that
-// does not fit goes in /tmp, in a directory just as private.
-func ConversationSocket(id string) string {
-	const dir, longest = "ov-host", 100
-	name := id + ".sock"
-	path := filepath.Join(filepath.Dir(SocketPath(dir)), name)
-	if len(path) > longest {
-		path = filepath.Join("/tmp", fmt.Sprintf("%s-%d", dir, os.Getuid()), name)
-	}
-	return path
-}
+// SocketPath is per user and per product.
+func SocketPath(slug string) string { return filepath.Join(localsocket.Dir(slug), socketName) }
 
 // Methods a client sends. Any other method is a desktop action of that
 // kind, with Text, Enabled, Paths and Image as the desktop bridge takes them.

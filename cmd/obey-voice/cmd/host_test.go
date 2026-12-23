@@ -8,14 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/host"
+	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -112,30 +111,25 @@ func TestHostDevicesCommands(t *testing.T) {
 	}
 }
 
-// What a window is told when it cannot go on has to stop it from trying, and
-// a host that is only busy or restarting must not.
-func TestExplainStopsOnlyWhatIsFinal(t *testing.T) {
-	desk := host.Known{Name: "desk"}
-	command := "obey-voice host devices grant 0123456789abcdef"
-	for _, test := range []struct {
-		err   error
-		final bool
-		says  string
-	}{
-		{&host.Refusal{Status: http.StatusForbidden, Code: host.CodeNotGranted, Message: "no", Command: command}, true, "`" + command + "`"},
-		{&host.Refusal{Status: http.StatusUnauthorized, Code: host.CodeUnpaired, Message: "no"}, true, "obey-voice host"},
-		{&host.Refusal{Status: http.StatusNotFound, Code: host.CodeNoConversation, Message: "no"}, true, "--continue"},
-		{&host.Refusal{Status: http.StatusConflict, Code: host.CodeOpenElsewhere, Message: "it is open on tablet"}, true, "open on tablet"},
-		{&agentlink.MismatchError{Name: "Obey Voice"}, true, "desk"},
-		{&host.Refusal{Status: http.StatusTooManyRequests, Message: "slow down"}, false, "slow down"},
-		{&host.Refusal{Status: http.StatusServiceUnavailable, Message: "stopping"}, false, "stopping"},
-		{host.ErrOtherComputer, false, "nothing was sent"},
-		{errors.New("no route to host"), false, "no route"},
-	} {
-		got := explain(test.err, desk, "obey-voice")
-		if (got != test.err) != test.final || !strings.Contains(got.Error(), test.says) {
-			t.Errorf("%v: %v", test.err, got)
-		}
+func TestKeptHostSettingsGiveWayToFlags(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	control, err := hostControl()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := control.SaveSettings(hostctl.Settings{Name: "desk", Bind: "127.0.0.1", Port: 9001}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newHostCmd()
+	if err := cmd.ParseFlags([]string{"--name", "loft"}); err != nil {
+		t.Fatal(err)
+	}
+	flags := hostFlags{name: "loft", port: host.DefaultPort}
+	if err := keptHostFlags(cmd, &flags); err != nil {
+		t.Fatal(err)
+	}
+	if want := (hostFlags{name: "loft", bind: "127.0.0.1", port: 9001}); flags != want {
+		t.Errorf("%+v, want %+v", flags, want)
 	}
 }
 
