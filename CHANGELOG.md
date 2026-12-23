@@ -21,7 +21,7 @@ This list is the highlights. The [v0.8.0 release notes](https://github.com/Obedi
 
 **Windows**
 
-- Obey Voice builds and runs on 64-bit Windows from source. Drama 3 is not supported there yet.
+- The terminal app runs on 64-bit Windows 10 and 11, as a preview. Download the zip, extract it and run it: no compiler is needed. The desktop app, Drama 3, and using Obey Voice from another computer are not available there yet. [Install steps](docs/install.md#windows-preview).
 
 ## v0.7.0
 
