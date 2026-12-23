@@ -11,8 +11,9 @@ obey-voice config muse_spark_model <model-id>
 
 An empty `muse_spark_model` uses Muse's default model. `MUSE_SPARK_MODEL` is the
 environment override. Persona `brain.provider: muse-spark` and `brain.model`
-overrides use the same model setting. Discovery lists the CLI default and any
-configured model; the SDK does not provide model enumeration.
+overrides use the same model setting. The Model row lists what Muse offers once
+Muse is picked. Before that Obey Voice does not start it: Muse reads its sign-in
+from the keychain, and macOS may ask you about that.
 
 The adapter uses Muse's `meta` provider and streams `run.output.delta` events.
 Reasoning, tool output, and task diagnostics never enter the speech stream.

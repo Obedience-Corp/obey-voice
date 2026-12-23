@@ -72,3 +72,93 @@ func TestMuseSparkSettingsListsTheCatalog(t *testing.T) {
 		}
 	}
 }
+
+func stubMuseModels(t *testing.T) map[string]int {
+	t.Helper()
+	reads := map[string]int{}
+	stub := discoverProviderModels
+	discoverProviderModels = func(_ context.Context, _ *config.Config, name string) discovery.ProviderInfo {
+		reads[name]++
+		return discovery.ProviderInfo{Name: name, Available: true, Models: []string{"default", "model-a", "model-b"}}
+	}
+	t.Cleanup(func() { discoverProviderModels = stub })
+	return reads
+}
+
+func TestSettingsStartMuseOnlyOncePicked(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	stub := discoverProviders
+	discoverProviders = func(*config.Config) []discovery.ProviderInfo {
+		return []discovery.ProviderInfo{
+			{Name: "codex", Available: true, Models: []string{"default"}},
+			{Name: "muse-spark", Available: true, Models: []string{"default"}, ModelsPending: true},
+		}
+	}
+	t.Cleanup(func() { discoverProviders = stub })
+	reads := stubMuseModels(t)
+
+	app := NewApp(&config.Config{BrainProvider: "codex", OllamaHost: "http://127.0.0.1:1"})
+	opened, cmd := app.onSwitchScreen(switchScreenMsg(screenSettings))
+	app = opened.(App)
+	flattenCmd(cmd)
+	if reads["muse-spark"] != 0 {
+		t.Fatal("Settings started Muse, which was not picked")
+	}
+
+	app.settings.selectProviderOption(1)
+	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyDown})
+	app = model.(App)
+	for _, msg := range flattenCmd(cmd) {
+		if m, ok := msg.(providerModelsMsg); ok {
+			model, _ = app.Update(m)
+			app = model.(App)
+		}
+	}
+	if row := app.settings.modelRows()[0]; reads["muse-spark"] != 1 || !slices.Contains(row.options, "model-b") {
+		t.Fatalf("after Muse was picked: %d reads, Model row %+v", reads["muse-spark"], row)
+	}
+}
+
+func TestPersonaFormStartsMuseOnlyOncePicked(t *testing.T) {
+	for name, row := range map[string]int{"brain": formRowBrainProvider, "worker": formRowWorkerProvider} {
+		t.Run(name, func(t *testing.T) {
+			reads := stubMuseModels(t)
+			m := formScreenModel(t)
+			m.cfg.BrainProvider = "ollama"
+			m.directory.discover = nil
+			m.brainModels.obey.load = nil
+			m.brainModels.discover = func(context.Context, *config.Config) []discovery.ProviderInfo {
+				return []discovery.ProviderInfo{{Name: "muse-spark", Available: true, Models: []string{"default"}, ModelsPending: true}}
+			}
+			m.loadBrainModels()
+			if cmd := m.loadMuseModels(); cmd != nil {
+				t.Fatal("a form that names no Muse starts it")
+			}
+			m.formMode = "edit"
+			m.setFormRow(row)
+			for range stackBrainProviders() {
+				var cmd tea.Cmd
+				m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+				for _, msg := range flattenCmd(cmd) {
+					m, _ = m.Update(msg)
+				}
+				if m.effectiveStackBrainProvider() == museProvider || m.effectiveStackWorkerProvider() == museProvider {
+					break
+				}
+			}
+			models := m.stackModelList()
+			if row == formRowWorkerProvider {
+				models = m.stackWorkerModelList()
+			}
+			if reads["muse-spark"] != 1 || !slices.Contains(models, "model-b") {
+				t.Fatalf("after Muse was picked: %d reads, models %q", reads["muse-spark"], models)
+			}
+			// The scan of the other providers does not take it away again.
+			m.applyBrainModels(personaModelsMsg{seq: m.brainModels.seq, providers: m.brainModels.discover(t.Context(), m.cfg)})
+			if models, known := m.brainModels.museModels(false); !known || len(models) != 2 {
+				t.Fatalf("after the scan: %q %v", models, known)
+			}
+		})
+	}
+}

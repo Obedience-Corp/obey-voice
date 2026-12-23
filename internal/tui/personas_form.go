@@ -410,7 +410,10 @@ func (m personasModel) updateForm(msg tea.KeyMsg) (personasModel, tea.Cmd) {
 				return m, m.loadVoiceCatalog()
 			}
 			if m.formRow == formRowBrainProvider {
-				return m, m.loadObeyPairs()
+				return m, tea.Batch(m.loadObeyPairs(), m.loadMuseModels())
+			}
+			if m.formRow == formRowWorkerProvider {
+				return m, m.loadMuseModels()
 			}
 			return m, nil
 		}
@@ -736,7 +739,7 @@ func (m *personasModel) beginCreate() tea.Cmd {
 	m.promptTA.Blur()
 	m.prefillStack(nil) // "(default)" = clone current globals at create time
 	// Scan providers and camps in the background; the form is usable immediately.
-	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels())
+	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels(), m.loadMuseModels())
 }
 
 // beginEditAt opens the edit form for the persona under the cursor, landing on
@@ -765,7 +768,7 @@ func (m *personasModel) beginEditAt(row int) tea.Cmd {
 	if loadNote != "" {
 		m.message = loadNote
 	}
-	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels())
+	return tea.Batch(textinput.Blink, m.loadDirectories(), m.loadVoiceCatalog(), m.loadObeyPairs(), m.loadBrainModels(), m.loadMuseModels())
 }
 
 // loadEditPrompt loads the system prompt body for the editor without ever

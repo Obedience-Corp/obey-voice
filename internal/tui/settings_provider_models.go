@@ -23,11 +23,14 @@ type providerModelsMsg struct {
 
 // loadPendingModels reads the model list of each provider the startup scan
 // left pending, once per process: Settings is the first screen that needs
-// them, and the answers are kept on the App.
+// them, and the answers are kept on the App. Muse waits until it is picked.
 func (a App) loadPendingModels() (App, tea.Cmd) {
 	var cmds []tea.Cmd
 	for _, p := range a.providers {
 		if !p.ModelsPending || slices.Contains(a.modelsLoading, p.Name) {
+			continue
+		}
+		if p.Name == museProvider && !picksMuse(a.cfg) {
 			continue
 		}
 		a.modelsLoading = append(slices.Clone(a.modelsLoading), p.Name)

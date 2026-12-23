@@ -89,11 +89,16 @@ func DiscoverProvidersContext(ctx context.Context, cfg *config.Config) []Provide
 // only for the active brain, which hid it from a persona that picks pi over
 // the app's brain, so pi is probed as though it were the brain. Obey's catalog
 // spans every daemon provider and is too slow for this scan; see
-// ObeyModelPairs.
+// ObeyModelPairs. Muse is left pending: starting it can have macOS ask about
+// the keychain, so its models are read only for a persona that picks it.
 func DiscoverProviderCatalogs(ctx context.Context, cfg *config.Config) []ProviderInfo {
 	specs := brain.Providers()
 	out := make([]ProviderInfo, 0, len(specs))
 	for _, spec := range specs {
+		if spec.Name == "muse-spark" {
+			out = append(out, museSparkWithoutModels(cfg))
+			continue
+		}
 		probeCfg := cfg
 		if cfg != nil && spec.Name == "pi" {
 			probeCfg = cfg.Clone()

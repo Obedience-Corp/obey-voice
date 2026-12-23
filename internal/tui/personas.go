@@ -251,6 +251,9 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 	case personaModelsMsg:
 		m.applyBrainModels(msg)
 
+	case personaMuseMsg:
+		m.applyMuseModels(msg)
+
 	case personaObeyPairsMsg:
 		m.applyObeyPairs(msg)
 
