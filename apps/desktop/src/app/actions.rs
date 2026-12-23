@@ -94,8 +94,8 @@ impl VoiceApp {
             }
         }
         crate::diagnostics::record("trace", "navigation", json!({"screen":target.title()}));
-        self.watch_devices(self.screen, target);
         self.screen = target;
+        self.follow_screen();
         self.search.clear();
         match target {
             Screen::Home | Screen::Sessions => self.refresh(),

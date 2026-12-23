@@ -45,8 +45,18 @@ impl VoiceApp {
         }
     }
 
+    /// Has the engine watch what the screen that is there shows. Not every way
+    /// to a screen goes through navigate, so this is also done for each frame.
+    pub(super) fn follow_screen(&mut self) {
+        if self.connected && self.others.watched != Some(self.screen) {
+            let from = self.others.watched.replace(self.screen);
+            self.watch_devices(from.unwrap_or(Screen::Setup), self.screen);
+        }
+    }
+
     /// Requests are taken while the screen that shows them is on view.
     pub(super) fn attend(&mut self) {
+        self.follow_screen();
         let here = self.connected && self.screen == Screen::Host && !self.resident.hidden;
         if here != self.hosting.attending {
             self.hosting.attending = here;
