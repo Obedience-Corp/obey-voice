@@ -18,7 +18,7 @@ microphone and speaker. `--text` is typing only, and opens no microphone. See
 In the app, on the computer that does the work (macOS or Linux):
 
 1. Choose **Use on another device**, and turn on **Let my other devices
-   connect**. It goes on after you close the app. **Start when I log in** is
+   connect**. It goes on after you close the app, while the computer is awake. **Start when I log in** is
    beside it.
 2. The screen shows an address and a code. **Copy address and code** copies
    both as one line.
@@ -85,6 +85,13 @@ What **Let my other devices connect** starts is a service of your user: a
 LaunchAgent on macOS, and a systemd user service on Linux. On Linux without
 systemd it is a plain process, and cannot start at login.
 
+- **The computer has to be awake.** One that is asleep answers no device, and a
+  laptop with its lid shut usually sleeps. While a device is connected to a
+  conversation, the host keeps the computer from sleeping for want of use, with
+  `caffeinate` on macOS and `systemd-inhibit` on Linux where there is one. It
+  does not while it only waits for devices, and it cannot stop a shut lid or a
+  flat battery. If devices should always reach it, change the computer's own
+  sleep settings.
 - **API keys set only in a shell** are not there. Conversations from your
   devices have your `PATH`, but no other variable that `.zshrc` or `export`
   sets, so a model that needs `CURSOR_API_KEY`, for example, fails in them and
