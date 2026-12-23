@@ -344,6 +344,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case menuReadyMsg:
 		return a.onMenuReady(msg)
+	case ollamaRecheckedMsg:
+		return a.onProviderModels(providerModelsMsg(msg))
 	case providerModelsMsg:
 		return a.onProviderModels(msg)
 	case launcherTickMsg:

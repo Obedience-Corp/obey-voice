@@ -21,6 +21,10 @@ type providerModelsMsg struct {
 	info discovery.ProviderInfo
 }
 
+// ollamaRecheckedMsg is Ollama as it is now. Unlike the CLIs' lists, which are
+// read once, it is asked for each time Settings opens.
+type ollamaRecheckedMsg providerModelsMsg
+
 // loadPendingModels reads the model list of each provider the startup scan
 // left pending, once per process: Settings is the first screen that needs
 // them, and the answers are kept on the App. Muse waits until it is picked.
@@ -40,6 +44,18 @@ func (a App) loadPendingModels() (App, tea.Cmd) {
 		})
 	}
 	return a, tea.Batch(cmds...)
+}
+
+// recheckOllama reads Ollama's models again. It is a server, and may have been
+// started, stopped or given a model since the scan at launch.
+func (a App) recheckOllama() tea.Cmd {
+	if a.cfg == nil {
+		return nil
+	}
+	cfg := a.cfg.Clone()
+	return func() tea.Msg {
+		return ollamaRecheckedMsg{info: discoverProviderModels(context.Background(), cfg, "ollama")}
+	}
 }
 
 func (a App) onProviderModels(msg providerModelsMsg) (tea.Model, tea.Cmd) {

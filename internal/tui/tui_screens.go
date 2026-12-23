@@ -223,7 +223,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		// that must be in the a that is returned.
 		var modelsCmd tea.Cmd
 		a, modelsCmd = a.loadPendingModels()
-		cmds := tea.Batch(modelsCmd, a.settings.loadDevices(), a.settings.loadVoiceCatalog(), a.settings.loadObeyCatalogIfSelected(), pauseVoice, a.settings.pollDecisionStatus())
+		cmds := tea.Batch(modelsCmd, a.recheckOllama(), a.settings.loadDevices(), a.settings.loadVoiceCatalog(), a.settings.loadObeyCatalogIfSelected(), pauseVoice, a.settings.pollDecisionStatus())
 		return a, cmds
 	case screenWorkers:
 		var controller workerController

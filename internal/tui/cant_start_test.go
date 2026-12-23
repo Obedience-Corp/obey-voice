@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -168,5 +169,28 @@ func TestCantStartOpensThePersonaAtFault(t *testing.T) {
 	app = model.(App)
 	if app.screen != screenPersonas || app.personas.editID != "jarvis" || app.personas.returnScreen != screenCantStart {
 		t.Fatalf("screen %v editing %q, back to %v", app.screen, app.personas.editID, app.personas.returnScreen)
+	}
+}
+
+// Ollama started after the app must show up without a restart.
+func TestSettingsFindsAnOllamaStartedAfterLaunch(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	was := discoverProviderModels
+	discoverProviderModels = func(_ context.Context, _ *config.Config, name string) discovery.ProviderInfo {
+		return discovery.ProviderInfo{Name: name, Available: true, Models: []string{"small"}}
+	}
+	t.Cleanup(func() { discoverProviderModels = was })
+	app := newApp(&config.Config{BrainProvider: "ollama"}, []discovery.ProviderInfo{{Name: "ollama"}}, nil)
+
+	model, cmd := app.onSwitchScreen(switchScreenMsg(screenSettings))
+	app = model.(App)
+	for _, msg := range flattenCmd(cmd) {
+		if found, ok := msg.(ollamaRecheckedMsg); ok {
+			model, _ = app.Update(found)
+			app = model.(App)
+		}
+	}
+	if !app.providers[0].Available || !slices.Contains(app.settings.modelItems, "small") {
+		t.Fatalf("providers %+v, models offered %v", app.providers, app.settings.modelItems)
 	}
 }
