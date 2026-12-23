@@ -10,15 +10,41 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # ci-closed.yml joins this group.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # PR code runs only on disposable GitHub-hosted machines. The organization must
 # also deny this repository access to self-hosted runner groups before publication;
 # workflow YAML alone cannot stop a PR from requesting another available runner.
 jobs:
-  desktop-archive:
-    name: Desktop archive (macOS)
+  # GitHub's macOS machines are scarce and can take longer to get than the whole
+  # Linux suite. A PR asks for one only when it can matter; main always does.
+  changes:
+    name: Find changes that need macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.find.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: find
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          macos=true
+          if [ "$EVENT" = pull_request ]; then
+            macos="$(scripts/ci-needs-macos.sh HEAD^1)"
+          fi
+          echo "macos=$macos" | tee -a "$GITHUB_OUTPUT"
+
+  macos:
+    name: Desktop archive and decision lifecycle (macOS)
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -39,6 +65,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-install-just.sh
+      - name: Model-free native owner-death regression
+        run: just test decider-lifecycle-native
       - name: Install build shell
         run: brew install bash
       - name: Build and verify a non-publishable desktop preview
@@ -49,12 +77,8 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_desktop_*.py'
 
   decision-lifecycle:
-    name: Decision owner lifecycle (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: Decision owner lifecycle (Linux)
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +95,6 @@ jobs:
       - name: Model-free native owner-death regression
         run: just test decider-lifecycle-native
       - name: Isolated startup and lifecycle suite
-        if: runner.os == 'Linux'
         run: just test decider-lifecycle
 
   desktop:
@@ -102,7 +125,11 @@ jobs:
         run: just desktop check
 
   test:
-    name: Test (Linux)
+    name: Test (Linux, ${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tui-1, tui-2, brain, audio, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -113,13 +140,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Vet
-        run: go vet ./...
       - name: Test
         # The race-instrumented echo-cancellation simulations can exceed Go's
         # default 10-minute package budget on hosted runners. Keep every test
         # and race detection, with a bounded budget below the job's 45 minutes.
-        run: go test -race -timeout 20m ./...
+        run: scripts/ci-test-shard.sh ${{ matrix.part }}
 
   # The rest of the suite drives fake programs written as sh scripts, so
   # Windows runs the packages that cover its own code paths.
@@ -162,6 +187,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Vet
+        run: go vet ./...
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v7
         with:
