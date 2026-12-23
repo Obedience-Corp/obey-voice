@@ -72,6 +72,8 @@ func (a App) onWindowSize(msg tea.WindowSizeMsg) (App, tea.Cmd) {
 	a.pickBook, _ = a.pickBook.Update(msg)
 	a.library, _ = a.library.Update(msg)
 	a.remote, _ = a.remote.Update(msg)
+	a.host, _ = a.host.Update(msg)
+	a.connect, _ = a.connect.Update(msg)
 	a.personas, _ = a.personas.Update(msg)
 	// The active screen gets the resize from delegate. A second update here
 	// would record the new size and drop its picture sync.
@@ -158,6 +160,12 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 	}
 	if a.screen == screenRemote && target != screenRemote {
 		a.remote.stop()
+	}
+	if a.screen == screenHost {
+		a.host.close()
+	}
+	if a.screen == screenConnect {
+		a.connect.close()
 	}
 	var leaveMeetingErr error
 	if a.screen == screenMeeting && target != screenMeeting {
@@ -258,10 +266,25 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 		a.library = newLibrary(a.cfg)
 		a.library.width, a.library.height = a.width, a.height
 		return a, a.library.InitCmd()
+	case screenHost:
+		a.host = newHostScreen(a.runCtx, a.devices.Host)
+		a.host.clipboard = a.clipboard
+		a.host.width, a.host.height = a.width, a.height
+		if prev == screenRemote {
+			a.host.at = hostRowPhone
+		}
+		return a, a.host.next()
+	case screenConnect:
+		a.connect = newConnectScreen(a.runCtx, a.devices.Computers, a.cfg, config.SetAndSave)
+		a.connect, _ = a.connect.Update(tea.WindowSizeMsg{Width: a.width, Height: a.height})
+		return a, a.connect.list(0)
 	case screenRemote:
 		a.remote = newRemote(a.runCtx, nil)
 		a.remote.clipboard = a.clipboard
 		a.remote.width, a.remote.height = a.width, a.height
+		if prev == screenHost {
+			a.remote.back = prev
+		}
 		return a, a.remote.start()
 	case screenPersonas:
 		// Entering the screen replaces the model wholesale, so hand the
@@ -296,6 +319,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 			saved := resumableSessions(session.List())
 			a.launcher = newLauncher(a.cfg, a.providers, saved)
 			a.launcher.clipboard = a.clipboard
+			a = a.withDevices(a.devices)
 			a.launcher.width, a.launcher.height = a.width, a.height
 		}
 	}
@@ -407,6 +431,8 @@ func (a App) onQuit(msg quitMsg) (tea.Model, tea.Cmd) {
 	a.settings.addVoice.close()
 	a.personas.addVoice.close()
 	a.remote.stop()
+	a.host.close()
+	a.connect.close()
 	if err := a.stopMeetingRuntime(); err != nil {
 		a.fatalErr = errors.Join(a.fatalErr, err)
 	}
@@ -470,6 +496,10 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.library, cmd = a.library.Update(msg)
 			case screenRemote:
 				a.remote, cmd = a.remote.Update(msg)
+			case screenHost:
+				a.host, cmd = a.host.Update(msg)
+			case screenConnect:
+				a.connect, cmd = a.connect.Update(msg)
 			case screenPersonas:
 				a.personas, cmd = a.personas.Update(msg)
 			case screenWorkers:
@@ -513,6 +543,10 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.library, cmd = a.library.Update(msg)
 	case screenRemote:
 		a.remote, cmd = a.remote.Update(msg)
+	case screenHost:
+		a.host, cmd = a.host.Update(msg)
+	case screenConnect:
+		a.connect, cmd = a.connect.Update(msg)
 	case screenPersonas:
 		a.personas, cmd = a.personas.Update(msg)
 	case screenWorkers:

@@ -74,6 +74,7 @@ func (a App) onMenuReady(msg menuReadyMsg) (tea.Model, tea.Cmd) {
 	}
 	next.builder, next.meetingBuilder = a.builder, a.meetingBuilder
 	next.leave = a.leave
+	next = next.withDevices(a.devices)
 	if a.elsewhere != nil {
 		next.elsewhere = a.elsewhere
 		next = a.elsewhere.apply(next)

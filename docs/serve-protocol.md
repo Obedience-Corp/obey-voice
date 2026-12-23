@@ -62,7 +62,8 @@ discover and trust a certificate over an unauthenticated connection.
 
 ### Tailscale one-shot
 
-Interactive: launch `obey-voice`, then choose **Use on another device**. The
+Interactive: launch `obey-voice`, then choose **Use on another device** and
+**Web page for a phone or a browser**. The
 TUI displays the MagicDNS URL and pairing code and stops the child server when
 the user leaves the screen. This is remote voice for **any** tailnet client
 (phone, tablet, laptop browser, `obey-voice connect`) — not iPad-only. SSH/Termius

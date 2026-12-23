@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -142,6 +143,21 @@ func TestOnlyThisUserCanAsk(t *testing.T) {
 	}
 	if long := socketPath("/" + strings.Repeat("long/", 40)); len(long) > 100 {
 		t.Errorf("a path too long for a socket: %s", long)
+	}
+}
+
+func TestKeysOnlyTheShellHasAreNamed(t *testing.T) {
+	h, _ := newHost(t)
+	if err := h.TurnOn(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EXAMPLE_API_KEY", "secret")
+	// This host is in the same process, so it has the key too.
+	if s := status(t, h); len(s.ShellKeys) != 0 {
+		t.Fatalf("a key the host has: %v", s.ShellKeys)
+	}
+	if keys := apiKeys(); !slices.Contains(keys, "EXAMPLE_API_KEY") || slices.Contains(keys, "secret") {
+		t.Fatalf("%v", keys)
 	}
 }
 

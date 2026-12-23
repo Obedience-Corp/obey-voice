@@ -173,6 +173,9 @@ func describeHost(cmd *cobra.Command, s hostctl.Status) {
 		if s.LocalOnly {
 			fmt.Fprintln(out, "Only this computer can reach that address. Other devices need it to be on a network.")
 		}
+		if len(s.ShellKeys) > 0 {
+			fmt.Fprintln(out, hostctl.KeysNote(s.ShellKeys))
+		}
 		if !s.Background {
 			fmt.Fprintf(out, "It runs in a terminal, and ends with it.\n")
 		}

@@ -26,19 +26,20 @@ var processForceQuitAfter = drainTimeout
 // Run starts the launcher and live conversation. Returning to the menu drains
 // and saves the session before opening a fresh launcher in the same process.
 func Run(cfg *config.Config, build RuntimeBuilder) error {
-	return RunWithMeeting(cfg, build, nil)
+	return RunWithMeeting(cfg, build, nil, nil)
 }
 
 // RunWithMeeting is Run plus an optional MeetingBuilder for the launcher
-// "Record meeting" entry.
-func RunWithMeeting(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder) error {
-	return run(cfg, build, meeting, false)
+// "Record meeting" entry, and optional Devices for the ones about the user's
+// other computers.
+func RunWithMeeting(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, devices *Devices) error {
+	return run(cfg, build, meeting, false, devices)
 }
 
 // RunConversation starts the TUI directly in the conversation screen —
 // resume/continue land in the live conversation, not the launcher.
-func RunConversation(cfg *config.Config, build RuntimeBuilder) error {
-	return run(cfg, build, nil, true)
+func RunConversation(cfg *config.Config, build RuntimeBuilder, devices *Devices) error {
+	return run(cfg, build, nil, true, devices)
 }
 
 // DiagnosticsLogPath is the file this package redirects file descriptor 2 into
@@ -53,8 +54,9 @@ func DiagnosticsLogPath() string {
 	return filepath.Join(dir, "native-diagnostics.log")
 }
 
-func run(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, startInConversation bool) error {
+func run(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, startInConversation bool, devices *Devices) error {
 	return runPrograms(cfg, build, meeting, startInConversation, func(app App) (tea.Model, error) {
+		app = app.withDevices(devices)
 		graphics := detectMediaGraphics(os.Getenv, os.Stdout)
 		defer graphics.close()
 		app.conversation.adoptGraphics(graphics)

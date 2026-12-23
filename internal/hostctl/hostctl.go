@@ -64,6 +64,10 @@ type Status struct {
 	// Code is the last code made that has not been used. It may have expired.
 	Code    *Code    `json:"code,omitempty"`
 	Devices []Device `json:"devices"`
+	// ShellKeys are the API keys that this program was given by its shell and
+	// the host was not, by name. Conversations from other devices do not have
+	// them: a login service gets nothing that a shell sets.
+	ShellKeys []string `json:"shell_keys,omitempty"`
 	// Problem is why a host that should be running is not.
 	Problem string `json:"problem,omitempty"`
 }
@@ -510,7 +514,31 @@ func (h *Host) running(ctx context.Context) (Status, []host.Conversation, error)
 	var answer processStatus
 	err := h.ask(ctx, "GET", "/status", nil, &answer)
 	answer.Status.Conversations = len(answer.Running)
+	if err == nil {
+		answer.ShellKeys = slices.DeleteFunc(apiKeys(), func(key string) bool { return slices.Contains(answer.Keys, key) })
+	}
 	return answer.Status, answer.Running, err
+}
+
+// apiKeys are the names of the API keys in this program's environment.
+func apiKeys() []string {
+	var keys []string
+	for _, env := range os.Environ() {
+		if name, value, _ := strings.Cut(env, "="); value != "" && strings.HasSuffix(name, "_API_KEY") {
+			keys = append(keys, name)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// KeysNote tells the person about Status.ShellKeys.
+func KeysNote(keys []string) string {
+	names := strings.Join(keys[:min(len(keys), 3)], ", ")
+	if more := len(keys) - 3; more > 0 {
+		names += fmt.Sprintf(" and %d more", more)
+	}
+	return "Conversations from your devices do not have " + names + ", set only in your shell. A model that needs it will fail there: sign in to its own program, or save the key in Settings."
 }
 
 // spawn runs the job as a process that outlives this one.
