@@ -26,9 +26,12 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 )
 
-// Options configures a Server. All of it is required, except List and On.
+// Options configures a Server. All of it is required, except List, On and
+// Requests.
 type Options struct {
 	Credentials *netapi.Credentials
+	// Requests are the devices that ask to be added.
+	Requests *Requests
 	// Name is what this host calls itself to a device.
 	Name string
 	// Program is the command that a person types on this computer, for the
@@ -64,6 +67,9 @@ const (
 	Opened  = "opened"  // a device started a conversation
 	Closed  = "closed"  // one of its conversations ended
 	Removed = "removed" // a device lost its access with a conversation open
+	Added   = "added"   // a device asked, and a person here allowed it
+
+	Disconnected = "disconnected" // a person here closed a device's windows
 )
 
 // Server is the host.
@@ -88,6 +94,9 @@ func New(opts Options) *Server {
 	if opts.On == nil {
 		opts.On = func(Event) {}
 	}
+	if opts.Requests == nil {
+		opts.Requests = NewRequests()
+	}
 	return &Server{
 		opts:          opts,
 		limiter:       netapi.NewRateLimiter(30, 10*time.Second),
@@ -109,12 +118,28 @@ func (s *Server) Conversations() []Conversation {
 	return out
 }
 
+// Disconnect closes the windows a device has open, and says how many
+// conversations had one. The device stays allowed. Its conversations wait as
+// they do when a window is closed, and none is connected again until the
+// person at the device goes back to it.
+func (s *Server) Disconnect(device string) int {
+	cut := 0
+	for _, c := range s.running() {
+		if c.device.ID == device && c.disconnect() {
+			if cut++; cut == 1 {
+				s.opts.On(Event{Disconnected, c.device})
+			}
+		}
+	}
+	return cut
+}
+
 // RefuseIfIdle has the server start no more conversations, when none is open or
-// being started. It is for a host about to end that must interrupt nobody.
+// being started and no device asks to be added. It is for a host about to end that must interrupt nobody.
 func (s *Server) RefuseIfIdle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.conversations) > 0 || s.beginning > 0 {
+	if len(s.conversations) > 0 || s.beginning > 0 || !s.opts.Requests.stop(true) {
 		return false
 	}
 	s.stopping = true
@@ -152,9 +177,11 @@ const accessEvery = 200 * time.Millisecond
 func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/pair", s.pair)
+	mux.HandleFunc("GET /v1/ask", s.ask)
 	mux.HandleFunc("POST /v1/conversations", s.allowed(s.start))
 	mux.HandleFunc("GET /v1/conversations", s.allowed(s.list))
 	mux.HandleFunc("GET /v1/conversations/{id}/link", s.allowed(s.link))
+	mux.HandleFunc("POST /v1/conversations/{id}/return", s.allowed(s.goBack))
 	mux.HandleFunc("GET /v1/saved", s.allowed(s.saved))
 	server := &http.Server{
 		Handler:           s.limited(mux),
@@ -209,6 +236,7 @@ func (s *Server) endAll() {
 	s.mu.Lock()
 	s.stopping = true
 	s.mu.Unlock()
+	s.opts.Requests.stop(false)
 	s.starting.Wait()
 	var wg sync.WaitGroup
 	for _, c := range s.running() {
@@ -217,7 +245,7 @@ func (s *Server) endAll() {
 	wg.Wait()
 	// The last line each sent still has to cross.
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if !slices.ContainsFunc(s.running(), func(c *conversation) bool { return c.linked() > 0 }) {
+		if !slices.ContainsFunc(s.running(), func(c *conversation) bool { return c.linked() > 0 }) && s.opts.Requests.idle() {
 			return
 		}
 	}
@@ -306,7 +334,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "malformed request"})
 		return
 	}
-	name := deviceName(body.DeviceName)
+	name := PlainName(body.DeviceName)
 	if name == "" {
 		// Without one, pairing would hand out the token that names nobody.
 		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "a device needs a name"})
@@ -322,9 +350,9 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, paired{Token: token, Host: s.opts.Name, Device: device})
 }
 
-// deviceName is a name fit to print: it is shown in the host's terminal, and
-// anyone with a code chooses it.
-func deviceName(name string) string {
+// PlainName is a name fit to print, short and on one line: it is shown on the
+// screens of both computers, and anyone on the network can choose it.
+func PlainName(name string) string {
 	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return ' '
@@ -395,8 +423,11 @@ func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string
 			return "", bad(fmt.Sprintf("cannot open conversation %q: %v", saved, err))
 		}
 		if holder, held := s.opts.Claims.Holder(saved); held {
-			if holder.Device.ID == by.ID && s.find(holder.Conversation, by) != nil {
-				return holder.Conversation, nil
+			if holder.Device.ID == by.ID {
+				if c := s.find(holder.Conversation, by); c != nil {
+					c.reopen()
+					return holder.Conversation, nil
+				}
 			}
 			return "", &Refusal{Status: http.StatusConflict, Code: CodeOpenElsewhere, Message: "that conversation is open on " + holder.Device.Name + ". End it there first"}
 		}
@@ -459,11 +490,26 @@ func (s *Server) find(id string, by Device) *conversation {
 	return nil
 }
 
+func (s *Server) goBack(w http.ResponseWriter, r *http.Request, by Device) {
+	c := s.find(r.PathValue("id"), by)
+	if c == nil {
+		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
+		return
+	}
+	c.reopen()
+	reply(w, http.StatusOK, struct{}{})
+}
+
 func (s *Server) link(w http.ResponseWriter, r *http.Request, by Device) {
 	c := s.find(r.PathValue("id"), by)
 	if c == nil {
 		// The same answer for another device's conversation and for none.
 		refuse(w, &Refusal{Status: http.StatusNotFound, Code: CodeNoConversation, Message: "that conversation has ended"})
+		return
+	}
+	if c.closedHere() {
+		refuse(w, &Refusal{Status: http.StatusForbidden, Code: CodeDisconnected,
+			Message: s.opts.Name + " disconnected this device. The conversation is still open there"})
 		return
 	}
 	socket, err := localsocket.Dial(r.Context(), c.socket)

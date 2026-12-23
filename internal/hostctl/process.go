@@ -30,6 +30,10 @@ type Process struct {
 	Background  bool
 	// Conversations are the ones open.
 	Conversations func() []host.Conversation
+	// Requests are the devices that ask to be added, and Disconnect closes the
+	// windows of one: host.Server's.
+	Requests   *host.Requests
+	Disconnect func(device string) int
 	// Stop ends the host. It must return promptly.
 	Stop func()
 
@@ -39,6 +43,7 @@ type Process struct {
 	mu        sync.Mutex
 	address   string
 	localOnly bool
+	nearby    bool
 	updated   bool
 	problem   string
 	code      *madeCode
@@ -62,6 +67,19 @@ type (
 		Fresh bool `json:"fresh"`
 	}
 	stopped struct {
+		Conversations int `json:"conversations"`
+	}
+	answerRequest struct {
+		ID    string `json:"id"`
+		Allow bool   `json:"allow"`
+	}
+	answered struct {
+		Problem string `json:"problem,omitempty"`
+	}
+	disconnectRequest struct {
+		Device string `json:"device"`
+	}
+	disconnected struct {
 		Conversations int `json:"conversations"`
 	}
 )
@@ -109,6 +127,20 @@ func (p *Process) Serve(ctx context.Context) error {
 		code, err := p.Code(want.Fresh)
 		answer(w, code, err)
 	})
+	if p.Requests != nil {
+		mux.HandleFunc("GET /attend", p.attend)
+		mux.HandleFunc("POST /answer", p.answer)
+	}
+	if p.Disconnect != nil {
+		mux.HandleFunc("POST /disconnect", func(w http.ResponseWriter, r *http.Request) {
+			var want disconnectRequest
+			if err := json.NewDecoder(r.Body).Decode(&want); err != nil {
+				answer(w, nil, err)
+				return
+			}
+			answer(w, disconnected{p.Disconnect(want.Device)}, nil)
+		})
+	}
 	mux.HandleFunc("POST /stop", func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, stopped{len(p.Conversations())}, nil)
 		p.Stop()
@@ -116,6 +148,34 @@ func (p *Process) Serve(ctx context.Context) error {
 	p.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 	go func() { _ = p.server.Serve(listener) }()
 	return clearFailure(p.Credentials.Dir)
+}
+
+// attend is a screen being open: for as long as this connection is.
+func (p *Process) attend(w http.ResponseWriter, r *http.Request) {
+	// The connection ending is noticed only once the body has been read.
+	_, _ = io.Copy(io.Discard, r.Body)
+	defer p.Requests.Attend()()
+	w.WriteHeader(http.StatusOK)
+	_ = http.NewResponseController(w).Flush()
+	<-r.Context().Done()
+}
+
+func (p *Process) answer(w http.ResponseWriter, r *http.Request) {
+	var want answerRequest
+	if err := json.NewDecoder(r.Body).Decode(&want); err != nil {
+		answer(w, nil, err)
+		return
+	}
+	// It goes on if the program that asked ends.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), askWait)
+	defer cancel()
+	var got answered
+	if err := p.Requests.Answer(ctx, want.ID, want.Allow); errors.Is(err, host.ErrNotAsking) {
+		got.Problem = host.ErrNotAsking.Error()
+	} else if err != nil {
+		got.Problem = err.Error()
+	}
+	answer(w, got, nil)
 }
 
 // Close lets another host be started. Call it once everything has been saved:
@@ -145,6 +205,13 @@ func (p *Process) SetAddress(address string, localOnly bool) {
 	p.tell()
 }
 
+// SetNearby says whether the host is announced on the local network.
+func (p *Process) SetNearby(on bool) {
+	p.mu.Lock()
+	p.nearby = on
+	p.mu.Unlock()
+}
+
 func (p *Process) status() processStatus {
 	running := p.Conversations()
 	p.mu.Lock()
@@ -152,7 +219,11 @@ func (p *Process) status() processStatus {
 	s := processStatus{Running: running, Keys: apiKeys(), Status: Status{
 		Background: p.Background, Name: p.Name, Address: p.address, LocalOnly: p.localOnly,
 		Since: p.since, Version: p.Version, Updated: p.updated, Problem: p.problem,
+		Nearby: p.nearby && p.Requests != nil,
 	}}
+	if p.Requests != nil {
+		s.Request = p.Requests.Now()
+	}
 	if p.code != nil {
 		if code, err := p.printed(); err == nil {
 			s.Code = &code
@@ -259,10 +330,11 @@ func answer(w http.ResponseWriter, body any, err error) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// ask is one request to the host. localsocket.ErrNobody when there is none.
-func (h *Host) ask(ctx context.Context, method, path string, body, into any) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+// askWait is how long the host has to answer a program.
+const askWait = 12 * time.Second
+
+// request sends the host a request. localsocket.ErrNobody when there is none.
+func (h *Host) request(ctx context.Context, method, path string, body any) (*http.Response, error) {
 	client := http.Client{Transport: &http.Transport{
 		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -271,25 +343,39 @@ func (h *Host) ask(ctx context.Context, method, path string, body, into any) err
 	}}
 	data, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	r, err := http.NewRequestWithContext(ctx, method, "http://host"+path, bytes.NewReader(data))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	response, err := client.Do(r)
 	if err != nil {
 		if ctx.Err() == nil && !errors.Is(err, os.ErrPermission) {
 			// It can go between accepting and answering, too.
-			return localsocket.ErrNobody
+			return nil, localsocket.ErrNobody
 		}
-		return fmt.Errorf("ask the host: %w", err)
+		return nil, fmt.Errorf("ask the host: %w", err)
+	}
+	return response, nil
+}
+
+// ask is a request to the host and its answer.
+func (h *Host) ask(ctx context.Context, method, path string, body, into any) error {
+	ctx, cancel := context.WithTimeout(ctx, askWait+time.Second)
+	defer cancel()
+	response, err := h.request(ctx, method, path, body)
+	if err != nil {
+		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		var why refusal
-		_ = json.NewDecoder(response.Body).Decode(&why)
-		return fmt.Errorf("the host answered %s: %s", response.Status, why.Error)
+	switch response.StatusCode {
+	case http.StatusOK:
+		return json.NewDecoder(response.Body).Decode(into)
+	case http.StatusNotFound:
+		return ErrOlder
 	}
-	return json.NewDecoder(response.Body).Decode(into)
+	var why refusal
+	_ = json.NewDecoder(response.Body).Decode(&why)
+	return fmt.Errorf("the host answered %s: %s", response.Status, why.Error)
 }

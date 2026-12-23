@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,8 @@ type fakeHost struct {
 	calls   []string
 	updates chan hostctl.Update
 	onErr   error
+
+	attended atomic.Int32
 }
 
 func (f *fakeHost) did(what string, args ...any) error {
@@ -37,6 +40,18 @@ func (f *fakeHost) Disallow(id string) error                    { return f.did("
 func (f *fakeHost) Remove(id string) error                      { return f.did("remove %s", id) }
 func (f *fakeHost) Code(_ context.Context, fresh bool) (hostctl.Code, error) {
 	return hostctl.Code{}, f.did("code %v", fresh)
+}
+
+func (f *fakeHost) Attend(ctx context.Context) {
+	f.attended.Add(1)
+	<-ctx.Done()
+	f.attended.Add(-1)
+}
+func (f *fakeHost) Answer(_ context.Context, id string, allow bool) error {
+	return f.did("answer %s %v", id, allow)
+}
+func (f *fakeHost) Disconnect(_ context.Context, id string) (int, error) {
+	return 1, f.did("disconnect %s", id)
 }
 
 func (f *fakeHost) want(t *testing.T, calls ...string) {
@@ -252,8 +267,14 @@ type fakeComputers struct {
 	there connect.There
 	err   error
 	calls []string
+	asked *connect.Asked
 }
 
+func (f *fakeComputers) Nearby(context.Context) <-chan connect.Search { return nil }
+func (f *fakeComputers) Ask(_ context.Context, id, device string) (*connect.Asked, error) {
+	f.did("ask %s %s", id, device)
+	return f.asked, f.err
+}
 func (f *fakeComputers) did(what string, args ...any) {
 	f.calls = append(f.calls, fmt.Sprintf(what, args...))
 }

@@ -87,6 +87,14 @@ func (s *deviceStore) load() error {
 }
 
 func (s *deviceStore) mint(deviceName string) (*DeviceRecord, error) {
+	rec, err := newDevice(deviceName)
+	if err != nil {
+		return nil, err
+	}
+	return rec, s.keep(rec)
+}
+
+func newDevice(deviceName string) (*DeviceRecord, error) {
 	deviceName = strings.TrimSpace(deviceName)
 	if deviceName == "" {
 		return nil, fmt.Errorf("device_name is required")
@@ -100,21 +108,24 @@ func (s *deviceStore) mint(deviceName string) (*DeviceRecord, error) {
 		return nil, err
 	}
 	now := time.Now().UTC()
-	rec := &DeviceRecord{
+	return &DeviceRecord{
 		ID:         id,
 		Token:      token,
 		DeviceName: deviceName,
 		CreatedAt:  now,
 		LastSeen:   now,
-	}
+	}, nil
+}
+
+func (s *deviceStore) keep(rec *DeviceRecord) error {
 	if err := s.write(rec); err != nil {
-		return nil, err
+		return err
 	}
 	s.mu.Lock()
 	s.byID[rec.ID] = rec
 	s.byToken[rec.Token] = rec
 	s.mu.Unlock()
-	return rec, nil
+	return nil
 }
 
 func (s *deviceStore) write(rec *DeviceRecord) error {

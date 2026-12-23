@@ -4,8 +4,10 @@ package cmd
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -149,7 +151,52 @@ func newHostControlCmds() []*cobra.Command {
 			return nil
 		})
 	code.Flags().BoolVar(&fresh, "new", false, "Make a new one, and have the one before it stop working")
-	return []*cobra.Command{on, off, login, status, code}
+	disconnect := command("disconnect DEVICE", "Close a device's windows now. It stays allowed, and can connect again", cobra.ExactArgs(1),
+		func(cmd *cobra.Command, args []string, h *hostctl.Host, asJSON bool) error {
+			device, err := hostDevice(cmd.Context(), h, args[0])
+			if err != nil {
+				return err
+			}
+			closed, err := h.Disconnect(cmd.Context(), device.ID)
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return writeJSON(cmd, map[string]any{"device": device.ID, "conversations": closed})
+			}
+			if closed == 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is not connected.\n", device.Name)
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s is disconnected. What it had open waits ten minutes, and it is still allowed.\n", device.Name)
+			return nil
+		})
+	return []*cobra.Command{on, off, login, status, code, disconnect}
+}
+
+// hostDevice is the paired device with this ID or name.
+func hostDevice(ctx context.Context, h *hostctl.Host, who string) (hostctl.Device, error) {
+	status, err := h.Status(ctx)
+	if err != nil {
+		return hostctl.Device{}, err
+	}
+	var named []hostctl.Device
+	for _, d := range status.Devices {
+		if d.ID == who {
+			return d, nil
+		}
+		if strings.EqualFold(d.Name, who) {
+			named = append(named, d)
+		}
+	}
+	program := config.CurrentProduct().Command
+	switch len(named) {
+	case 0:
+		return hostctl.Device{}, fmt.Errorf("no device has the ID or name %q. `%s host devices` lists them", who, program)
+	case 1:
+		return named[0], nil
+	}
+	return hostctl.Device{}, fmt.Errorf("%d devices are called %q. Use the ID, which `%s host devices` lists", len(named), who, program)
 }
 
 func endedAndSaved(conversations int) string {

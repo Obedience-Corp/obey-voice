@@ -54,16 +54,19 @@ func newHostCmd() *cobra.Command {
 		Use:   "host",
 		Short: "Let your other devices use Obey Voice on this computer",
 		Long: `Let your other devices use Obey Voice on this computer, as if they were here.
-The app has all of this under "Use on another device".
+The app has all of this under "Use on another device". With that screen open, a
+device on the same network can ask to be added, and needs no address or code.
 
-A code pairs a device with this computer. Then allow that device: it can do
-anything you can do here, including running commands, so allow only your own.
+From a terminal, a code pairs a device with this computer. Then allow that
+device: it can do anything you can do here, including running commands, so allow
+only your own.
 
   obey-voice host on                   Let devices connect, with no window open
   obey-voice host off                  Stop. Every conversation is saved
   obey-voice host login on             Start when you log in
   obey-voice host status               Is it on, where, and who is connected
   obey-voice host code                 A code for adding a device
+  obey-voice host disconnect DEVICE    Close its windows now. It stays allowed
   obey-voice host devices              Paired devices, and which are allowed
   obey-voice host devices grant ID     Allow a device
   obey-voice host devices revoke ID    Stop allowing it, at once
@@ -144,10 +147,13 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var server *host.Server
+	requests := host.NewRequests()
 	name := cmp.Or(strings.TrimSpace(flags.name), hostctl.ComputerName())
 	process := &hostctl.Process{
 		Credentials: creds, Name: name, Command: command, Program: program, Version: cmp.Or(releaseVersion, "development"), Background: flags.background,
 		Conversations: func() []host.Conversation { return server.Conversations() },
+		Requests:      requests,
+		Disconnect:    func(device string) int { return server.Disconnect(device) },
 		Stop:          func() { cancel(context.Canceled) },
 	}
 	if err := process.Claim(); err != nil {
@@ -161,6 +167,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 	say := &hostTalk{out: out, process: process}
 	server = host.New(host.Options{
 		Credentials: creds,
+		Requests:    requests,
 		Name:        name,
 		Program:     command,
 		Claims:      hostClaims(),
@@ -282,6 +289,7 @@ func (p *hostPlace) take(listener net.Listener) error {
 	}
 	var err error
 	p.found, err = netapi.StartHostDiscovery(at, p.fingerprint, p.name)
+	p.process.SetNearby(p.found != nil)
 	return err
 }
 
@@ -388,6 +396,10 @@ func (t *hostTalk) on(e host.Event) {
 	case host.Paired:
 		t.line("%s is paired. To let it use this computer, commands included:\n\n    %s\n", e.Device.Name, keyStyle.Render(program+" host devices grant "+e.Device.ID))
 		t.process.Used()
+	case host.Added:
+		t.line("%s was allowed to use this computer.", e.Device.Name)
+	case host.Disconnected:
+		t.line("%s was disconnected. It is still allowed.", e.Device.Name)
 	case host.Opened:
 		t.line("%s opened a conversation.", e.Device.Name)
 	case host.Closed:

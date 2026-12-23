@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Obedience-Corp/obey-voice/internal/host"
 	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
 )
 
@@ -33,6 +35,10 @@ type hostModel struct {
 	note          string
 	noteErr       bool
 	seen          map[string]bool // devices, by ID
+	byCode        bool            // the address and code are shown
+	request       *host.Request
+	asked         time.Time // when it was first shown
+	answered      string    // the ID of the last one answered here
 }
 
 type (
@@ -61,6 +67,7 @@ const (
 	setupRowBack   = "back"
 	hostDevice     = "device "
 	hostDeviceDo   = "allow "
+	hostDeviceCut  = "disconnect "
 	hostDeviceDrop = "remove "
 )
 
@@ -71,6 +78,7 @@ func newHostScreen(ctx context.Context, control HostControl) hostModel {
 	m := hostModel{control: control, at: hostRowOn, open: make(map[string]bool)}
 	m.ctx, m.stop = context.WithCancel(ctx)
 	m.updates = control.Watch(m.ctx)
+	go control.Attend(m.ctx)
 	return m
 }
 
@@ -181,10 +189,11 @@ func (m hostModel) onStatus(update hostctl.Update) (hostModel, tea.Cmd) {
 		}
 	}
 	m.seen = seen
+	m.onRequest()
 	m.at = moveSetup(m.rows(), m.at, 0)
 	cmds := []tea.Cmd{m.next()}
 	// The first device is the only reason to be here.
-	if m.status.On && !m.asking && m.status.Code == nil && len(m.status.Devices) == 0 && (first || !before.On) {
+	if m.status.On && !m.status.Nearby && !m.asking && m.status.Code == nil && len(m.status.Devices) == 0 && (first || !before.On) {
 		cmds = append(cmds, m.askCode(false))
 	}
 	return m, tea.Batch(cmds...)
@@ -232,6 +241,13 @@ func (m hostModel) choose() (hostModel, tea.Cmd) {
 	case hostRowAdd:
 		m.at = hostRowCopy
 		return m, m.askCode(false)
+	case hostRowByCode:
+		m.byCode, m.at = true, hostRowCopy
+		return m, m.askCode(false)
+	case hostRowAllow:
+		return m.answer(true)
+	case hostRowDecline:
+		return m.answer(false)
 	case hostRowCode:
 		return m, m.askCode(true)
 	case hostRowCopy:
@@ -255,9 +271,15 @@ func (m hostModel) choose() (hostModel, tea.Cmd) {
 			}
 			m.open[id] = false
 			return m, m.do("", func(context.Context) (string, error) { return name + " is allowed", control.Allow(id) })
+		case hostDeviceCut + id:
+			m.at = hostDevice + id
+			return m, m.do("", func(ctx context.Context) (string, error) {
+				_, err := control.Disconnect(ctx, id)
+				return name + " is disconnected. It is still allowed, and can connect again", err
+			})
 		case hostDeviceDrop + id:
 			return m, m.do("", func(context.Context) (string, error) {
-				return name + " is removed. Using it again takes a new code", control.Remove(id)
+				return name + " is removed. To use it again, add it again", control.Remove(id)
 			})
 		}
 	}
@@ -278,7 +300,11 @@ func (m *hostModel) turnOff() tea.Cmd {
 
 func (m hostModel) rows() []setupRow {
 	s := m.status
-	rows := []setupRow{setupText("Your other computers and tablets use everything on this one: its assistant, files and tools.")}
+	var rows []setupRow
+	if s.Request != nil {
+		rows = append(m.requestRows(), setupRow{})
+	}
+	rows = append(rows, setupText("Your other computers and tablets use everything on this one: its assistant, files and tools."))
 	back := setupRow{key: setupRowBack, label: "Back"}
 	phone := setupRow{key: hostRowPhone, label: "Web page for a phone or a browser", hint: "The older way: a page to open in a browser, for as long as this app is open. It has its own code."}
 	if !m.known {
@@ -293,7 +319,7 @@ func (m hostModel) rows() []setupRow {
 		value, mark = m.busy, warningStyle
 	}
 	toggle := setupRow{key: hostRowOn, label: "Let my other devices connect", value: value, mark: mark,
-		hint: "Goes on after you close this app, until you turn it off. Devices can connect only while this computer is awake. Only those you allow can do anything."}
+		hint: "It runs in the background: closing this app does not stop it. Devices can connect only while this computer is awake. Only those you allow can do anything."}
 	rows = append(rows, setupRow{}, toggle)
 	if m.turningOff {
 		rows = append(rows,
@@ -325,7 +351,9 @@ func (m hostModel) rows() []setupRow {
 		if len(s.ShellKeys) > 0 {
 			rows = append(rows, setupRow{label: hostctl.KeysNote(s.ShellKeys), mark: warningStyle, indent: 1})
 		}
-		if !s.Background {
+		if s.Background {
+			rows = append(rows, setupText("It runs in the background. Closing this app does not stop it."))
+		} else {
 			rows = append(rows, setupText("It was started in a terminal, and ends when that does."))
 		}
 		if s.Updated {
@@ -333,7 +361,7 @@ func (m hostModel) rows() []setupRow {
 		}
 	}
 	if s.On {
-		rows = append(rows, m.codeRows()...)
+		rows = append(rows, m.addRows()...)
 	}
 	if len(s.Devices) > 0 {
 		rows = append(rows, setupHeading("Your devices"))
@@ -345,7 +373,7 @@ func (m hostModel) rows() []setupRow {
 }
 
 func (m hostModel) codeRows() []setupRow {
-	rows := []setupRow{setupHeading("Add a device")}
+	var rows []setupRow
 	code := m.status.Code
 	if code == nil {
 		if m.asking {
@@ -384,13 +412,18 @@ func (m hostModel) deviceRows(d hostctl.Device) []setupRow {
 	}
 	row.hint = "Paired " + since(d.Paired) + "."
 	allow := setupRow{key: hostDeviceDo + d.ID, label: "Allow", indent: 1,
-		hint: "Only for a device of yours. From it, one can do anything you can do at this computer: run commands, read and change files, use your accounts."}
+		hint: allowedMeans}
 	if d.Allowed {
 		allow.label = "Stop allowing it"
 		allow.hint = "Its windows close now, and its conversations are saved. It stays in this list."
 	}
-	return []setupRow{row, allow, {key: hostDeviceDrop + d.ID, label: "Remove", indent: 1,
-		hint: "Forget it. Using it again takes a new code."}}
+	rows := []setupRow{row}
+	if d.Connected {
+		rows = append(rows, setupRow{key: hostDeviceCut + d.ID, label: "Disconnect", indent: 1,
+			hint: "Its windows close now, and do not come back by themselves. What is open there waits ten minutes. It stays allowed, and can connect again."})
+	}
+	return append(rows, allow, setupRow{key: hostDeviceDrop + d.ID, label: "Remove", indent: 1,
+		hint: "Forget it. To use it again, add it again."})
 }
 
 func (m hostModel) View() string {

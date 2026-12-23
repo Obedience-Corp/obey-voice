@@ -109,6 +109,21 @@ const (
 	CodeOpenElsewhere = "open_elsewhere"
 	// CodeBadCode: the pairing code is wrong, used or expired.
 	CodeBadCode = "bad_code"
+	// CodeDisconnected: a person at the host disconnected this device. The
+	// conversation waits, and Return goes back to it.
+	CodeDisconnected = "disconnected"
+
+	// Of a request to be added. CodeNotOpen: nobody there has the screen open
+	// that shows it.
+	CodeNotOpen = "not_open"
+	// CodeAskedAlready: another device is asking.
+	CodeAskedAlready = "asked_already"
+	// CodeDeclined: the person there chose not to allow it.
+	CodeDeclined = "declined"
+	// CodeExpired: nobody answered in time.
+	CodeExpired = "expired"
+	// CodeStopping: the host is being turned off.
+	CodeStopping = "stopping"
 )
 
 // Refusal is a request the host answered with a no.
