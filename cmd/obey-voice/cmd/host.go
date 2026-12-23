@@ -284,6 +284,7 @@ func (p *hostPlace) take(listener net.Listener) error {
 	p.process.SetAddress(shortAddress(at), net.ParseIP(host).IsLoopback())
 	p.found.Stop()
 	p.found = nil
+	p.process.SetNearby(false)
 	if p.quiet || p.left {
 		return nil
 	}

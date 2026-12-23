@@ -582,7 +582,7 @@ func (h *Host) Disconnect(ctx context.Context, id string) (closed int, err error
 
 // ErrOlder is a host that was started by an older version, and has not
 // restarted yet.
-var ErrOlder = errors.New("Obey Voice was updated, and an older version still lets the devices connect. It restarts once no conversation is open")
+var ErrOlder = errors.New("an older version of Obey Voice still lets the devices connect. It restarts into this one once no conversation is open")
 
 // Allow lets a paired device do anything the user can do at this computer,
 // commands included. Only call it for someone at this computer who asked to.

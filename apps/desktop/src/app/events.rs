@@ -30,6 +30,8 @@ impl VoiceApp {
                     self.away = None;
                     self.hosting = Default::default();
                     self.others.pairing = None;
+                    self.others.asking = None;
+                    self.others.nearby = None;
                     self.meeting_active = false;
                     self.meeting_paused = false;
                     // This engine can no longer acknowledge meeting controls.
@@ -85,8 +87,10 @@ impl VoiceApp {
                         continue;
                     }
                     match v["event"].as_str().unwrap_or_default() {
-                        event @ ("host" | "computers" | "away" | "away_sound" | "away_unsent"
-                        | "away_copy" | "away_closed") => self.device_event(event, &v["data"]),
+                        event @ ("host" | "computers" | "nearby" | "asked" | "away"
+                        | "away_sound" | "away_unsent" | "away_copy" | "away_closed") => {
+                            self.device_event(event, &v["data"])
+                        }
                         "ready" => {
                             self.connected = true;
                             let screen = self.screen;
@@ -176,6 +180,10 @@ impl VoiceApp {
             self.complete_persona_directory(id, purpose, result);
             return;
         }
+        if matches!(purpose, Purpose::Ask) {
+            self.ask_result(id, result);
+            return;
+        }
         if matches!(
             purpose,
             Purpose::Host(_) | Purpose::Pair | Purpose::AwayPersonas | Purpose::EndAway
@@ -243,6 +251,7 @@ impl VoiceApp {
             | Purpose::PersonaPreview
             | Purpose::PersonaAudioCheck
             | Purpose::Host(_)
+            | Purpose::Ask
             | Purpose::Pair
             | Purpose::AwayPersonas
             | Purpose::EndAway

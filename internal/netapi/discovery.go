@@ -43,6 +43,9 @@ func StartDiscovery(bind string, fingerprint string, instance string) (*Discover
 // made unique, because two computers of one name would hide each other, and
 // the name itself is beside it.
 func StartHostDiscovery(bind string, fingerprint string, name string) (*Discovery, error) {
+	if demo := demoNetwork(); demo != "" {
+		return &Discovery{}, announceInDemo(demo, NearbyHost{Name: name, Hint: fingerprint[:16], Address: bind})
+	}
 	return advertise(HostServiceType, bind, hostInstance(name, fingerprint), []string{fingerprintHint(fingerprint), nameHint(name)})
 }
 
@@ -90,14 +93,17 @@ func unescape(text string) string {
 // NearbyHost is a host that says it is on the local network. Anyone there can
 // say anything: nothing in it is proof of which computer it is.
 type NearbyHost struct {
-	Name    string
-	Hint    string // the start of its certificate's fingerprint
-	Address string // host:port
+	Name    string `json:"name"`
+	Hint    string `json:"hint"`    // the start of its certificate's fingerprint
+	Address string `json:"address"` // host:port
 }
 
 // BrowseHosts tells each host that answers on the local network, for as long
 // as timeout.
 func BrowseHosts(ctx context.Context, timeout time.Duration, each func(NearbyHost)) error {
+	if demo := demoNetwork(); demo != "" {
+		return browseDemo(ctx, demo, each)
+	}
 	return browseEach(ctx, HostServiceType, timeout, func(entry *zeroconf.ServiceEntry) {
 		if found, ok := nearbyHost(entry); ok {
 			each(found)
@@ -135,6 +141,9 @@ func fingerprintHint(fingerprint string) string {
 // certificate, and returns its host:port, or "" when it is not there. The
 // answer is only an address to try: anyone can advertise the same hint.
 func FindHost(ctx context.Context, fingerprint string, timeout time.Duration) (string, error) {
+	if demoNetwork() != "" {
+		return "", nil
+	}
 	found, err := browse(ctx, HostServiceType, timeout)
 	for _, entry := range found {
 		if slices.Contains(entry.Text, fingerprintHint(fingerprint)) && len(entry.AddrIPv4) > 0 {

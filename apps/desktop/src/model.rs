@@ -278,14 +278,17 @@ pub struct PersonaForm {
 }
 #[derive(Clone)]
 pub enum HostChange {
-    Turn(bool),
+    Turn,
     Code,
     Device,
+    /// Said on the screen once it is done.
+    Said(String),
 }
 #[derive(Clone)]
 pub enum Purpose {
     Host(HostChange),
     Pair,
+    Ask,
     AwayPersonas,
     EndAway,
     Setup(crate::setup::Operation),

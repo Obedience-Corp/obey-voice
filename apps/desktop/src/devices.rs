@@ -19,10 +19,23 @@ pub struct HostStatus {
     pub conversations: usize,
     pub code: Option<Code>,
     pub devices: Vec<Device>,
+    /// A device that asks to be added.
+    pub request: Option<Request>,
+    /// Devices on the same network find this computer by themselves.
+    pub nearby: bool,
+    /// The state in a few words, for the way to the screen.
+    pub in_use: String,
     pub problem: String,
     /// API keys that conversations here may lack, for the person to set.
     pub keys: String,
     pub error: String,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Request {
+    pub id: String,
+    pub name: String,
+    pub digits: String,
 }
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -66,8 +79,15 @@ pub struct Hosting {
     pub turning: Option<bool>,
     pub port_in_use: Option<PortInUse>,
     pub asking: Option<Asking>,
+    /// The address and code are shown.
     pub adding: bool,
     pub notice: String,
+    /// The engine has been told that this screen is on view.
+    pub attending: bool,
+    /// When the request there is now was first shown.
+    pub asked_at: Option<Instant>,
+    /// The last request that was answered here.
+    pub answered: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, PartialEq)]
@@ -116,6 +136,35 @@ pub struct KnownList {
     pub error: String,
 }
 
+/// A computer that says it is on the local network.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Nearby {
+    pub id: String,
+    pub name: String,
+    pub known: bool,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Search {
+    pub found: Vec<Nearby>,
+    pub done: bool,
+}
+/// A request to be let in, that waits for the person at the other computer.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Asked {
+    pub request: u64,
+    pub name: String,
+    pub digits: String,
+}
+/// Why a computer did not let this one in.
+#[derive(Deserialize)]
+pub struct Refused {
+    pub kind: String,
+    pub message: String,
+}
+
 /// The screen "Connect to another computer".
 #[derive(Default)]
 pub struct Others {
@@ -123,6 +172,12 @@ pub struct Others {
     pub address: String,
     pub code: String,
     pub device_name: String,
+    pub nearby: Option<Search>,
+    /// The request to a computer, by its ID, and that computer's name.
+    pub asking: Option<(u64, String)>,
+    pub asked: Option<Asked>,
+    /// The address and code are shown.
+    pub by_code: bool,
     pub pairing: Option<u64>,
     pub pair_error: String,
     pub forgetting: Option<String>,

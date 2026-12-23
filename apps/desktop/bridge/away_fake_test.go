@@ -183,6 +183,9 @@ func (w *wire) mend() { w.mu.Lock(); w.down = false; w.mu.Unlock() }
 type other struct {
 	creds *netapi.Credentials
 	wire  *wire
+
+	server   *hosts.Server
+	requests *hosts.Requests
 }
 
 func newOther(t *testing.T) *other {
@@ -191,7 +194,9 @@ func newOther(t *testing.T) *other {
 	if err != nil {
 		t.Fatal(err)
 	}
+	requests := hosts.NewRequests()
 	server := hosts.New(hosts.Options{
+		Requests:    requests,
 		Credentials: creds, Name: "Studio", Program: "obey-voice",
 		Claims:  hosts.Claims{Dir: filepath.Join(creds.Dir, "open")},
 		Command: func(s hosts.Spec) *exec.Cmd { return exec.Command(os.Args[0], "conversation", s.Socket) },
@@ -209,7 +214,7 @@ func newOther(t *testing.T) *other {
 	done := make(chan struct{})
 	go func() { _ = server.Serve(ctx, listeners...); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	return &other{creds: creds, wire: newWire(t, listeners[0].Addr().String())}
+	return &other{creds: creds, wire: newWire(t, listeners[0].Addr().String()), server: server, requests: requests}
 }
 
 func (d *other) code(t *testing.T) string {

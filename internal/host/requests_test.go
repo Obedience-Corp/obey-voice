@@ -478,12 +478,16 @@ func TestDisconnectClosesWindowsUntilThePersonGoesBack(t *testing.T) {
 func TestAnOlderDeviceIsLetInAfterItsWindowsGaveUp(t *testing.T) {
 	c := &conversation{}
 	c.disconnect()
-	if !c.closedHere() || !c.closedHere() {
-		t.Fatal("let in at once")
+	for range 2 {
+		if !c.closedHere() {
+			t.Fatal("let in at once")
+		}
 	}
 	c.refused = time.Now().Add(-olderReturns - time.Second)
-	if c.closedHere() || c.closedHere() {
-		t.Error("never let in again")
+	for range 2 {
+		if c.closedHere() {
+			t.Error("never let in again")
+		}
 	}
 	c.disconnect()
 	if !c.closedHere() {
