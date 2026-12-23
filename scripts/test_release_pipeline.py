@@ -7,10 +7,10 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 from release_homebrew import Homebrew, TAGS, bottle_formula, reject_downgrade, validate_bottles
-from release_pipeline import check_npm_downgrade, execute, load_config, verify_npm_package
+from release_pipeline import check_npm_downgrade, execute, load_config, mark_latest, verify_npm_package
 from release_service import GitHub, ReleaseError
 
 
@@ -292,10 +292,46 @@ class ReleasePipelineTests(unittest.TestCase):
                   "channels": {"npm": {"enabled": False, "reason": "not packaged"}}}
         reports = []
         with patch("release_pipeline.preflight", return_value={"source_sha": SOURCE, "resume": True}), \
-                patch("release_pipeline.native_release"):
+                patch("release_pipeline.native_release"), patch("release_pipeline.mark_latest"):
             execute(self.github, config, TAG, lambda *args, **kwargs: reports.append((args, kwargs)))
         self.assertEqual(reports, [(("npm", "not-configured"), {"reason": "not packaged"})])
         self.assertEqual(self.github.events, [])
+
+    def latest(self, tag, answers):
+        """Run mark_latest against a GitHub that names these releases as latest, in order."""
+        github, reports = Mock(), []
+        github.api.side_effect = [name and {"tag_name": name} for name in answers]
+        mark_latest(github, "Obedience-Corp/obey-voice", tag, lambda name, status, **_: reports.append((name, status)))
+        return github.gh.call_args_list, reports
+
+    def test_finished_release_becomes_latest(self):
+        edit = [call("release", "edit", "v0.10.0", "-R", "Obedience-Corp/obey-voice", "--latest")]
+        for before in ("v0.9.0", None):
+            self.assertEqual(self.latest("v0.10.0", [before, "v0.10.0"]), (edit, [("github_latest", "verified")]))
+        self.assertEqual(self.latest("v0.10.0", ["v0.10.0"]), ([], [("github_latest", "verified")]))
+
+    def test_older_release_does_not_take_latest_from_a_newer_one(self):
+        self.assertEqual(self.latest("v0.9.0", ["v0.10.0"]), ([], [("github_latest", "unchanged")]))
+
+    def test_latest_that_did_not_move_is_an_error(self):
+        with self.assertRaisesRegex(ReleaseError, "latest release"):
+            self.latest("v0.10.0", ["v0.9.0", "v0.9.0"])
+
+    def test_latest_moves_only_after_every_channel_succeeds(self):
+        config = {"repository": "Obedience-Corp/obey-voice",
+                  "channels": {"homebrew_cask": {"enabled": True, "repository": REPO}}}
+        for failure in (None, ReleaseError("install failed")):
+            with patch("release_pipeline.preflight", return_value={"source_sha": SOURCE, "resume": True}), \
+                    patch("release_pipeline.native_release"), patch("release_pipeline.Desktop") as desktop, \
+                    patch("release_pipeline.mark_latest") as latest:
+                desktop.return_value.run.side_effect = failure
+                if failure:
+                    with self.assertRaises(ReleaseError):
+                        execute(self.github, config, TAG, lambda *args, **kwargs: None)
+                    latest.assert_not_called()
+                else:
+                    execute(self.github, config, TAG, lambda *args, **kwargs: None)
+                    latest.assert_called_once()
 
     def test_enabling_unknown_adapter_or_empty_npm_fails_closed(self):
         path = self.directory / "config.json"
