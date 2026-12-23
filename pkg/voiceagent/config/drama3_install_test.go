@@ -34,18 +34,23 @@ type flaky struct {
 	body     []byte
 	cut      int // bytes per connection, 0 for all
 	noRange  bool
+	stall    bool // hold the first connection open at cut instead of dropping it
 	mu       sync.Mutex
 	requests []string
 }
 
 func (f *flaky) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
+	first := len(f.requests) == 0
 	f.requests = append(f.requests, r.Header.Get("Range"))
 	f.mu.Unlock()
 	if f.noRange {
 		r.Header.Del("Range")
 	}
-	if f.cut > 0 {
+	switch {
+	case f.stall && first:
+		w = &cutWriter{ResponseWriter: w, left: f.cut, until: r.Context().Done()}
+	case f.cut > 0 && !f.stall:
 		w = &cutWriter{ResponseWriter: w, left: f.cut}
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(f.body))
@@ -53,7 +58,8 @@ func (f *flaky) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 type cutWriter struct {
 	http.ResponseWriter
-	left int
+	left  int
+	until <-chan struct{}
 }
 
 func (c *cutWriter) Write(p []byte) (int, error) {
@@ -61,6 +67,9 @@ func (c *cutWriter) Write(p []byte) (int, error) {
 	_, _ = c.ResponseWriter.Write(p[:n])
 	if c.left -= n; c.left == 0 {
 		_ = http.NewResponseController(c.ResponseWriter).Flush()
+		if c.until != nil {
+			<-c.until
+		}
 		panic(http.ErrAbortHandler)
 	}
 	return n, nil
@@ -90,7 +99,8 @@ func TestADroppedDownloadContinues(t *testing.T) {
 
 func TestACancelledDownloadContinuesNextTime(t *testing.T) {
 	body := bytes.Repeat([]byte("abcde"), 100_000)
-	server := &flaky{body: body}
+	// It must not all arrive before the cancel is noticed.
+	server := &flaky{body: body, cut: 200_000, stall: true}
 	srv := httptest.NewServer(server)
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "model")
