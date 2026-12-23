@@ -19,6 +19,7 @@ from release_homebrew import Homebrew, reject_downgrade, stable_version
 from release_service import GitHub, ReleaseError, command, public_bytes
 from render_homebrew import render
 from desktop_signing import SECRET_NAMES, signing_mode
+from release_scoop import Scoop, reject_downgrade as reject_scoop_downgrade
 from release_desktop import Desktop, reject_downgrade as reject_cask_downgrade
 
 
@@ -39,12 +40,16 @@ def load_config(path):
             if not item.get("reason"):
                 raise ReleaseError(f"{name}: disabled channels need an explicit reason")
             continue
-        if name not in {"homebrew", "homebrew_cask", "npm"}:
+        if name not in {"homebrew", "homebrew_cask", "scoop", "npm"}:
             raise ReleaseError(f"enabled channel {name} has no adapter")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", item.get("workflow", "")):
             raise ReleaseError(f"{name}: configure its publishing workflow")
         if name in {"homebrew", "homebrew_cask"} and item.get("repository") != "Obedience-Corp/homebrew-tap":
             raise ReleaseError("Homebrew currently targets the owning Obedience Corp tap")
+        if name == "scoop":
+            if item.get("repository") != "Obedience-Corp/scoop-bucket":
+                raise ReleaseError("scoop: the manifest belongs in the Obedience Corp bucket")
+            stable_version(item.get("since", ""))
         if name == "homebrew_cask":
             signing_mode(item)
             stable_version(item.get("since", ""))
@@ -107,6 +112,8 @@ def preflight(github, config, tag, plan=False):
             if (contract.get("schema") != 1 or contract.get("workflow") != channel["workflow"] or
                     not {"build", "verify", "public"} <= set(contract.get("modes", []))):
                 blockers.append("homebrew: merge the staged/public bottle verification workflow first")
+        if name == "scoop":
+            reject_scoop_downgrade(github.file(owner, "obey-voice.json", "main")[0], tag)
         if name == "npm":
             check_npm_downgrade(channel["packages"], tag)
         if name == "homebrew_cask":
@@ -253,6 +260,8 @@ def execute(github, config, tag, report):
                 Homebrew(github, channel, tag, formula.read_text(), report).run()
             elif name == "homebrew_cask":
                 Desktop(github, repo, channel, tag, sha, report).run()
+            elif name == "scoop":
+                Scoop(github, channel, tag, scratch / "native", report).run()
             elif name == "npm":
                 check_npm_downgrade(channel["packages"], tag)
                 report(name, "publishing")

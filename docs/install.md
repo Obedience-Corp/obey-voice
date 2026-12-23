@@ -235,11 +235,33 @@ See [Development](development.md) for test, lint, and model-asset commands.
 
 ## Windows (preview)
 
-The terminal app runs on 64-bit Windows 10 and 11. Releases after v0.7.0 include
-`obey-voice-VERSION-windows-amd64.zip`; look under **Assets** on the
-[releases page](https://github.com/Obedience-Corp/obey-voice/releases). It needs
-no compiler and no administrator rights. In PowerShell, in the folder you
-downloaded it to:
+The terminal app runs on 64-bit Windows 10 and 11. It needs no compiler and no
+administrator rights.
+
+### With Scoop
+
+From v0.8.1, [Scoop](https://scoop.sh) installs it and keeps it up to date:
+
+```powershell
+scoop install git
+scoop bucket add obedience https://github.com/Obedience-Corp/scoop-bucket
+scoop install obedience/obey-voice
+obey-voice
+```
+
+Scoop needs Git to read the bucket. To update, close Obey Voice and run
+`scoop update` and then `scoop update obey-voice`. `scoop uninstall obey-voice`
+removes the program and keeps your settings, personas and sessions.
+
+If you installed the zip before, remove its folder from your user `Path`, or
+Windows may keep starting the older copy.
+
+### From the zip
+
+Releases after v0.7.0 include `obey-voice-VERSION-windows-amd64.zip`; look under
+**Assets** on the
+[releases page](https://github.com/Obedience-Corp/obey-voice/releases). In
+PowerShell, in the folder you downloaded it to:
 
 ```powershell
 $zip = "obey-voice-VERSION-windows-amd64.zip"   # use the name you downloaded
