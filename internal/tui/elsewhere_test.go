@@ -130,3 +130,17 @@ func TestLocalPictures(t *testing.T) {
 		}
 	}
 }
+
+func TestASpokenConversationShowsWhetherADeviceHasItsSound(t *testing.T) {
+	silent := true
+	m := sizedConversation(t, 80, 24)
+	m.ready, m.width, m.height, m.outputAvailable = true, 120, 40, true
+	m.soundAway = func() bool { return silent }
+	if view := m.View(); !strings.Contains(view, "no microphone or speaker connected") || strings.Contains(view, "audio on") {
+		t.Errorf("with no device:\n%s", view)
+	}
+	silent = false
+	if view := m.View(); strings.Contains(view, "connected") || !strings.Contains(view, "audio on") {
+		t.Errorf("with one:\n%s", view)
+	}
+}

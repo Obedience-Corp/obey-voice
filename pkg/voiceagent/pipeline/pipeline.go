@@ -370,6 +370,8 @@ type Pipeline struct {
 
 	// outputMuted is toggled by interactive clients while a turn may be active.
 	outputMuted atomic.Bool
+	// outputAway is set while the device that would speak is not connected.
+	outputAway atomic.Bool
 
 	// controlTurns issues live turns' identities for job control, and
 	// liveControl holds the one whose grant has not been used. foreground
@@ -397,7 +399,20 @@ func (p *Pipeline) currentSpeakerID() string {
 // pipeline. Muting immediately stops any audio already in flight.
 func (p *Pipeline) SetOutputMuted(muted bool) {
 	p.outputMuted.Store(muted)
-	if muted {
+	p.outputChanged(muted)
+}
+
+// SetOutputAway says whether the device this conversation speaks through has
+// gone. Until it is back replies are text, as when muted, and whether the
+// person muted it is remembered.
+func (p *Pipeline) SetOutputAway(away bool) {
+	if p.outputAway.Swap(away) != away {
+		p.outputChanged(away)
+	}
+}
+
+func (p *Pipeline) outputChanged(off bool) {
+	if off {
 		p.backchannelMu.Lock()
 		p.stopBackchannelLocked()
 		p.wakeBackchannelBuildLocked()
@@ -409,16 +424,16 @@ func (p *Pipeline) SetOutputMuted(muted bool) {
 			_ = c.RevokeBinding(c.Scope())
 		}
 	}
-	if muted && p.Player != nil {
+	if off && p.Player != nil {
 		p.Player.Stop()
 	}
-	if !muted {
+	if !p.OutputMuted() {
 		p.RecoverCompletionOutput()
 	}
 }
 
 // OutputMuted reports whether spoken responses are currently disabled.
-func (p *Pipeline) OutputMuted() bool { return p.outputMuted.Load() }
+func (p *Pipeline) OutputMuted() bool { return p.outputMuted.Load() || p.outputAway.Load() }
 
 // ReplaceTTS atomically changes the providers used by subsequent synthesis
 // calls. Callers own provider cleanup and must keep retired providers alive

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio/playback"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 	tea "github.com/charmbracelet/bubbletea"
@@ -77,8 +76,7 @@ func PreviewPersonaVoice(ctx context.Context, base *config.Config, selection per
 	if err != nil {
 		return err
 	}
-	player := playback.NewPlayerWithDevice(cfg.OutputDevice)
-	player.SetVolume(config.PlaybackVolumeOf(&cfg))
+	player := newPreviewPlayer(&cfg)
 	defer player.Close()
 	return runVoicePreview(ctx, voice, player, &cfg, nil, nil)
 }

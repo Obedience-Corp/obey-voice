@@ -37,7 +37,9 @@ type talkControlClosedMsg struct{ lifetime context.Context }
 // helper. A failure on either reports why in the conversation instead of
 // failing the session: Ctrl+G still works.
 func (a *App) startTalkHotkey() tea.Cmd {
-	if a.hotkey != nil || a.control != nil || a.runtime == nil {
+	// A key held on the computer this runs on is not held by the person, who
+	// is at another one.
+	if a.hotkey != nil || a.control != nil || a.runtime == nil || soundElsewhere() {
 		return nil
 	}
 	if !a.runtime.Voice && !a.cfg.GroupParticipationEnabled {

@@ -88,8 +88,12 @@ func loadCommandConfig(cmd *cobra.Command) (*config.Config, error) {
 	if cmd.Parent() != nil && cmd.Parent().Name() == "persona" {
 		return loadPersonaManagementConfig()
 	}
-	if cmd.Name() == "obey-voice" {
-		return loadConversationSettings()
+	// host's conversations can activate it, and connect only wants this
+	// computer's microphone and speaker.
+	for c := cmd; c != nil; c = c.Parent() {
+		if name := c.Name(); name == "host" || name == "connect" || (c == cmd && name == "obey-voice") {
+			return loadConversationSettings()
+		}
 	}
 	return config.Load()
 }

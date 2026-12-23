@@ -8,8 +8,12 @@ package config
 // Same effective-front-end question as the barge-in echo diagnostic, and
 // deliberately the same accessor: the two must never disagree about whether
 // echo cancellation is running.
+//
+// Sound from a connected device is never that arrangement, whatever this
+// computer's own front-end is set to: the device removes the echo, or the
+// conversation ignores its microphone while it speaks.
 func NameSummonSelfTriggerRisk(cfg *Config) bool {
-	if cfg == nil || !cfg.NameSummonEnabled {
+	if cfg == nil || !cfg.NameSummonEnabled || cfg.RuntimeRemoteSound {
 		return false
 	}
 	return VoiceFrontendOf(cfg) == VoiceFrontendOff

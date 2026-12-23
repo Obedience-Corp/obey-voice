@@ -7,7 +7,9 @@ they were in front of it. `obey-voice connect` is the window: the terminal app
 as it runs on that computer, with its conversations, personas, settings,
 workers, files and models. Every device has conversations of its own.
 
-This is typing only for now. Neither computer's microphone or speaker is used.
+You talk to it and hear it at the device you are at, with that device's
+microphone and speaker. `--text` is typing only, and opens no microphone. See
+[Sound from another computer](connected-sound.md).
 
 ![A laptop and a tablet, each with a conversation on the same computer](../demos/host-window.gif)
 
@@ -44,6 +46,7 @@ obey-voice connect desk --continue           # The newest saved conversation
 obey-voice connect desk --resume ID          # That saved conversation
 obey-voice connect desk --work-dir ~/project # A folder on desk to work in
 obey-voice connect desk --persona nova       # Start with this persona
+obey-voice connect desk --text               # Type only
 ```
 
 ## Leaving and coming back

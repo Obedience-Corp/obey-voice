@@ -67,7 +67,7 @@ On the client: open the printed URL → enter the pairing code → **Start** →
 |------|---------|-------------------|
 | Full local voice | `obey-voice` (TUI) | This machine’s mic + speakers |
 | Remote keyboard only | Termius/SSH → `obey-voice` | Still this machine |
-| The app on another computer | `obey-voice connect` → [`obey-voice host`](host.md) | Typing only |
+| The app on another computer | `obey-voice connect` → [`obey-voice host`](host.md) | [The mic + speakers of the device you are at](connected-sound.md) |
 | Remote voice (LAN/tailnet) | TUI → **Use on another device**, or `obey-voice serve` / `--tailscale` | Client mic + speakers via WebSocket |
 
 ## Commands

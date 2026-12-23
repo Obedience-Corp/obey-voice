@@ -43,6 +43,7 @@ type Server struct {
 	// attaches after it.
 	ended []byte
 	told  bool
+	sound Sound
 }
 
 // Listen starts serving the product named by slug. There is one agent for a
@@ -51,12 +52,14 @@ func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) 
 	if !supported {
 		return nil, ErrUnsupported
 	}
-	return ListenAt(ctx, SocketPath(slug), name, chat)
+	return ListenAt(ctx, SocketPath(slug), name, chat, nil)
 }
 
 // ListenAt is Listen on a socket of the caller's choosing. Its directory is
-// made if it is not there, and has to be this user's alone.
-func ListenAt(ctx context.Context, path, name string, chat Chat) (*Server, error) {
+// made if it is not there, and has to be this user's alone. sound is the
+// conversation's microphone and speaker for a device that asks to be them, or
+// nil to refuse: devices ask as soon as the socket is there.
+func ListenAt(ctx context.Context, path, name string, chat Chat, sound Sound) (*Server, error) {
 	if !supported {
 		return nil, ErrUnsupported
 	}
@@ -82,7 +85,7 @@ func ListenAt(ctx context.Context, path, name string, chat Chat) (*Server, error
 			return nil, fmt.Errorf("agentlink: listen on %s: %w", path, err)
 		}
 	}
-	s := &Server{chat: chat, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
+	s := &Server{chat: chat, sound: sound, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
 	s.wg.Add(1)
 	go s.accept()
 	return s, nil
@@ -265,6 +268,12 @@ func (s *Server) recount(terminalGone bool) {
 
 func (s *Server) serve(c *client) {
 	c.queue(event(EventHello, Hello{Protocol: Protocol, Name: s.name, PID: os.Getpid()}))
+	var seat Seated
+	defer func() {
+		if seat != nil {
+			seat.Leave()
+		}
+	}()
 	scan := bufio.NewScanner(c.conn)
 	scan.Buffer(make([]byte, 1<<16), LineLimit)
 	for scan.Scan() {
@@ -301,6 +310,27 @@ func (s *Server) serve(c *client) {
 				s.chat.Send(tui.AttachMsg{Width: r.W, Height: r.H, Profile: r.Profile, Graphics: r.Graphics, CellWidth: r.CellW, CellHeight: r.CellH})
 			} else {
 				s.recount(false)
+			}
+		case MethodSound:
+			if r.Protocol != Protocol {
+				c.queue(event(EventError, fmt.Sprintf("this speaks protocol %d and the agent speaks %d", r.Protocol, Protocol)))
+				return
+			}
+			if seat != nil {
+				seat.Leave()
+			}
+			seat = s.takeSeat(c, r)
+		case MethodSoundMic:
+			if seat != nil {
+				seat.Mic(r)
+			}
+		case MethodSoundPlayed:
+			if seat != nil {
+				seat.Played(r)
+			}
+		case MethodSoundNotice:
+			if seat != nil {
+				seat.Notice(r.Text)
 			}
 		case MethodStop:
 			s.chat.Send(tui.ShutdownMsg())
@@ -357,6 +387,7 @@ type client struct {
 	mu        sync.Mutex
 	wake      chan struct{}
 	lines     [][]byte
+	sound     []soundLine
 	nextFrame []byte
 	nextState []byte
 	closed    bool
@@ -406,6 +437,11 @@ func (c *client) write() {
 			closed := c.closed
 			lines := c.lines
 			c.lines = nil
+			// One at a time: a sound may be stopped while it is written.
+			if len(c.sound) > 0 {
+				lines = append(lines, c.sound[0].line)
+				c.sound = c.sound[1:]
+			}
 			if closed {
 				// Only what must arrive: a refusal, or that the person left.
 				c.nextState, c.nextFrame = nil, nil

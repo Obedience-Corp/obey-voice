@@ -48,6 +48,7 @@ func newHostConversationCmd() *cobra.Command {
 	flags.StringVar(&spec.Session, "resume", "", "")
 	flags.StringVar(&spec.WorkDir, "work-dir", "", "")
 	flags.StringVar(&spec.Persona, "persona", "", "")
+	flags.BoolVar(&spec.Text, "text", false, "")
 	flags.DurationVar(&idle, "idle", hostIdle, "")
 	return cmd
 }
@@ -62,7 +63,7 @@ var (
 // is running.
 func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration, lifeline io.Reader) error {
 	audio.TurnDevicesOff("the microphone and speaker of the computer the conversation runs on are not used from another device")
-	textMode, noVoice, personaOverride = true, true, spec.Persona
+	textMode, noVoice, personaOverride = spec.Text, spec.Text, spec.Persona
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go func() {
@@ -71,13 +72,20 @@ func runHostConversation(ctx context.Context, spec host.Spec, idle time.Duration
 	}()
 
 	chat := &appTUI.Agent{}
-	server, err := agentlink.ListenAt(ctx, spec.Socket, config.CurrentProduct().Name, chat)
+	var sound agentlink.Sound
+	var silent func() bool
+	if !spec.Text {
+		seat := takeConnectedSound()
+		defer seat.Close()
+		sound, silent = seat, func() bool { return !seat.State().Held }
+	}
+	server, err := agentlink.ListenAt(ctx, spec.Socket, config.CurrentProduct().Name, chat, sound)
 	if err != nil {
 		return err
 	}
 	defer server.Close()
 	chat.State, chat.Frame, chat.Raw = server.State, server.Frame, server.Raw
-	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: true}
+	chat.Elsewhere = &appTUI.Elsewhere{Copy: server.Copy, Bell: server.Bell, TypingOnly: spec.Text, Silent: silent}
 
 	err = runHostChat(ctx, spec, chat, idle, server.Clients, cancel)
 	ended := agentlink.Ended{}
@@ -120,7 +128,7 @@ func runHostChat(ctx context.Context, spec host.Spec, chat *appTUI.Agent, idle t
 		return err
 	}
 	go endWhenLeftAlone(ctx, chat, idle, windows, end)
-	build := conversationRuntimeBuilderWithDirectory(nil, true, true, spec.WorkDir)
+	build := withConnectedSound(conversationRuntimeBuilderWithDirectory(nil, spec.Text, spec.Text, spec.WorkDir))
 	return chat.Run(ctx, cfg, claiming(hostClaims(), host.Holder{Conversation: spec.ID, Device: spec.Device}, spec.Session, build))
 }
 

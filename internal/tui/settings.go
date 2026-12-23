@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio/playback"
 	ttsproviders "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/providers"
 	"strings"
 	"time"
@@ -169,13 +168,9 @@ func newSettings(cfg *config.Config, providers []discovery.ProviderInfo) setting
 		providers:     providers,
 		deviceChecker: audio.NewDeviceChecker(),
 		preview: voicePreview{
-			newPreviewPlayer: func() audio.Engine {
-				p := playback.NewPlayerWithDevice(cfg.OutputDevice)
-				p.SetVolume(config.PlaybackVolumeOf(cfg))
-				return p
-			},
-			ensure: ensure,
-			newTTS: ttsproviders.NewProvider,
+			newPreviewPlayer: func() audio.Engine { return newPreviewPlayer(cfg) },
+			ensure:           ensure,
+			newTTS:           ttsproviders.NewProvider,
 		},
 		ensureTTSAssets:       ensure,
 		newTTSProvider:        ttsproviders.NewProvider,
@@ -318,6 +313,7 @@ func (m *settingsModel) nameSummonWouldSelfTrigger() bool {
 	if next.VoiceFrontendEnabled && config.VoiceFrontendOf(&next) == config.VoiceFrontendOff {
 		next.VoiceFrontend = config.VoiceFrontendNLMS
 	}
+	next.RuntimeRemoteSound = soundElsewhere()
 	return config.NameSummonSelfTriggerRisk(&next)
 }
 

@@ -267,7 +267,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request, by Device) {
 	out := conversationList{Conversations: []Conversation{}}
 	for _, c := range s.running() {
 		if !c.over() {
-			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID})
+			out.Conversations = append(out.Conversations, Conversation{ID: c.id, Device: c.device, Started: c.started, Links: c.linked(), Yours: c.device.ID == by.ID, Text: c.text})
 		}
 	}
 	slices.SortFunc(out.Conversations, func(a, b Conversation) int { return a.Started.Compare(b.Started) })
@@ -332,7 +332,7 @@ func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string
 	defer s.starting.Done()
 
 	id := newID()
-	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona}
+	spec := Spec{ID: id, Socket: agentlink.ConversationSocket(id), Device: by, Session: saved, WorkDir: want.WorkDir, Persona: want.Persona, Text: want.Text}
 	logs := filepath.Join(s.opts.Credentials.Dir, "logs", time.Now().Format("20060102-150405")+"-"+id+".log")
 	c, err := begin(ctx, s.opts.Command(spec), spec, logs)
 	if err != nil {

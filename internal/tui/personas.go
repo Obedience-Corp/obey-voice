@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio/playback"
 	ttsproviders "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/providers"
 	"strings"
 
@@ -151,14 +150,7 @@ func newPersonas(cfg *config.Config) personasModel {
 		brainModelInput:      newPersonaStackInput("empty = provider default"),
 		directoryInput:       newPersonaDirectoryInput(),
 		preview: voicePreview{
-			newPreviewPlayer: func() audio.Engine {
-				if cfg == nil {
-					return playback.NewPlayer()
-				}
-				player := playback.NewPlayerWithDevice(cfg.OutputDevice)
-				player.SetVolume(config.PlaybackVolumeOf(cfg))
-				return player
-			},
+			newPreviewPlayer: func() audio.Engine { return newPreviewPlayer(cfg) },
 			ensure: func(ctx context.Context, c *config.Config, onProgress func(string, float64)) error {
 				return config.EnsureRuntimeAssets(ctx, c, config.AssetRequest{NeedTTS: true}, onProgress)
 			},

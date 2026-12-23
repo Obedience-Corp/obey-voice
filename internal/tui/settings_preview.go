@@ -1,11 +1,9 @@
 package tui
 
 import (
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio/playback"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 )
 
@@ -34,11 +32,7 @@ func (m *settingsModel) startSettingsPreview(voice tts.Voice) tea.Cmd {
 	m.preview.ensure = m.ensureTTSAssets
 	m.preview.newTTS = m.newTTSProvider
 	if m.preview.newPreviewPlayer == nil {
-		m.preview.newPreviewPlayer = func() audio.Engine {
-			p := playback.NewPlayerWithDevice(m.cfg.OutputDevice)
-			p.SetVolume(config.PlaybackVolumeOf(m.cfg))
-			return p
-		}
+		m.preview.newPreviewPlayer = func() audio.Engine { return newPreviewPlayer(m.cfg) }
 	}
 	return m.preview.start(*m.cfg, voice)
 }

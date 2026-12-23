@@ -8,7 +8,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio/playback"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
 	ttsproviders "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/providers"
@@ -67,7 +66,7 @@ func (p *voicePreview) player() audio.Engine {
 		p.previewPlayer = p.newPreviewPlayer()
 		return p.previewPlayer
 	}
-	p.previewPlayer = playback.NewPlayer()
+	p.previewPlayer = newPreviewPlayer(nil)
 	return p.previewPlayer
 }
 

@@ -23,6 +23,11 @@ type nativeCaptureFrame struct {
 
 func (b *nativeCaptureBuffer) reset() { b.frames = nil; b.fed = 0; b.base = 0; b.incomplete = false }
 func (b *nativeCaptureBuffer) append(frame audio.Frame) {
+	if b.fed == 0 {
+		// What was lost before this listen began is not part of it: a live
+		// microphone is cleared for each one, which reads as a gap.
+		frame.CaptureGap = audio.CaptureGap{}
+	}
 	if frame.CaptureGap != (audio.CaptureGap{}) {
 		b.incomplete = true
 	}

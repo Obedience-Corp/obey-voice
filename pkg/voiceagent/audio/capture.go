@@ -119,6 +119,27 @@ func NewCaptureWithDevice(deviceName string) *Capture {
 	return c
 }
 
+// NewFedCapture is a Capture whose microphone is on another device. It never
+// opens one here: the sound arrives through Feed, and everything that listens
+// to a local Capture (its ring, subscribers and retention) works the same.
+func NewFedCapture() *Capture {
+	c := NewCaptureWithDevice("")
+	c.open = func() error { return errors.New("this conversation's microphone is on another device") }
+	c.closeDevice = func() {}
+	c.deviceGeneration.Store(1)
+	return c
+}
+
+// Feed adds sound to a fed capture as a device callback would. at is when it
+// arrived here.
+func (c *Capture) Feed(samples []float32, at time.Time) {
+	c.ingestCapture(samples, at, c.deviceGeneration.Load())
+}
+
+// NewSource marks that what is fed next does not follow on from what was fed
+// before: another microphone, or the same one after sound was lost.
+func (c *Capture) NewSource() { c.deviceGeneration.Add(1) }
+
 func (c *Capture) logf(format string, args ...any) {
 	if c.Logf == nil {
 		return

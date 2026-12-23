@@ -25,6 +25,9 @@ type Elsewhere struct {
 	// TypingOnly is a conversation with no microphone and no speaker. The
 	// screen says that once, in place of what each of them is doing.
 	TypingOnly bool
+	// Silent says whether no window is lending the conversation its
+	// microphone and speaker now. Nil when TypingOnly.
+	Silent func() bool
 }
 
 // Copied is what goes on a clipboard: text, or a picture in Format.
@@ -40,6 +43,7 @@ var errOpensThere = errors.New("this would open on the computer the conversation
 func (e *Elsewhere) apply(a App) App {
 	a = a.withClipboard(elsewhereClipboard{e})
 	a.conversation.typingOnly = e.TypingOnly
+	a.conversation.soundAway = e.Silent
 	a.conversation.bell = writerFunc(func([]byte) { e.Bell() })
 	a.conversation.openPicture = func(context.Context, string) error {
 		return fmt.Errorf("%w. Copy the picture instead", errOpensThere)

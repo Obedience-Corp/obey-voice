@@ -362,6 +362,8 @@ func (m conversationModel) View() string {
 	}
 	if m.typingOnly {
 		footerLeft += chipMutedStyle.Render("typing only")
+	} else if m.soundAway != nil && m.soundAway() {
+		footerLeft += chipMutedStyle.Render("no microphone or speaker connected")
 	} else {
 		footerLeft += micChip + " " + outChip
 	}
