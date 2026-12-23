@@ -16,6 +16,7 @@ func (m *settingsModel) closePreview() {
 	m.preview.close()
 	m.sttSetup.stop()
 	m.speechSetup.stop()
+	m.drama3Setup.stop()
 	m.decisionSetup.stop()
 	if m.qwenInstallCancel != nil {
 		m.qwenInstallCancel()

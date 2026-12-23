@@ -58,7 +58,7 @@ func drama3Diagnostic(cfg *Config, modelsDir string) Diagnostic {
 	switch missing, voice := Drama3Missing(modelsDir), TTSVoiceFor(cfg, Drama3ProviderName); {
 	case missing != "":
 		d.Detail = "drama-3 is selected but its " + missing + " is not installed under " + modelsDir
-		d.Remediation = "follow \"Expressive speech with Drama 3\" in docs/narration.md"
+		d.Remediation = "run `obey-voice models ensure --drama-3`"
 	case voice == "":
 		d.Detail = "drama-3 is selected but no voice is chosen"
 		d.Remediation = "register one with `obey-voice voices register NAME --provider drama-3`, then choose it for the persona or set drama3_voice"

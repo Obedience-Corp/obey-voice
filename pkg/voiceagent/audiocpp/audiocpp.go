@@ -32,7 +32,6 @@ const (
 const (
 	Drama3File     = "drama-3-backbone-8bit-experts-Q4_K_S.gguf"
 	Drama3Bytes    = 24603394560
-	drama3Repo     = "Jmica/Drama-3-GGUF"
 	maxSocketBytes = 100
 )
 
@@ -81,14 +80,14 @@ func Drama3Options(ctx context.Context, modelsDir string) (Options, error) {
 		Family:  "fish_drama3",
 	}
 	if info, err := os.Stat(o.Binary); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
-		return Options{}, fmt.Errorf("the audio.cpp engine is not installed: unpack the audio-cpp-native package so that %s exists", o.Binary)
+		return Options{}, errors.New("the Drama 3 engine is not installed: run `obey-voice models ensure --drama-3`")
 	}
 	info, err := os.Stat(o.Model)
 	if err != nil {
-		return Options{}, fmt.Errorf("the Drama 3 model is not installed: download %s from huggingface.co/%s to %s", Drama3File, drama3Repo, o.Model)
+		return Options{}, errors.New("the Drama 3 model is not installed: run `obey-voice models ensure --drama-3`")
 	}
 	if info.Size() != Drama3Bytes {
-		return Options{}, fmt.Errorf("the Drama 3 model at %s is %d bytes, want %d: the download is incomplete or a different version", o.Model, info.Size(), int64(Drama3Bytes))
+		return Options{}, fmt.Errorf("the Drama 3 model at %s is %d bytes, want %d: run `obey-voice models ensure --drama-3` to replace it", o.Model, info.Size(), int64(Drama3Bytes))
 	}
 	if o.Device, err = DetectDevice(ctx, o.Binary); err != nil {
 		return Options{}, err
