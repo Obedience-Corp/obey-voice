@@ -85,6 +85,32 @@ fn requests_are_taken_only_while_the_screen_is_on_view() {
 }
 
 #[test]
+fn the_first_screen_is_told_the_state_too() {
+    if !alone("adding_tests::the_first_screen_is_told_the_state_too") {
+        return;
+    }
+    let mut b = Bench::new();
+    b.app.screen = Screen::Setup;
+    b.event("ready", Value::Null);
+    b.app.attend();
+    // Setup was done before, so the app goes on to Home by itself.
+    b.app.complete_setup(
+        crate::setup::Operation::Load,
+        Ok(json!({"existing": true, "progress": {"completed": true}})),
+    );
+    assert!(b.app.screen == Screen::Home);
+    b.app.attend();
+    assert_eq!(b.app.status, "Demo: host_watch");
+    // The engine was started again meanwhile.
+    b.app.screen = Screen::Host;
+    b.app.attend();
+    b.event("ready", Value::Null);
+    b.app.hosting.attending = true;
+    b.app.attend();
+    assert_eq!(b.app.status, "Demo: host_watch");
+}
+
+#[test]
 fn home_says_whether_devices_can_connect() {
     if !alone("adding_tests::home_says_whether_devices_can_connect") {
         return;

@@ -149,7 +149,7 @@ func (h *host) openAway(ctx context.Context, r request, o *output) *awaySlot {
 		go func() {
 			closed := to.run(ctx, first)
 			cancel()
-			if closed.How != "left" {
+			if closed.How != "left" && closed.How != "disconnected" {
 				h.endings.add(to.computer.ID, slot.id)
 			}
 			close(slot.closing)

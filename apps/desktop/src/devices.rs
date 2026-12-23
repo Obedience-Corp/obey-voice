@@ -170,6 +170,8 @@ pub struct Refused {
 /// The screen "Connect to another computer".
 #[derive(Default)]
 pub struct Others {
+    /// The screen that the engine was last told of.
+    pub watched: Option<crate::model::Screen>,
     pub list: Option<KnownList>,
     pub address: String,
     pub code: String,

@@ -93,8 +93,9 @@ impl VoiceApp {
                         }
                         "ready" => {
                             self.connected = true;
-                            let screen = self.screen;
-                            self.watch_devices(Screen::Setup, screen);
+                            // A new engine tells nothing until it is asked.
+                            self.others.watched = None;
+                            self.hosting.attending = false;
                             self.status = "Ready".into();
                             self.setup_request(
                                 "setup_status",
