@@ -2,8 +2,8 @@
 """Setting up a second computer from the terminal app's own screens, as an MP4.
 
 Two terminals side by side, each the real start menu: "desk" does the work and
-"laptop" is in front of you. Turning it on, the code, allowing the laptop,
-talking, leaving, returning and turning it off are all done with the keys a
+"laptop" is in front of you. Turning it on, finding it, comparing the digits,
+talking, disconnecting, returning and turning it off are all done with the keys a
 person would press. The host is the real background service, under a name of its
 own for its disposable home, and it is gone afterwards. Speech recognition, the
 voice and the Ollama model are real, and WAV files stand in for the laptop's
@@ -11,8 +11,14 @@ microphone and speaker.
 
     uv run --with pillow demos/fixtures/setup-devices.py [BINARY] [OUT.mp4]
 
-The settings are those of connected-sound.py, DEMO_LAPTOP among them. The
-address is drawn as one from the documentation range.
+The settings are those of connected-sound.py, DEMO_LAPTOP among them. "desk" is
+announced in a file and not on the network, so that no other computer nearby is
+ever in the picture. With DEMO_NEARBY=1 it is announced and found for real,
+which is a test and no film.
+
+On macOS the background service asks the person for what a program needs leave
+for: the local network with DEMO_NEARBY=1, and an external drive if BINARY, its
+libraries or DEMO_MODELS are on one.
 """
 import importlib.util
 import json
@@ -31,6 +37,7 @@ sound = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sound)
 sound.COLUMNS, sound.ROWS = 80, 24
 
+LOOK = os.environ.get('DEMO_NEARBY') == '1'
 SHOWN = '192.0.2.7'
 QUESTION = 'What is the capital of France? Answer in one short sentence.'
 SCRIPT = '''mark begin
@@ -46,18 +53,26 @@ class Pair(sound.Computers):
     def __init__(self, root, binary):
         super().__init__(root, binary)
         self.captions = []
-        self.clip = self.at['desk'] / 'clip'
-        copy = self.at['desk'] / 'bin/pbcopy'
-        copy.write_text(f'#!/bin/sh\ncat > {self.clip}\n')
-        for tool in ('wl-copy', 'xclip'):
-            (self.at['desk'] / 'bin' / tool).write_text(copy.read_text())
         for name in self.at:
             config = self.at[name] / '.obey/agents/voice/obey-voice'
             for folder in ('host', 'connect'):
                 (config / folder).mkdir(mode=0o700)
-        settings = {'name': 'desk', 'bind': sound.ADDRESS, 'port': sound.PORT, 'no_mdns': True}
+        settings = {'name': 'desk', 'bind': sound.ADDRESS, 'port': sound.PORT}
         (self.at['desk'] / '.obey/agents/voice/obey-voice/host/settings.json').write_text(json.dumps(settings))
         (self.at['laptop'] / '.obey/agents/voice/obey-voice/connect/device-name').write_text('laptop\n')
+
+    def command(self, name, *args):
+        command = super().command(name, *args)
+        if not LOOK:
+            command.insert(2, f'OBEY_VOICE_DEMO_NETWORK={self.at[name] / "network"}')
+        return command
+
+    def announce(self):
+        if not LOOK:
+            self.ask('laptop', 'tee', self.at['laptop'] / 'network', text=self.ask('desk', 'cat', self.at['desk'] / 'network'))
+
+    def digits(self, name):
+        return self.until(name, r'show (\d{3} \d{3})\?')
 
     def host(self, *args):
         return self.ask('desk', *self.command('desk', 'host', *args))
@@ -91,10 +106,6 @@ class Pair(sound.Computers):
 
     def script(self, text):
         self.ask('laptop', 'tee', self.at['laptop'] / 'talk.script', text=text)
-
-    def paste(self, name, text):
-        self.tmux(name, 'set-buffer', text)
-        self.tmux(name, 'paste-buffer', '-p', '-t', name)
 
     def say(self, text):
         self.captions.append((time.time(), text))
@@ -132,23 +143,19 @@ class Pair(sound.Computers):
             self.menu('desk', 'Talk to this computer from your others')
             self.until('desk', 'Let my other')
             self.choose('desk', 'Let my other', pause=1.5)
-            self.until('desk', 'Works once')
-            self.say('It goes on after the app closes, and shows an address and a one-time code.')
-            time.sleep(3)
-            self.choose('desk', 'Copy address and code', pause=1.6)
-            self.until('desk', 'copied')
-            time.sleep(1)
-            self.say('On the other one, choose Connect to another computer, and paste.')
+            self.until('desk', 'It finds desk by itself')
+            self.say('It runs in the background, and says what to do on the other one.')
+            self.announce()
+            time.sleep(4)
+            self.say('There, choose Connect to another computer. The first one is listed by name.')
             self.menu('laptop', 'Use Obey Voice on one of your others')
-            self.until('laptop', 'Add a computer')
-            time.sleep(1.2)
-            self.paste('laptop', self.clip.read_text())
-            time.sleep(1.5)
-            self.choose('laptop', 'Pair', pause=0.6)
-            self.until('laptop', 'Waiting for desk')
-            self.until('desk', 'asks to be allowed')
-            self.say('Pairing allows nothing. A person at the first computer has to allow it.')
-            self.choose('desk', 'Allow', pause=4.5)
+            self.until('laptop', 'choose to connect')
+            self.choose('laptop', 'desk   ', pause=2.5)
+            here, there = self.digits('laptop'), self.digits('desk')
+            if here != there:
+                raise SystemExit(f'laptop shows {here} and desk {there}')
+            self.say('Both show the same six digits. A person at the first computer allows it.')
+            self.choose('desk', 'Allow', pause=5)
             self.until('laptop', 'allows this device')
             self.say('The other one goes on by itself.')
             time.sleep(1.5)
@@ -156,17 +163,20 @@ class Pair(sound.Computers):
             self.say('Talk here. The model, the voices and the files are over there.')
             out = self.at['laptop'] / 'out'
             self.ask('laptop', 'sh', '-c', 'n=0; until grep -qs "script done" "$1"; do n=$((n+1)); [ $n -lt 600 ] || exit 1; sleep 0.2; done', 'sh', out / 'log.jsonl')
-            self.say('Close the window, and the conversation stays open for ten minutes.')
-            time.sleep(1.5)
-            self.keys('laptop', 'C-\\')
-            self.until('laptop', 'Still open on desk')
+            self.say('Disconnect closes its window from here. The laptop stays allowed.')
+            self.choose('desk', 'connected now', step='Up', pause=1.2)
+            self.choose('desk', 'Disconnect', pause=3)
+            self.until('laptop', 'desk disconnected this device')
             time.sleep(1.5)
             log = [json.loads(line) for line in (self.fetch() / 'log.jsonl').read_text().splitlines()]
             (self.root / 'laptop/out').rename(self.root / 'laptop/first')
             self.script('wait 1s\n')
-            self.menu('laptop', 'Use Obey Voice on one of your others')
+            self.say('Nothing comes back by itself. The conversation waits ten minutes.')
+            time.sleep(4)
+            if 'New conversation' not in self.screen('laptop'):
+                raise SystemExit('the laptop went back by itself:\n' + self.screen('laptop'))
             self.until('laptop', 'Go back to the one left open')
-            self.choose('laptop', 'Go back to the one left open', pause=1.5)
+            self.choose('laptop', 'Go back to the one left open', step='Up', pause=1.5)
             self.until('laptop', 'Paris')
             self.say('Go back to it, and end it from inside. It is saved over there.')
             time.sleep(2.5)

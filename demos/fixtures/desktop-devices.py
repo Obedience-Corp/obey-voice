@@ -10,6 +10,8 @@ The laptop's microphone hears WAV files and its speaker is a WAV file, so no
 device is opened and nothing is heard. The picture is what the two displays
 showed, and the sound what the microphone heard and the speaker played, all
 timed by the laptop's clock. The two real addresses are shown as 192.0.2.20.
+Studio is announced in a file and not on the network, so that no other computer
+nearby is ever in the picture.
 
     DEMO_LAPTOP=you@laptop DEMO_LAPTOP_DIR=/path/with/both/programs \\
       uv run --with pillow demos/fixtures/desktop-devices.py ENGINE OUT.mp4
@@ -29,6 +31,7 @@ and DEMO_KEEP a folder for the pictures and recordings.
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shlex
@@ -100,9 +103,9 @@ voice_work_enabled: false
 skills_enabled: false
 ''')
         self.settings = config / 'host/settings.json'
-        self.settings.write_text(json.dumps({'name': HOST, 'port': PORT, 'no_mdns': True}))
+        self.settings.write_text(json.dumps({'name': HOST, 'port': PORT}))
         self.env = {'HOME': str(self.home), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'LANG': 'en_US.UTF-8', 'XDG_RUNTIME_DIR': str(self.home),
-                    'OBEY_VOICE_LOG_DIR': str(self.home / 'logs')}
+                    'OBEY_VOICE_LOG_DIR': str(self.home / 'logs'), 'OBEY_VOICE_DEMO_NETWORK': str(root / 'network')}
         if 'DBUS_SESSION_BUS_ADDRESS' in os.environ:  # systemd's way in
             self.env |= {k: os.environ[k] for k in ('DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR') if k in os.environ}
         self.server = socket.create_server(('127.0.0.1', RELAY))
@@ -218,7 +221,7 @@ class Laptop:
         self.write('config/config.yaml', 'voice_frontend: nlms\n')
         self.write('Studio.json', json.dumps({'address': ADDRESS, 'relay': RELAY, 'secret': secret, 'env': {}}))
         self.write('Laptop.json', json.dumps({'address': '127.0.0.1', 'engine': [f'{THERE}/engine'], 'env': {
-            'OBEY_VOICE_TEST_CONFIG': f'{self.at}/config', 'OBEY_VOICE_SOUND_SCRIPT': f'{self.at}/talk.script', 'OBEY_VOICE_SOUND_OUT': f'{self.at}/out'}}))
+            'OBEY_VOICE_TEST_CONFIG': f'{self.at}/config', 'OBEY_VOICE_DEMO_NETWORK': f'{self.at}/network', 'OBEY_VOICE_SOUND_SCRIPT': f'{self.at}/talk.script', 'OBEY_VOICE_SOUND_OUT': f'{self.at}/out'}}))
         self.write('talk.script', SCRIPT)
         self.processes += [
             subprocess.Popen(self.ssh('cat', '-R', f'127.0.0.1:{RELAY}:127.0.0.1:{RELAY}', '-o', 'ExitOnForwardFailure=yes'), stdin=subprocess.PIPE),
@@ -270,19 +273,43 @@ class Play:
     def turn_on(self):
         self.a.click('Use on another device', 'tab')
         self.a.click('Let my other devices connect', 'check')
-        self.a.until('Expires in', 60)
+        self.a.until('Keep this screen open', 60)
+        self.announce()
+
+    def announce(self):
+        """The laptop finds Studio at the end of the network that `cut` interrupts."""
+        there = json.loads((self.studio.root / 'network').read_text())
+        self.laptop.write('network', json.dumps([one | {'address': f'127.0.0.1:{PORT}'} for one in there]))
+
+    def ask(self):
+        """Asks Studio, and gives the digits, which have to be the same at both."""
+        self.b.until(HOST, 30)
+        self.b.click('Connect')
+        shown = []
+        for screen in (self.b, self.a):
+            screen.until(' show ', 30)
+            shown.append(next(found[1] for t in screen.text() if (found := re.search(r'show (\d{3} \d{3})\?', t))))
+        if shown[0] != shown[1]:
+            raise SystemExit(f'{DEVICE} shows {shown[0]} and {HOST} {shown[1]}')
+        return shown[0]
 
     def shown_code(self):
+        if not self.a.seen('Expires in'):
+            self.a.click(next(b for b in ('New code', 'Show an address and code', 'Use an address and code instead') if self.a.seen(b, 'button')))
+            self.a.until('Expires in', 30)
         shown = [w['name'] for w in self.a.widgets()]
         return next(t for t in shown if t.startswith('192.0.2.20')), next(t for t in shown if len(t) == 26 and t[:6].isdigit())
 
     def enter(self, address, code, name=None):
-        for field, text in (('Address', address), ('Code', code), ('What to call this device there', name)):
+        if self.b.seen('Not listed? Use an address and code', 'button'):
+            self.b.click('Not listed? Use an address and code')
+        for field, text in (('Call this device', name), ('Address', address), ('Code', code)):
             if text:
                 self.b.click(field, 'entry')
                 self.b.key('a', False, True)
                 self.b.type(text)
-        self.b.click('Connect')
+        # The one of the form is below those of the computers found.
+        self.b.click('Connect', 'button', len(self.b.seen('Connect', 'button')) - 1)
 
     def allow(self):
         self.a.until('Waiting for you to allow it', 30)
@@ -317,13 +344,18 @@ class Play:
         self.say('On Studio: Use on another device, and one switch.')
         self.turn_on()
         time.sleep(3)
-        self.say('On the laptop, on its first run: Connect to another computer, with the address and the code.')
+        self.say('On the laptop, on its first run: Connect to another computer. Studio is listed by name.')
         b.click('Connect to another computer')
-        self.enter(*self.shown_code(), DEVICE)
-        a.until('Waiting for you to allow it', 30)
-        self.say('Nothing is shared until the person at Studio allows it.')
+        self.b.click('Call this device', 'entry')
+        self.b.key('a', False, True)
+        self.b.type(DEVICE)
+        time.sleep(1)
+        self.ask()
+        self.say('Both show the same six digits. The person at Studio allows it, and that is all.')
         time.sleep(5)
-        self.allow()
+        a.click('Allow')
+        b.until('+ New conversation', 30)
+        time.sleep(3)
         self.say('A conversation on Studio, in the chat of the laptop.')
         b.click('+ New conversation')
         b.until('On ' + HOST, 60)
@@ -342,13 +374,22 @@ class Play:
         self.laptop.cut(False)
         b.until('On ' + HOST, 60)
         time.sleep(3)
-        self.say('Leave keeps the conversation open on Studio for ten minutes...')
-        b.click('Leave')
-        b.until('Go back to it', 30)
+        self.say('Studio shows who is connected, and can close it from there.')
+        a.click('Home', 'tab')
+        a.until(f'On · {DEVICE} connected', 10)
+        a.point(560, 420)
+        a.scroll(12)
         time.sleep(4)
+        a.click('Use on another device', 'tab')
+        a.click('Disconnect')
+        b.until('disconnected this device', 30)
+        self.say('Nothing comes back by itself. The conversation waits ten minutes.')
+        time.sleep(5)
+        if not b.seen('Go back to it'):
+            raise SystemExit('the laptop went back by itself: ' + ' | '.join(b.text()))
         self.laptop.ask(f'mv {there}/out {there}/out1')
         self.laptop.write('talk.script', 'mark back\n')
-        self.say('...so it can be gone back to, with all that was said.')
+        self.say('The laptop stays allowed, and goes back when it is told to.')
         b.click('Go back to it')
         b.until('On ' + HOST, 60)
         time.sleep(4)
