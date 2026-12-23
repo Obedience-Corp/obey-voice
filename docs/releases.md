@@ -2,17 +2,19 @@
 
 `just release linux-artifact`, `just release macos-artifact` and
 `just release windows-artifact` build on native x86_64 glibc Linux, Apple Silicon
-macOS and 64-bit Windows, respectively. Use Python 3.12+, Bash
-4+, Go and the native toolchain; Linux also needs `patchelf` and binutils, and Windows needs a
-64-bit MinGW GCC. CI uses Ubuntu 24.04, macOS 15 and Windows Server 2025. These tools are required only on the builder.
+macOS and 64-bit Windows, respectively. Use Python 3.12+, Bash 4+, Go and the
+native toolchain; Linux also needs `patchelf` and binutils, and Windows needs a
+64-bit MinGW GCC. CI uses Ubuntu 24.04, macOS 15 and Windows Server 2025. These
+tools are required only on the builder.
 
 Each build creates `dist/release/obey-voice-VERSION-PLATFORM.tar.gz` and a matching
 `.tar.gz.sha256`. The archive still extracts to `obey-voice-PLATFORM/`, containing
 the executable, sibling `lib/`, notices and `manifest.json`. Keep that layout when
 packaging or installing. Windows gets a `.zip` instead, with the DLLs beside
-`obey-voice.exe` because that is where Windows looks for them. The manifest and `--version` identify the same version.
-The unversioned archive in `dist/` remains a local compatibility alias for Apple
-app vendoring; release assets use versioned filenames.
+`obey-voice.exe` because that is where Windows looks for them. The manifest and
+`--version` identify the same version. The unversioned archive in `dist/` remains
+a local compatibility alias for Apple app vendoring; release assets use versioned
+filenames.
 
 The recipe verifies archive and per-file hashes, extracts elsewhere, runs the CLI
 with loader overrides removed, and tests that removing each required library
