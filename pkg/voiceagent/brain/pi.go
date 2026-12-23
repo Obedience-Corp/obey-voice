@@ -64,7 +64,7 @@ func (p *PiBrain) agentName() string {
 func NewPi(cfg *config.Config) (*PiBrain, error) {
 	bin, err := pi.LocateBinary()
 	if err != nil {
-		return nil, fmt.Errorf("pi CLI not found on PATH: %w", err)
+		return nil, piMissing(err)
 	}
 
 	systemPrompt, err := personaSystemPrompt(cfg)

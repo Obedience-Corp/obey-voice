@@ -205,7 +205,7 @@ type TurnToolCall struct {
 func newClaudeClient() (*claude.ClaudeClient, error) {
 	binPath, err := exec.LookPath("claude")
 	if err != nil {
-		return nil, fmt.Errorf("claude CLI not found on PATH: %w", err)
+		return nil, programMissing("claude", fmt.Errorf("claude CLI not found on PATH: %w", err))
 	}
 	return claude.NewClient(binPath), nil
 }

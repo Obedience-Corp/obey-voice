@@ -118,7 +118,7 @@ func (a App) onStartPipeline(msg startPipelineMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	a.screen = screenConversation
-	a.startingSessionID = msg.sessionID
+	a.starting, a.startingSessionID = msg, msg.sessionID
 	// The build takes seconds to minutes; the screen says so until it lands.
 	tick := a.conversation.beginStartup(msg.personaName)
 	return a, tea.Batch(tick, a.progress.wait(),
@@ -185,7 +185,16 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 			a.personas.ensureVisible()
 			return a, nil
 		}
-		a.fatalErr = &BuildError{msg.err}
+		failed, ok := errors.AsType[*BuildError](msg.err)
+		if !ok {
+			failed = &BuildError{Err: msg.err}
+		}
+		// An agent has nobody at it, and a window on another computer is told
+		// by the computer the conversation was to run on.
+		if a.leave == nil && a.elsewhere == nil && !a.quitting && a.runCtx.Err() == nil {
+			return a.showCantStart(failed), nil
+		}
+		a.fatalErr = failed
 		logExit("runtime build failed: " + msg.err.Error())
 		return a.onQuit(quitMsg{})
 	}
@@ -194,6 +203,9 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	a.runtime = msg.rt
+	if msg.rt.ChoseModel != "" && a.cfg != nil {
+		a.cfg.OllamaModel = msg.rt.ChoseModel
+	}
 	// The session's identity comes from its binding, resolved at build:
 	// a later persona switch must not relabel this conversation.
 	if msg.rt.AgentName != "" {

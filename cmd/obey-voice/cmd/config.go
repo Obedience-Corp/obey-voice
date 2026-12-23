@@ -53,6 +53,9 @@ var configCmd = &cobra.Command{
 				return err
 			}
 			fmt.Fprintf(out, "  %s %s %s %s\n", dimStyle.Render("Set"), keyStyle.Render(args[0]), dimStyle.Render("="), valueStyle.Render(maskSecret(args[0], args[1])))
+			if args[0] == "ollama_model" {
+				warnMissingModel(cmd.Context(), cmd.ErrOrStderr())
+			}
 		}
 		return nil
 	},

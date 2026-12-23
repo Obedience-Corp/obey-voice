@@ -87,8 +87,11 @@ brew install obedience-corp/tap/obey-voice
 obey-voice
 ```
 
-On first launch, choose providers and download speech models. No Go or Rust
-toolchain is needed for the CLI with Parakeet STT and Kokoro TTS.
+Replies come from a model in [Ollama](https://ollama.com/download) unless you
+choose another provider in **Settings → Brain**. With one suitable model
+installed, Obey Voice uses it; with several, it asks. If something is missing,
+the app says what and lets you try again. Speech models download when you start
+your first voice conversation. No Go or Rust toolchain is needed for the CLI with Parakeet STT and Kokoro TTS.
 [Homebrew setup, upgrades, and dev-install coexistence](docs/install.md#homebrew-macos--linux).
 
 ### Desktop app (macOS)

@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Obedience-Corp/obey-voice/internal/discovery"
 	"github.com/Obedience-Corp/obey-voice/internal/listen"
 	"github.com/Obedience-Corp/obey-voice/internal/meeting"
 	meetinglog "github.com/Obedience-Corp/obey-voice/internal/meeting/log"
@@ -35,6 +36,9 @@ type ConversationRuntime struct {
 	// identity independently.
 	PersonaID string
 	AgentName string
+	// ChoseModel is the Ollama model saved as the setting by this start,
+	// because none was set and only one was suitable.
+	ChoseModel string
 	// SessionCfg is the binding-derived config snapshot (provider, voice, model
 	// routing). Conversation chrome such as the TTS badge must read this, not
 	// the live global app config — starting uncle-fu while the active persona
@@ -77,7 +81,19 @@ type ConversationRuntime struct {
 // reply provider that is not running. It is what ends the app with nothing
 // else wrong, so something that keeps an assistant up can tell it from a
 // failure to shut down cleanly, and try again.
-type BuildError struct{ Err error }
+type BuildError struct {
+	Err error
+	// SessionID is the saved conversation that was being opened, when the
+	// caller of the builder did not name it (resume from the command line).
+	SessionID string
+	// PersonaID is the persona that was to answer, once known. PinsBrain is
+	// set when it names the provider or model at fault itself, so that no
+	// setting fixes it.
+	PersonaID string
+	PinsBrain bool
+	// Models are what could answer instead, when the fault is the model.
+	Models []discovery.ChatModel
+}
 
 func (e *BuildError) Error() string { return e.Err.Error() }
 func (e *BuildError) Unwrap() error { return e.Err }

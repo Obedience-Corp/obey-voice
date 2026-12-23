@@ -14,7 +14,7 @@ for isolated setup checks and the separate clean-machine audio procedure.
 - Claude CLI on `PATH` when `brain_provider=claude`
 - `cursor-agent` CLI on `PATH` when `brain_provider=cursor` ([Cursor Agent CLI](https://cursor.com/docs/cli/overview); auth via `CURSOR_API_KEY` or `cursor-agent login`)
 - Grok CLI on `PATH` when `brain_provider=grok`
-- Ollama running locally when `brain_provider=ollama`
+- Ollama running, with a model that supports tools, when `brain_provider=ollama` (the default). The only suitable model is chosen for you; with several, the app asks
 - Docker or a compatible container runtime for integration tests
 
 macOS users may need to grant microphone permission to the terminal app used to run Obey Voice.
