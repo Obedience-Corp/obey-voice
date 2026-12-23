@@ -12,7 +12,7 @@ impl VoiceApp {
         if self.starting {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(&self.status);
+                ui.add(egui::Label::new(&self.status).truncate());
             });
             if self.away.is_some() {
                 self.away_opening(ui);
@@ -65,6 +65,8 @@ impl VoiceApp {
             "Record talk"
         };
         let reachable = self.reachable();
+        // When only typing, neither the microphone nor the speaker is here.
+        let sound = self.away.as_ref().is_none_or(|away| away.sound);
         ui.horizontal_wrapped(|ui| {
             if !reachable {
                 ui.disable();
@@ -76,24 +78,26 @@ impl VoiceApp {
                 (true, false) => "Pause microphone",
                 (false, false) => "Resume microphone",
             };
-            if ui
-                .add_enabled(self.state.voice_available, egui::Button::new(mic))
-                .clicked()
+            if sound
+                && ui
+                    .add_enabled(self.state.voice_available, egui::Button::new(mic))
+                    .clicked()
             {
                 self.action("mic", "", !self.state.mic);
             }
-            if ui
-                .add_enabled(
-                    self.state.output_available,
-                    egui::Button::new(if !self.state.output_available {
-                        "Spoken replies off"
-                    } else if self.state.muted {
-                        "Unmute voice"
-                    } else {
-                        "Mute voice"
-                    }),
-                )
-                .clicked()
+            if sound
+                && ui
+                    .add_enabled(
+                        self.state.output_available,
+                        egui::Button::new(if !self.state.output_available {
+                            "Spoken replies off"
+                        } else if self.state.muted {
+                            "Unmute voice"
+                        } else {
+                            "Mute voice"
+                        }),
+                    )
+                    .clicked()
             {
                 self.action("audio", "", self.state.muted);
             }
@@ -126,23 +130,26 @@ impl VoiceApp {
             }
         });
         ui.horizontal(|ui| {
-            ui.add(
-                egui::ProgressBar::new(self.state.input_level.clamp(0., 1.))
-                    .desired_width(110.)
-                    .text("Mic"),
-            );
-            ui.add(
-                egui::ProgressBar::new(self.state.output_level.clamp(0., 1.))
-                    .desired_width(110.)
-                    .text("Voice"),
-            );
-            ui.label(
-                RichText::new(&self.state.status).color(if self.state.error {
-                    Color32::from_rgb(177, 57, 73)
-                } else {
-                    muted(ui)
-                }),
-            );
+            let levels = [
+                (self.state.input_level, "Mic"),
+                (self.state.output_level, "Voice"),
+            ];
+            for (level, name) in levels.into_iter().filter(|_| sound) {
+                ui.add(
+                    egui::ProgressBar::new(level.clamp(0., 1.))
+                        .desired_width(110.)
+                        .text(name),
+                );
+            }
+            let status = match self.state.status.as_str() {
+                "Listening" if !sound => "Ready",
+                status => status,
+            };
+            ui.label(RichText::new(status).color(if self.state.error {
+                Color32::from_rgb(177, 57, 73)
+            } else {
+                muted(ui)
+            }));
         });
         self.audio_output_controls(ui);
         self.media_paste(ui);
@@ -355,7 +362,9 @@ impl VoiceApp {
         );
         ui.horizontal(|ui| {
             let talk = ui.add_enabled(
-                self.state.voice_available && reachable,
+                self.state.voice_available
+                    && reachable
+                    && self.away.as_ref().is_none_or(|away| away.sound),
                 egui::Button::new(if self.talk_held {
                     "Release to send"
                 } else {

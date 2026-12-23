@@ -230,7 +230,7 @@ impl VoiceApp {
                 .contains(&wanted)
         });
         for saved in found.take(if all { usize::MAX } else { SOME }) {
-            if self.saved_there(ui, saved, free) {
+            if self.saved_there(ui, saved, free, !known.open.is_empty()) {
                 self.begin_away(to.clone(), "", &saved.id, typed);
             }
         }
@@ -247,7 +247,7 @@ impl VoiceApp {
         }
     }
 
-    fn saved_there(&self, ui: &mut egui::Ui, saved: &Saved, free: bool) -> bool {
+    fn saved_there(&self, ui: &mut egui::Ui, saved: &Saved, free: bool, above: bool) -> bool {
         let mut chosen = false;
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 90.).max(120.);
@@ -264,7 +264,9 @@ impl VoiceApp {
                     about = format!("{} · {about}", saved.persona);
                 }
                 if !saved.open_on.is_empty() {
-                    about = if saved.yours {
+                    about = if saved.yours && !above {
+                        "Being saved…".into()
+                    } else if saved.yours {
                         "Open now. Go back to it above".into()
                     } else {
                         format!("Open now on {}", saved.open_on)

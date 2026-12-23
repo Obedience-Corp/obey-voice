@@ -117,6 +117,7 @@ demo-setup-devices: build
 # Needs a Linux computer to draw both on and be the second: demos/README.md.
 demo-desktop-devices engine what="bin/desktop-devices.mp4":
     uv run --with pillow demos/fixtures/desktop-devices.py {{ quote(engine) }} {{ quote(what) }}
+    [ ! -f {{ quote(what) }} ] || ffmpeg -v error -y -i {{ quote(what) }} -vf "fps=4,scale=1248:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" demos/desktop-devices.gif
 
 # Muse Spark Settings: Model lists the Muse catalog and saves the choice.
 # Stand-in muse with an invented catalog; no inference or audio.

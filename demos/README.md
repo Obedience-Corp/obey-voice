@@ -58,10 +58,10 @@ addresses are drawn as `192.0.2.7`.
 
 ![Setting up a second computer](setup-devices.gif)
 
-## desktop-devices.mp4 — the desktop app on another computer
+## desktop-devices.gif — the desktop app on another computer
 
 `just demo-desktop-devices ENGINE` writes `bin/desktop-devices.mp4`, which has
-sound. "Studio" is this computer, with the real host, voices and Ollama model;
+sound, and `demos/desktop-devices.gif`. "Studio" is this computer, with the real host, voices and Ollama model;
 "Laptop" is another one, with Linux. The desktop app of each is shown side by
 side. Studio is turned on, the laptop is paired and allowed, a question is typed
 and one is spoken, a long reply is interrupted by voice, the network goes and
@@ -88,6 +88,8 @@ DEMO_LAPTOP=you@laptop DEMO_LAPTOP_DIR=/path/with/both/programs \
 
 `DEMO_ADDRESS` is this computer's address on the network they share. The other
 settings are described in `fixtures/desktop-devices.py`.
+
+![The desktop app on another computer](desktop-devices.gif)
 
 See [Obey Voice on another computer](../docs/host.md). The reproducible source
 is `fixtures/setup-devices.py`.

@@ -18,6 +18,7 @@ type awaySlot struct {
 	// and conversation set before that.
 	opened       chan struct{}
 	conversation *away
+	id           string // of the conversation, on its computer
 	// closing is closed before the screen is told that it is over, and done
 	// right after. Nothing waits long between the two.
 	closing chan struct{}
@@ -148,6 +149,9 @@ func (h *host) openAway(ctx context.Context, r request, o *output) *awaySlot {
 		go func() {
 			closed := to.run(ctx, first)
 			cancel()
+			if closed.How != "left" {
+				h.endings.add(to.computer.ID, slot.id)
+			}
 			close(slot.closing)
 			o.event("away_closed", closed)
 			close(slot.done)
@@ -167,6 +171,7 @@ func startAway(ctx context.Context, r request, computers *connect.Computers, slo
 	if err != nil {
 		return nil, err
 	}
+	slot.id = to.ID
 	dial := window.Dial(to)
 	first, err := dial(ctx)
 	if err != nil {

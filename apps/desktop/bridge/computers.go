@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,46 @@ type computersView struct {
 	Error       string `json:"error,omitempty"`
 }
 
+// endings are conversations that ended here a moment ago. Their computer lists
+// each until it has saved it, or goes on answering until it has turned off.
+type endings struct {
+	mu  sync.Mutex
+	all map[string]ending
+}
+
+type ending struct {
+	computer string
+	at       time.Time
+}
+
+func (e *endings) add(computer, conversation string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.all == nil {
+		e.all = map[string]ending{}
+	}
+	e.all[conversation] = ending{computer, time.Now()}
+}
+
+func (e *endings) has(conversation string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return !e.all[conversation].at.IsZero()
+}
+
+// pace is how often a computer is asked, and how long it may take to answer
+// before it is no longer said to be there.
+func (e *endings) pace(computer string) (every, slow time.Duration) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, one := range e.all {
+		if one.computer == computer && time.Since(one.at) < 5*time.Second {
+			return lookEvery / 8, lookSlow / 5
+		}
+	}
+	return lookEvery, lookSlow
+}
+
 func viewComputer(c connect.Computer, there connect.There, err error) computerView {
 	v := computerView{Computer: c, State: "ready", Open: []openView{}, Saved: []savedView{}}
 	if err != nil {
@@ -75,7 +116,7 @@ const (
 
 // watchComputers tells what there is now and each time it changes, until ctx
 // ends. Each computer is asked by itself: one that is off holds up no other.
-func watchComputers(ctx context.Context, computers *connect.Computers, tell func(computersView)) {
+func watchComputers(ctx context.Context, computers *connect.Computers, ended *endings, tell func(computersView)) {
 	type looked struct {
 		id    string
 		there connect.There
@@ -94,12 +135,14 @@ func watchComputers(ctx context.Context, computers *connect.Computers, tell func
 			seen := make(chan looked, 1)
 			asking.Go(func() {
 				there, err := computers.Look(ctx, id)
+				there.Open = slices.DeleteFunc(there.Open, func(c hosts.Conversation) bool { return ended.has(c.ID) })
 				seen <- looked{id: id, there: there, err: err}
 			})
+			_, slow := ended.pace(id)
 			var a looked
 			select {
 			case a = <-seen:
-			case <-time.After(lookSlow):
+			case <-time.After(slow):
 				select {
 				case answers <- looked{id: id, slow: true}:
 				case <-ctx.Done():
@@ -112,8 +155,9 @@ func watchComputers(ctx context.Context, computers *connect.Computers, tell func
 			case <-ctx.Done():
 				return
 			}
+			every, _ := ended.pace(id)
 			select {
-			case <-time.After(lookEvery):
+			case <-time.After(every):
 			case <-ctx.Done():
 				return
 			}
@@ -182,7 +226,7 @@ func (h *host) elsewhere(ctx context.Context, r request, o *output) (handled boo
 		h.computersWatch.stop()
 		if r.Enabled {
 			h.computersWatch.start(ctx, func(ctx context.Context) {
-				watchComputers(ctx, computers, func(v computersView) { o.event("computers", v) })
+				watchComputers(ctx, computers, &h.endings, func(v computersView) { o.event("computers", v) })
 			})
 		}
 		o.reply(r, nil, nil)

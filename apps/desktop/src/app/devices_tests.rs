@@ -212,6 +212,8 @@ fn long_names_and_many_devices_fit_a_small_window() {
             Screen::Remote,
             Screen::Chat,
             Screen::Personas,
+            Screen::Workers,
+            Screen::Settings,
         ] {
             b.app.screen = screen;
             for _ in 0..2 {
@@ -221,7 +223,14 @@ fn long_names_and_many_devices_fit_a_small_window() {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
-                    ui.horizontal(|ui| b.app.away_badge(ui));
+                    ui.horizontal(|ui| {
+                        ui.heading(if screen == Screen::Chat {
+                            "Chat"
+                        } else {
+                            screen.title()
+                        });
+                        b.app.beside_title(ui, true);
+                    });
                     b.app.render_screen(ui);
                     used = ui.min_rect();
                 });

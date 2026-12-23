@@ -8,8 +8,23 @@ use eframe::egui::{self, Color32, RichText};
 use std::time::Duration;
 
 impl VoiceApp {
-    /// Beside the title of every screen: which computer the conversation is on.
-    pub fn away_badge(&mut self, ui: &mut egui::Ui) {
+    /// Beside the title of every screen: which computer the conversation is on,
+    /// and the way back to it.
+    pub fn beside_title(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        if self.active || self.starting {
+            self.away_badge(ui, narrow);
+        }
+        let back = if narrow {
+            "Back"
+        } else {
+            "Back to conversation"
+        };
+        if self.active && self.screen.manager() && ui.button(back).clicked() {
+            self.navigate(Screen::Chat);
+        }
+    }
+
+    fn away_badge(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let Some(away) = &self.away else { return };
         let name = away.computer.name.clone();
         let (color, mut text) = if away.reconnecting.is_some() {
@@ -23,7 +38,11 @@ impl VoiceApp {
         let (dot, _) = ui.allocate_exact_size(egui::vec2(10., 28.), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 5., color);
         // What is beside it is never pushed out by a long name.
-        let width = (ui.available_width() - 230.).max(80.);
+        let beside = match (self.screen == Screen::Chat, narrow) {
+            (false, true) => 100.,
+            _ => 230.,
+        };
+        let width = (ui.available_width() - beside).max(30.);
         let mut size = 18.;
         if width < 220. {
             size = 16.;

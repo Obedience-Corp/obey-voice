@@ -93,6 +93,7 @@ type host struct {
 	hostWatch      watch
 	computersWatch watch
 	away           *awaySlot
+	endings        endings
 	// control and computers replace the user's own in tests.
 	control   func() (*hostctl.Host, error)
 	computers *connect.Computers

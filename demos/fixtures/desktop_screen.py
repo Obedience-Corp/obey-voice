@@ -39,8 +39,7 @@ COMMANDS = {('config', 'schema'), ('config', 'get'), ('config', 'set'), ('person
 
 def lines(source, sink, change):
     for line in source:
-        line = change(line)
-        if line:
+        if line := change(line):
             sink.write(line)
             sink.flush()
 
@@ -137,7 +136,14 @@ def engine(folder, name, args):
 
 def network(port, to, flag):
     host, _, there = to.rpartition(':')
-    pairs = []
+    pairs = set()
+
+    def end(pair):
+        for one in pair:
+            try:
+                one.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def pump(a, b):
         try:
@@ -145,21 +151,22 @@ def network(port, to, flag):
                 b.sendall(data)
         except OSError:
             pass
-        for one in (a, b):
-            try:
-                one.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        end((a, b))
+
+    def join(pair):
+        back = threading.Thread(target=pump, args=pair[::-1])
+        back.start()
+        pump(*pair)
+        back.join()
+        pairs.discard(pair)
+        for one in pair:
+            one.close()
 
     def cut():
         while True:
             if os.path.exists(flag):
-                while pairs:
-                    for one in pairs.pop():
-                        try:
-                            one.shutdown(socket.SHUT_RDWR)
-                        except OSError:
-                            pass
+                for pair in list(pairs):
+                    end(pair)
             time.sleep(0.05)
 
     threading.Thread(target=cut, daemon=True).start()
@@ -174,9 +181,8 @@ def network(port, to, flag):
             except OSError:
                 near.close()
                 continue
-            pairs.append((near, far))
-            for a, b in ((near, far), (far, near)):
-                threading.Thread(target=pump, args=(a, b), daemon=True).start()
+            pairs.add((near, far))
+            threading.Thread(target=join, args=((near, far),), daemon=True).start()
 
 
 def widgets():
@@ -323,8 +329,7 @@ class Screen:
 
     def glide(self, x, y, seconds=0.35):
         steps, (fromx, fromy) = max(1, int(seconds * 60)), self.at
-        for i in range(1, steps + 1):
-            t = i / steps
+        for t in (i / steps for i in range(1, steps + 1)):
             t = t * t * (3 - 2 * t)
             self.keyboard.move(fromx + (x - fromx) * t, fromy + (y - fromy) * t)
             time.sleep(1 / 60)

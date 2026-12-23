@@ -75,6 +75,16 @@ func TestAConversationElsewhereIsUsedLeftReturnedToAndEnded(t *testing.T) {
 	if closed["how"] != "over" || closed["saved"] != "kept" || closed["message"] != "The conversation has ended. It is saved on Studio" {
 		t.Fatalf("ended as %v", closed)
 	}
+	// Its computer may still have it, but it is never offered again.
+	a.must("computers_watch", map[string]any{"enabled": true})
+	a.event("computers", func(data any) bool {
+		one := data.(map[string]any)["computers"].([]any)[0].(map[string]any)
+		if len(one["open"].([]any)) != 0 {
+			t.Fatalf("offers what has ended: %v", one)
+		}
+		return one["state"] == "ready"
+	})
+	a.must("computers_watch", nil)
 	if _, problem := a.answer(a.ask("text", map[string]any{"text": "more"})); problem != "Start a conversation first" {
 		t.Fatalf("after the end: %q", problem)
 	}

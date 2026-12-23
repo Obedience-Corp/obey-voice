@@ -94,7 +94,7 @@ impl VoiceApp {
                 say(
                     ui,
                     if status.background {
-                        "It stays on after you close this app."
+                        "It stays on after you close this app. Devices can connect only while this computer is awake."
                     } else {
                         "It was started in a terminal, and ends when that is closed."
                     },

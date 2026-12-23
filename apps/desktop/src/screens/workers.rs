@@ -33,13 +33,14 @@ impl VoiceApp {
             return;
         }
         let mut enabled = self.state.workers_enabled;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .checkbox(
                     &mut enabled,
-                    match &there {
-                        Some(name) => format!("Allow new background workers on {name}"),
-                        None => "Allow new background workers".into(),
+                    if there.is_some() {
+                        "Allow new background workers there"
+                    } else {
+                        "Allow new background workers"
                     },
                 )
                 .changed()

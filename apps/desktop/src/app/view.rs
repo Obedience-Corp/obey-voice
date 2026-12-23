@@ -191,11 +191,12 @@ impl eframe::App for VoiceApp {
                         ui.set_min_size(ui.available_size());
                         // The page heading is part of the content, with no toolbar strip.
                         ui.horizontal(|ui| {
-                            let narrow = self.away.is_some()
-                                && self.screen == Screen::Chat
-                                && ui.available_width() < 560.;
-                            let heading =
-                                ui.heading(if narrow { "Chat" } else { self.screen.title() });
+                            let narrow = self.away.is_some() && ui.available_width() < 560.;
+                            let heading = ui.heading(if narrow && self.screen == Screen::Chat {
+                                "Chat"
+                            } else {
+                                self.screen.title()
+                            });
                             let drag = ui.interact(
                                 heading.rect,
                                 ui.scope_id().with("heading_drag"),
@@ -204,15 +205,7 @@ impl eframe::App for VoiceApp {
                             if drag.drag_started() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                             }
-                            if self.active || self.starting {
-                                self.away_badge(ui);
-                            }
-                            if self.active
-                                && self.screen.manager()
-                                && ui.button("Back to conversation").clicked()
-                            {
-                                self.navigate(Screen::Chat);
-                            }
+                            self.beside_title(ui, narrow);
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
