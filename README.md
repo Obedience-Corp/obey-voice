@@ -107,6 +107,12 @@ The app is ad-hoc signed and is not notarized by Apple, so macOS refuses the
 first launch until you approve it under **System Settings → Privacy & Security →
 Open Anyway**. [Download, checksum and update steps](docs/install.md#desktop-app-macos).
 
+### Windows (preview)
+
+The terminal app runs on 64-bit Windows 10 and 11. Releases after v0.7.0 include a
+zip that needs no compiler.
+[Windows install steps and what is different](docs/install.md#windows-preview).
+
 ### Build from source
 
 For local development or the desktop app, start with a checkout:

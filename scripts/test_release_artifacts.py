@@ -4,10 +4,13 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
+import subprocess
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import release_artifacts as artifacts
 
@@ -29,7 +32,7 @@ class PayloadFixture(unittest.TestCase):
             path = stage / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture: " + name)
-        (stage / "obey-voice").chmod(0o755)
+        (stage / artifacts.executable(platform)).chmod(0o755)
         artifacts.package(stage, platform, self.tag, self.output)
         return self.output / artifacts.archive_name(self.tag, platform)
 
@@ -51,12 +54,12 @@ class PayloadFixture(unittest.TestCase):
 
 
 class ArtifactTests(PayloadFixture):
-    def test_both_platforms_and_local_alias(self):
+    def test_every_platform_and_local_alias(self):
         for platform in artifacts.PLATFORMS:
             archive = self.payload(platform)
             artifacts.verify(archive, self.tag, platform)
             self.assertEqual(artifacts.digest(archive), artifacts.digest(
-                self.root / f"obey-voice-{platform}.tar.gz"))
+                self.root / f"obey-voice-{platform}{artifacts.archive_suffix(platform)}"))
 
     def test_archive_corruption(self):
         archive = self.payload()
@@ -129,6 +132,46 @@ class ArtifactTests(PayloadFixture):
         for version, platform in (("../escape", "linux-amd64"), (self.tag, "linux-arm64")):
             with self.assertRaises(ValueError):
                 artifacts.archive_name(version, platform)
+
+    def windows_zip_with(self, change):
+        """Rebuild the Windows zip through change(entries), with a matching checksum."""
+        archive = self.payload("windows-amd64")
+        with zipfile.ZipFile(archive) as bundle:
+            entries = [(info, bundle.read(info)) for info in bundle.infolist()]
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for info, data in change(entries):
+                bundle.writestr(info, data)
+        archive.with_name(archive.name + ".sha256").write_text(
+            f"{artifacts.digest(archive)}  {archive.name}\n")
+        return archive
+
+    def test_windows_zip_keeps_dlls_beside_the_program(self):
+        archive = self.payload("windows-amd64")
+        self.assertTrue(archive.name.endswith("-windows-amd64.zip"))
+        with zipfile.ZipFile(archive) as bundle:
+            names = set(bundle.namelist())
+        for name in ("obey-voice.exe", "onnxruntime.dll", "sherpa-onnx-c-api.dll"):
+            self.assertIn(f"obey-voice-windows-amd64/{name}", names)
+
+    def test_windows_zip_rejects_unsafe_entries(self):
+        link = zipfile.ZipInfo("obey-voice-windows-amd64/link")
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        for entry in ("../outside", "/outside", "obey-voice-windows-amd64/..\\..\\outside", link):
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "unsafe archive entry"):
+                archive = self.windows_zip_with(lambda entries: [*entries, (entry, b"x")])
+                artifacts.verify(archive, self.tag, "windows-amd64")
+
+    def test_windows_zip_rejects_changed_payload(self):
+        archive = self.windows_zip_with(lambda entries: [
+            (info, b"changed" if info.filename.endswith("onnxruntime.dll") else data) for info, data in entries])
+        with self.assertRaisesRegex(ValueError, "payload checksum mismatch"):
+            artifacts.verify(archive, self.tag, "windows-amd64")
+
+    def test_windows_missing_dll_is_told_apart_from_other_failures(self):
+        for code, missing in ((0xC0000135, True), (-1073741515, True), (0, False), (1, False)):
+            result = subprocess.CompletedProcess([], code, b"", b"")
+            self.assertEqual(artifacts.names_missing_library(
+                result, "onnxruntime.dll", "windows-amd64"), missing, code)
 
 
 if __name__ == "__main__":

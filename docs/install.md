@@ -233,19 +233,50 @@ selected native or external/Ollama runtime and Phonon's voice catalog; see
 
 See [Development](development.md) for test, lint, and model-asset commands.
 
-## Windows from source (preview)
+## Windows (preview)
 
-There is no Windows download yet. On 64-bit Windows 10 or 11, install Go 1.26+ and
-a 64-bit MinGW GCC (for example `scoop install go mingw`), then from the
-repository root:
+The terminal app runs on 64-bit Windows 10 and 11. Releases after v0.7.0 include
+`obey-voice-VERSION-windows-amd64.zip`; look under **Assets** on the
+[releases page](https://github.com/Obedience-Corp/obey-voice/releases). It needs
+no compiler and no administrator rights. In PowerShell, in the folder you
+downloaded it to:
+
+```powershell
+$zip = "obey-voice-VERSION-windows-amd64.zip"   # use the name you downloaded
+Get-FileHash $zip                               # compare with the .zip.sha256 file
+Unblock-File $zip
+Expand-Archive $zip "$env:LOCALAPPDATA\Programs"
+$app = "$env:LOCALAPPDATA\Programs\obey-voice-windows-amd64"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$app", "User")
+```
+
+Open a new terminal, then:
+
+```powershell
+obey-voice models ensure
+obey-voice doctor --voice-devices
+obey-voice
+```
+
+The program is not signed. `Unblock-File` keeps Windows from warning about it;
+if you still see "Windows protected your PC", choose **More info → Run anyway**.
+Keep the DLLs next to `obey-voice.exe`. To update, close Obey Voice, delete the
+`obey-voice-windows-amd64` folder and extract the new zip in its place.
+
+### Build it from source
+
+Install Go 1.26+ and a 64-bit MinGW GCC (for example `scoop install go mingw`),
+then from the repository root:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 bin\windows\obey-voice.exe
 ```
 
-Keep the DLLs in `bin\windows` next to `obey-voice.exe`. Settings, personas and
-sessions go under `%USERPROFILE%\.obey`.
+### What to expect
+
+Settings, personas and sessions go under `%USERPROFILE%\.obey`. Updating or
+deleting the program leaves them alone.
 
 Different on Windows:
 
