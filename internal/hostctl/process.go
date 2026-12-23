@@ -55,6 +55,7 @@ type (
 	processStatus struct {
 		Status
 		Running []host.Conversation `json:"running"`
+		Keys    []string            `json:"keys"` // names, never values
 	}
 	codeRequest struct {
 		Fresh bool `json:"fresh"`
@@ -147,7 +148,7 @@ func (p *Process) status() processStatus {
 	running := p.Conversations()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := processStatus{Running: running, Status: Status{
+	s := processStatus{Running: running, Keys: apiKeys(), Status: Status{
 		Background: p.Background, Name: p.Name, Address: p.address, LocalOnly: p.localOnly,
 		Since: p.since, Version: p.Version, Updated: p.updated,
 	}}

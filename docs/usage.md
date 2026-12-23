@@ -15,14 +15,15 @@ obey-voice --no-voice   # Voice input, text output
 
 ## Obey Voice on another computer
 
-`obey-voice host` on one computer and `obey-voice connect` on another give you
-the terminal app of the first in the terminal of the second, with conversations
-of its own. See [Obey Voice on another computer](host.md).
+**Use on another device** on one computer and **Connect to another computer** on
+another give you the terminal app of the first in the terminal of the second,
+with conversations of its own. See [Obey Voice on another computer](host.md).
 
 ## Remote access (phone / another device)
 
 Any device on the same Tailscale tailnet can use remote voice. Open the Obey Voice
-TUI and choose **Use on another device**. Pick **Tailscale** or **Same Wi‑Fi**,
+TUI, choose **Use on another device**, and in it **Web page for a phone or a
+browser**. Pick **Tailscale** or **Same Wi‑Fi**,
 then open the link on any phone, tablet, or laptop. The TUI shows pairing and
 client setup when the mic needs trusted HTTPS, and stops when you leave
 that screen.
@@ -67,8 +68,8 @@ On the client: open the printed URL → enter the pairing code → **Start** →
 |------|---------|-------------------|
 | Full local voice | `obey-voice` (TUI) | This machine’s mic + speakers |
 | Remote keyboard only | Termius/SSH → `obey-voice` | Still this machine |
-| The app on another computer | `obey-voice connect` → [`obey-voice host`](host.md) | [The mic + speakers of the device you are at](connected-sound.md) |
-| Remote voice (LAN/tailnet) | TUI → **Use on another device**, or `obey-voice serve` / `--tailscale` | Client mic + speakers via WebSocket |
+| The app on another computer | TUI → [**Connect to another computer**](host.md), or `obey-voice connect` | [The mic + speakers of the device you are at](connected-sound.md) |
+| Remote voice (LAN/tailnet) | TUI → **Use on another device** → **Web page for a phone or a browser**, or `obey-voice serve` / `--tailscale` | Client mic + speakers via WebSocket |
 
 ## Commands
 

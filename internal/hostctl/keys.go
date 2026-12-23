@@ -1,4 +1,4 @@
-package main
+package hostctl
 
 import (
 	"net/netip"
@@ -11,11 +11,13 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
-// keysNote says what may be missing where other devices' conversations run.
-// They run in the background, which has no environment of a terminal, so a key
-// that is only there works in the terminal app and not for them. It is empty
-// when nothing that is set up here uses a key.
-func keysNote(cfg *config.Config, profiles []*persona.Profile) string {
+// KeysNoteFor is KeysNote, and for a program that no shell started, which has
+// no keys to compare, what may be missing by what is set up on this computer.
+// It is empty when nothing here uses a key.
+func KeysNoteFor(keys []string, cfg *config.Config, profiles []*persona.Profile) string {
+	if len(keys) > 0 {
+		return KeysNote(keys)
+	}
 	var saved, programs []string
 	if cfg.DecisionEnabled && (cfg.DecisionProvider == "jev" || cfg.DecisionProvider == "openai") && cfg.DecisionAPIKey == "" {
 		saved = append(saved, "the decision model")
@@ -46,7 +48,7 @@ func keysNote(cfg *config.Config, profiles []*persona.Profile) string {
 		note += " Save the key for " + strings.Join(saved, " and ") + " in Settings."
 	}
 	if len(programs) > 0 {
-		note += " Sign in to " + strings.Join(programs, " and ") + " with a login of its own on this computer."
+		note += " If " + strings.Join(programs, " or ") + " uses one, sign in to it on this computer instead."
 	}
 	return note
 }

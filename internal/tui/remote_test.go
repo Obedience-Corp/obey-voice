@@ -41,7 +41,7 @@ func TestRemoteModelParsesConnectionDetailsAndHidesToken(t *testing.T) {
 		m.url,
 		m.pairing,
 		"Hold to Talk",
-		"Use on another device",
+		"Web page for a phone or a browser",
 		"On any device",
 		"Tailscale",
 	} {
@@ -119,7 +119,7 @@ func TestRemoteModelLimitedClientAccessShowsSetup(t *testing.T) {
 	}
 	view := stripANSI(m.View())
 	for _, want := range []string{
-		"Use on another device",
+		"Web page for a phone or a browser",
 		m.url,
 		m.pairing,
 		"Microphone limited in some browsers",

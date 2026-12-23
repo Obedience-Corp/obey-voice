@@ -18,7 +18,7 @@ type hostStatus struct {
 	hostctl.Status
 	Code    *hostCode    `json:"code"`
 	Devices []hostDevice `json:"devices"`
-	// Keys is what a background host may lack: see keysNote.
+	// Keys is what a background host may lack: see hostctl.KeysNoteFor.
 	Keys string `json:"keys,omitempty"`
 	// Error is why the status itself could not be read.
 	Error string `json:"error,omitempty"`
@@ -49,7 +49,7 @@ func viewHost(u hostctl.Update) hostStatus {
 	if s.On && s.Background {
 		if cfg, err := config.LoadRaw(); err == nil {
 			profiles, _ := persona.List()
-			s.Keys = keysNote(cfg, profiles)
+			s.Keys = hostctl.KeysNoteFor(s.ShellKeys, cfg, profiles)
 		}
 	}
 	return s

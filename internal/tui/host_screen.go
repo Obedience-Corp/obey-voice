@@ -1,0 +1,395 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
+)
+
+// hostModel is "Use on another device": this computer, used from the user's
+// other devices.
+type hostModel struct {
+	control HostControl
+	ctx     context.Context
+	stop    context.CancelFunc
+	updates <-chan hostctl.Update
+	// clipboard is nil for the system's.
+	clipboard clipboardBackend
+
+	width, height int
+	status        hostctl.Status
+	known         bool // status has been read
+	at            string
+	open          map[string]bool // devices whose choices are shown, by ID
+	turningOff    bool            // asked, with conversations open
+	busy          string
+	asking        bool // for a code
+	port          *hostctl.PortError
+	note          string
+	noteErr       bool
+	seen          map[string]bool // devices, by ID
+}
+
+type (
+	hostUpdateMsg struct {
+		from   <-chan hostctl.Update
+		update hostctl.Update
+		ok     bool
+	}
+	hostDoneMsg struct {
+		note string
+		err  error
+	}
+	hostCodeMsg struct{ err error }
+)
+
+const (
+	hostRowOn      = "on"
+	hostRowLogin   = "login"
+	hostRowOff     = "off now"
+	hostRowKeep    = "keep on"
+	hostRowPort    = "port"
+	hostRowAdd     = "add"
+	hostRowCopy    = "copy"
+	hostRowCode    = "new code"
+	hostRowPhone   = "phone"
+	setupRowBack   = "back"
+	hostDevice     = "device "
+	hostDeviceDo   = "allow "
+	hostDeviceDrop = "remove "
+)
+
+func newHostScreen(ctx context.Context, control HostControl) hostModel {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m := hostModel{control: control, at: hostRowOn, open: make(map[string]bool)}
+	m.ctx, m.stop = context.WithCancel(ctx)
+	m.updates = control.Watch(m.ctx)
+	return m
+}
+
+func (m *hostModel) close() {
+	if m.stop != nil {
+		m.stop()
+	}
+}
+
+func (m hostModel) next() tea.Cmd {
+	updates := m.updates
+	return func() tea.Msg {
+		update, ok := <-updates
+		return hostUpdateMsg{from: updates, update: update, ok: ok}
+	}
+}
+
+func (m *hostModel) say(note string, isErr bool) { m.note, m.noteErr = note, isErr }
+
+// do runs what can take a while. It goes on when the screen is left.
+func (m *hostModel) do(busy string, f func(context.Context) (string, error)) tea.Cmd {
+	m.busy, m.port = busy, nil
+	m.say("", false)
+	ctx := context.WithoutCancel(m.ctx)
+	return func() tea.Msg {
+		note, err := f(ctx)
+		return hostDoneMsg{note, err}
+	}
+}
+
+func (m *hostModel) askCode(fresh bool) tea.Cmd {
+	m.asking = true
+	control, ctx := m.control, m.ctx
+	return func() tea.Msg {
+		_, err := control.Code(ctx, fresh)
+		return hostCodeMsg{err}
+	}
+}
+
+func (m hostModel) Update(msg tea.Msg) (hostModel, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case hostUpdateMsg:
+		if msg.from != m.updates || !msg.ok {
+			return m, nil
+		}
+		return m.onStatus(msg.update)
+	case hostDoneMsg:
+		m.busy = ""
+		m.say(msg.note, false)
+		if port, ok := errors.AsType[*hostctl.PortError](msg.err); ok {
+			m.port = port
+		}
+		if msg.err != nil {
+			m.say(sentenceCase(msg.err.Error()), true)
+		}
+	case hostCodeMsg:
+		m.asking = false
+		if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
+			m.say(sentenceCase(msg.err.Error()), true)
+		}
+	case remoteCopiedMsg:
+		m.say(msg.label+" copied", false)
+		if msg.err != nil {
+			m.say("Not copied: "+msg.err.Error(), true)
+		}
+	case tea.KeyMsg:
+		if step := setupStep(msg, false); step != 0 {
+			m.at = moveSetup(m.rows(), m.at, step)
+			m.say("", false)
+			return m, nil
+		}
+		switch msg.String() {
+		case "esc":
+			return m, hostBack
+		case "enter":
+			return m.choose()
+		}
+	}
+	return m, nil
+}
+
+func hostBack() tea.Msg { return switchScreenMsg(screenLauncher) }
+
+func (m hostModel) onStatus(update hostctl.Update) (hostModel, tea.Cmd) {
+	if update.Err != nil {
+		m.say(sentenceCase(update.Err.Error()), true)
+		return m, m.next()
+	}
+	before, first := m.status, !m.known
+	m.status, m.known = update.Status, true
+	if !m.status.On || m.status.Conversations == 0 {
+		m.turningOff = false
+	}
+	seen := make(map[string]bool, len(m.status.Devices))
+	for _, d := range m.status.Devices {
+		seen[d.ID] = true
+		if !d.Allowed && (first || !m.seen[d.ID]) {
+			// Someone is waiting at it.
+			m.open[d.ID] = true
+			if !first {
+				m.say(plainName(d.Name)+" asks to be allowed", false)
+			}
+			if m.at == hostRowCopy || m.at == hostRowCode || m.at == hostRowAdd {
+				m.at = hostDevice + d.ID
+			}
+		}
+	}
+	m.seen = seen
+	m.at = moveSetup(m.rows(), m.at, 0)
+	cmds := []tea.Cmd{m.next()}
+	// The first device is the only reason to be here.
+	if m.status.On && !m.asking && m.status.Code == nil && len(m.status.Devices) == 0 && (first || !before.On) {
+		cmds = append(cmds, m.askCode(false))
+	}
+	return m, tea.Batch(cmds...)
+}
+
+func (m hostModel) choose() (hostModel, tea.Cmd) {
+	control := m.control
+	if m.at == setupRowBack {
+		return m, hostBack
+	}
+	if m.busy != "" || !m.known {
+		return m, nil
+	}
+	on := func(ctx context.Context) (string, error) { return "", control.TurnOn(ctx) }
+	switch m.at {
+	case hostRowOn:
+		switch {
+		case !m.status.On:
+			return m, m.do("turning on…", on)
+		case m.status.Conversations > 0:
+			m.turningOff = !m.turningOff
+			if m.turningOff {
+				m.at = hostRowKeep
+			}
+			return m, nil
+		}
+		return m, m.turnOff()
+	case hostRowOff:
+		m.turningOff, m.at = false, hostRowOn
+		return m, m.turnOff()
+	case hostRowKeep:
+		m.turningOff, m.at = false, hostRowOn
+	case hostRowPort:
+		port := m.port.Free
+		m.at = hostRowOn
+		return m, m.do("turning on…", func(ctx context.Context) (string, error) {
+			if err := control.OnPort(port); err != nil {
+				return "", err
+			}
+			return on(ctx)
+		})
+	case hostRowLogin:
+		want := !m.status.AtLogin
+		return m, m.do("", func(ctx context.Context) (string, error) { return "", control.SetAtLogin(ctx, want) })
+	case hostRowAdd:
+		m.at = hostRowCopy
+		return m, m.askCode(false)
+	case hostRowCode:
+		return m, m.askCode(true)
+	case hostRowCopy:
+		if m.status.Code != nil {
+			return m, copyRemoteValue(m.clipboard, "Address and code", m.status.Code.Command)
+		}
+	case hostRowPhone:
+		return m, func() tea.Msg { return switchScreenMsg(screenRemote) }
+	}
+	for _, d := range m.status.Devices {
+		id, name := d.ID, plainName(d.Name)
+		switch m.at {
+		case hostDevice + id:
+			m.open[id] = !m.open[id]
+		case hostDeviceDo + id:
+			m.at = hostDevice + id
+			if d.Allowed {
+				return m, m.do("", func(context.Context) (string, error) {
+					return name + " is no longer allowed", control.Disallow(id)
+				})
+			}
+			m.open[id] = false
+			return m, m.do("", func(context.Context) (string, error) { return name + " is allowed", control.Allow(id) })
+		case hostDeviceDrop + id:
+			return m, m.do("", func(context.Context) (string, error) {
+				return name + " is removed. Using it again takes a new code", control.Remove(id)
+			})
+		}
+	}
+	return m, nil
+}
+
+func (m *hostModel) turnOff() tea.Cmd {
+	control := m.control
+	return m.do("turning off…", func(ctx context.Context) (string, error) {
+		ended, err := control.TurnOff(ctx)
+		note := "Other devices can no longer connect"
+		if ended > 0 {
+			note += ". " + sentenceCase(countOf(ended, "conversation")) + " ended and saved"
+		}
+		return note, err
+	})
+}
+
+func (m hostModel) rows() []setupRow {
+	s := m.status
+	rows := []setupRow{setupText("Your other computers and tablets use everything on this one: its assistant, files and tools.")}
+	back := setupRow{key: setupRowBack, label: "Back"}
+	phone := setupRow{key: hostRowPhone, label: "Web page for a phone or a browser", hint: "The older way: a page to open in a browser, for as long as this app is open. It has its own code."}
+	if !m.known {
+		return append(rows, setupText("Looking…"), back)
+	}
+	if !s.Supported {
+		return append(rows, setupText(sentenceCase(hostctl.ErrUnsupported.Error())+"."), phone, back)
+	}
+
+	value, mark := setupOnOff(s.On)
+	if m.busy != "" {
+		value, mark = m.busy, warningStyle
+	}
+	toggle := setupRow{key: hostRowOn, label: "Let my other devices connect", value: value, mark: mark,
+		hint: "Goes on after you close this app, until you turn it off. Only devices you allow can do anything."}
+	rows = append(rows, setupRow{}, toggle)
+	if m.turningOff {
+		rows = append(rows,
+			setupRow{key: hostRowKeep, label: "Keep it on", indent: 1},
+			setupRow{key: hostRowOff, label: "Turn off, and end " + countOf(s.Conversations, "conversation"), indent: 1,
+				hint: "Each one is saved, and can be continued on this computer."})
+	}
+	if m.port != nil && m.port.Free != 0 {
+		rows = append(rows, setupRow{key: hostRowPort, label: fmt.Sprintf("Use port %d instead", m.port.Free), indent: 1,
+			hint: "The address you give your devices then ends in it."})
+	}
+	if s.LoginSupported {
+		value, mark := setupOnOff(s.AtLogin)
+		rows = append(rows, setupRow{key: hostRowLogin, label: "Start when I log in", value: value, mark: mark,
+			hint: "Your devices can connect after a restart, without opening this app."})
+	}
+	switch {
+	case !s.On && s.Problem != "":
+		rows = append(rows, setupRow{label: "It could not start: " + s.Problem, mark: errorStyle, indent: 1})
+	case s.On:
+		at := "They see it as " + plainName(s.Name) + ", at " + s.Address + "."
+		if s.LocalOnly {
+			at = "This computer has no network now, so no other device can reach it."
+		}
+		rows = append(rows, setupText(at))
+		if len(s.ShellKeys) > 0 {
+			rows = append(rows, setupRow{label: hostctl.KeysNote(s.ShellKeys), mark: warningStyle, indent: 1})
+		}
+		if !s.Background {
+			rows = append(rows, setupText("It was started in a terminal, and ends when that does."))
+		}
+		if s.Updated {
+			rows = append(rows, setupText("Obey Voice was updated. The new version takes over when no conversation is open."))
+		}
+	}
+	if s.On {
+		rows = append(rows, m.codeRows()...)
+	}
+	if len(s.Devices) > 0 {
+		rows = append(rows, setupHeading("Your devices"))
+		for _, d := range s.Devices {
+			rows = append(rows, m.deviceRows(d)...)
+		}
+	}
+	return append(rows, setupRow{}, phone, back)
+}
+
+func (m hostModel) codeRows() []setupRow {
+	rows := []setupRow{setupHeading("Add a device")}
+	code := m.status.Code
+	if code == nil {
+		if m.asking {
+			return append(rows, setupText("Making a code…"))
+		}
+		return append(rows, setupRow{key: hostRowAdd, label: "Show an address and code", hint: "For one device, once."})
+	}
+	fresh := setupRow{key: hostRowCode, label: "New code", hint: "The one shown stops working."}
+	if code.Expired() {
+		return append(rows, setupRow{label: "The code has expired.", mark: warningStyle, indent: 1}, fresh)
+	}
+	return append(rows,
+		setupText("On it, open Obey Voice and choose Connect to another computer."),
+		setupRow{label: "Address", value: code.Address, mark: normalStyle, indent: 1},
+		setupRow{label: "Code", value: code.Code, mark: normalStyle, indent: 1},
+		setupText("Works once, until "+strings.ToLower(code.Expires.Local().Format("3:04 PM"))+"."),
+		setupRow{key: hostRowCopy, label: "Copy address and code", hint: "One line, to paste as the address there. In a terminal it is the command to run."},
+		fresh)
+}
+
+func (m hostModel) deviceRows(d hostctl.Device) []setupRow {
+	name := plainName(d.Name)
+	row := setupRow{key: hostDevice + d.ID, label: name, mark: dimStyle, hint: "Enter shows what you can do with it."}
+	switch {
+	case !d.Allowed:
+		row.value, row.mark = "asks to be allowed", warningStyle
+	case d.Connected:
+		row.value, row.mark = "allowed ✓ · connected now", statusStyle
+	case d.Conversations > 0:
+		row.value = "allowed ✓ · left " + countOf(d.Conversations, "conversation") + " open"
+	default:
+		row.value = "allowed ✓ · " + since(d.LastSeen)
+	}
+	if !m.open[d.ID] {
+		return []setupRow{row}
+	}
+	row.hint = "Paired " + since(d.Paired) + "."
+	allow := setupRow{key: hostDeviceDo + d.ID, label: "Allow", indent: 1,
+		hint: "Only for a device of yours. From it, one can do anything you can do at this computer: run commands, read and change files, use your accounts."}
+	if d.Allowed {
+		allow.label = "Stop allowing it"
+		allow.hint = "Its windows close now, and its conversations are saved. It stays in this list."
+	}
+	return []setupRow{row, allow, {key: hostDeviceDrop + d.ID, label: "Remove", indent: 1,
+		hint: "Forget it. Using it again takes a new code."}}
+}
+
+func (m hostModel) View() string {
+	return viewSetup("Use on another device", m.rows(), m.at, m.note, m.noteErr, m.width, m.height)
+}

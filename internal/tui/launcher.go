@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ const (
 	actionSessions
 	actionMeeting
 	actionRemote
+	actionConnect
 	actionLibrary
 	actionAudiobook
 	actionPersonas
@@ -83,6 +85,10 @@ type launcherModel struct {
 
 	// listPersonas feeds the New-conversation picker (injectable for tests).
 	listPersonas func() ([]*persona.Profile, error)
+
+	// computers says this app can use the user's other computers, and be
+	// used from them.
+	computers bool
 
 	// clipboard is injectable for tests; nil → system clipboard.
 	clipboard clipboardBackend
@@ -207,6 +213,23 @@ func newLauncher(cfg *config.Config, providers []discovery.ProviderInfo, saved .
 	return m
 }
 
+// withComputers adds using another computer, and has both ways round open the
+// screens for it.
+func (m launcherModel) withComputers() launcherModel {
+	m.computers = true
+	i := slices.IndexFunc(m.items, func(item launcherItem) bool { return item.action == actionRemote })
+	if i < 0 {
+		return m
+	}
+	m.items = slices.Clone(m.items)
+	m.items[i].hint = "Talk to this computer from your others, or a phone"
+	m.items = slices.Insert(m.items, i+1, launcherItem{
+		label: "Connect to another computer", hint: "Use Obey Voice on one of your others, from here", glyph: "⇢",
+		action: actionConnect,
+	})
+	return m
+}
+
 // withSessions rebuilds the session-derived entries (Continue, Browse
 // sessions) and keeps everything else, the cursor's entry included.
 func (m launcherModel) withSessions(saved []session.Session) launcherModel {
@@ -215,6 +238,9 @@ func (m launcherModel) withSessions(saved []session.Session) launcherModel {
 		current = m.items[m.cursor].action
 	}
 	m.items = newLauncher(m.cfg, m.providers, saved).items
+	if m.computers {
+		m = m.withComputers()
+	}
 	m.cursor = 0
 	for i, item := range m.items {
 		if item.action == current {
@@ -263,7 +289,12 @@ func (m launcherModel) Update(msg tea.Msg) (launcherModel, tea.Cmd) {
 			case actionMeeting:
 				return m.openMeetingMenu(), nil
 			case actionRemote:
+				if m.computers {
+					return m, func() tea.Msg { return switchScreenMsg(screenHost) }
+				}
 				return m, func() tea.Msg { return switchScreenMsg(screenRemote) }
+			case actionConnect:
+				return m, func() tea.Msg { return switchScreenMsg(screenConnect) }
 			case actionLibrary:
 				return m, func() tea.Msg { return switchScreenMsg(screenLibrary) }
 			case actionAudiobook:
@@ -530,12 +561,26 @@ func (m launcherModel) brandPlate(width int) string {
 		Padding(0, 2).
 		Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 
-	rows := launcherMarkRows(width, m.height)
+	rows := m.markRows(width)
 	if rows == 0 {
 		return plate
 	}
 	mark := strings.Join(anim.Orb(m.logoFrame, rows, orbStyles(), m.reducedMotion), "\n")
 	return lipgloss.JoinHorizontal(lipgloss.Center, mark, "  ", plate)
+}
+
+// markRows leaves the mark out where it would push the menu off the screen.
+func (m launcherModel) markRows(width int) int {
+	rows := launcherMarkRows(width, m.height)
+	// The chips, the hint, the help and the lines between.
+	around := 7
+	if m.noticeRail(width) != "" {
+		around += 2
+	}
+	if rows+around+len(m.items) > m.height {
+		return 0
+	}
+	return rows
 }
 
 // launcherMarkRows sizes the mark, or drops it when the terminal cannot spare

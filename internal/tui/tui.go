@@ -33,6 +33,8 @@ const (
 	screenPickBook
 	screenLibrary
 	screenRemote
+	screenHost
+	screenConnect
 	screenPersonas
 	screenWorkers
 )
@@ -72,6 +74,8 @@ type App struct {
 	pickBook       pickBookModel
 	library        libraryModel
 	remote         remoteModel
+	host           hostModel
+	connect        connectModel
 	personas       personasModel
 	workers        workersModel
 
@@ -153,6 +157,10 @@ type App struct {
 	// app ending: the app is an agent that keeps running with no window, and
 	// only shutdownMsg stops it.
 	leave tea.Cmd
+	// devices is nil where this computer cannot be shared from here: another
+	// product, or a window on another computer, from which nobody may allow
+	// a device.
+	devices *Devices
 	// elsewhere is set where the window is on another computer.
 	elsewhere *Elsewhere
 }
@@ -192,6 +200,7 @@ func (a App) withClipboard(b clipboardBackend) App {
 	a.clipboard = b
 	a.launcher.clipboard = b
 	a.remote.clipboard = b
+	a.host.clipboard = b
 	a.conversation.deps.clipboard = b
 	return a
 }
@@ -408,6 +417,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onTalkControlClosed(msg)
 	case returnToMenuMsg:
 		return a.onReturnToMenu(msg)
+	case computerOpenedMsg:
+		return a.onComputerOpened(msg)
+	case windowClosedMsg:
+		return a.onWindowClosed(msg)
 	case quitMsg:
 		return a.onLeave()
 	case shutdownMsg:
@@ -508,6 +521,10 @@ func (a App) View() string {
 		return a.library.View()
 	case screenRemote:
 		return a.remote.View()
+	case screenHost:
+		return a.host.View()
+	case screenConnect:
+		return a.connect.View()
 	case screenPersonas:
 		return a.personas.View()
 	case screenWorkers:
