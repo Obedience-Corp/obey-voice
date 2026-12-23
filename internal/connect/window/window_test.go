@@ -1,6 +1,4 @@
-//go:build !integration
-
-package cmd
+package window
 
 import (
 	"context"
@@ -48,7 +46,7 @@ func TestSoundIsLentAgainOnlyAfterALostConnection(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					lendSound(ctx, sound, func(context.Context) (*agentlink.Conn, error) { return nil, nil })
+					_ = LendSound(ctx, sound, func(context.Context) (*agentlink.Conn, error) { return nil, nil })
 				}()
 				if c.runs > len(c.ends) {
 					// Long enough for every retry, and then it is stopped.
@@ -68,7 +66,7 @@ func TestSoundIsLentAgainOnlyAfterALostConnection(t *testing.T) {
 func TestSoundEndsWithTheConversation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sound, dials := &lenderFake{}, 0
-		lendSound(t.Context(), sound, func(context.Context) (*agentlink.Conn, error) {
+		_ = LendSound(t.Context(), sound, func(context.Context) (*agentlink.Conn, error) {
 			if dials++; dials < 3 {
 				return nil, errors.New("no route to host")
 			}

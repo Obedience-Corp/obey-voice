@@ -95,12 +95,15 @@ type ran struct {
 // through what it returns.
 func windowed(t *testing.T, chat *heard, net *network) (*screen, io.Writer, <-chan ran) {
 	t.Helper()
+	return windowedIn(t, t.Context(), chat, net)
+}
+
+func windowedIn(t *testing.T, ctx context.Context, chat *heard, net *network) (*screen, io.Writer, <-chan ran) {
+	t.Helper()
 	keys, typing := io.Pipe()
 	t.Cleanup(func() { _ = typing.Close() })
 	drawn := &screen{}
 	done := make(chan ran, 1)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	go func() {
 		closed, err := Window{Elsewhere: "desk", Dial: net.dial}.Run(ctx, tea.WithInput(keys), tea.WithOutput(drawn), sized(90, 24))
 		done <- ran{closed, err}
@@ -226,14 +229,6 @@ func TestAWindowThatComesLateIsToldOfTheEnd(t *testing.T) {
 		t.Errorf("ended %+v, %v", how, err)
 	}
 	until(t, "told", server.Told)
-}
-
-func TestConversationSocketsFit(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", "/tmp/"+strings.Repeat("long", 40))
-	path := ConversationSocket("0123456789ab")
-	if len(path) > 100 || path == ConversationSocket("ba9876543210") {
-		t.Errorf("socket %q", path)
-	}
 }
 
 // An attempt that a dying network has swallowed neither fails nor succeeds.

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 )
 
 const (
@@ -38,6 +38,13 @@ type Spec struct {
 	Persona string
 	// Text is a conversation without sound.
 	Text bool
+}
+
+// conversationSocket is where the conversation named by id is served.
+func conversationSocket(id string) string {
+	const dir = "ov-host"
+	name := id + ".sock"
+	return localsocket.Fit(filepath.Join(localsocket.Dir(dir), name), dir, name)
 }
 
 // conversation is one running process and the links to it.
@@ -91,7 +98,7 @@ func begin(ctx context.Context, cmd *exec.Cmd, spec Spec, logPath string) (*conv
 	}()
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
-	for !agentlink.Answers(spec.Socket) {
+	for !localsocket.Answers(spec.Socket) {
 		select {
 		case <-c.done:
 			return nil, fmt.Errorf("the conversation could not start: %s", cmp.Or(lastLine(logPath), "it said nothing about why"))

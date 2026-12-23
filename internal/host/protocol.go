@@ -56,6 +56,27 @@ type Device struct {
 	Name string `json:"name"`
 }
 
+// Saved is a conversation that was saved on the host, and can be opened again
+// with StartRequest.Resume.
+type Saved struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Persona string    `json:"persona,omitempty"`
+	Turns   int       `json:"turns"`
+	Updated time.Time `json:"updated"`
+	// OpenOn is the device that has it open now, and Yours whether that is
+	// the one that asked.
+	OpenOn string `json:"open_on,omitempty"`
+	Yours  bool   `json:"yours,omitempty"`
+}
+
+// savedLimit is how many saved conversations a device is shown.
+const savedLimit = 200
+
+type savedList struct {
+	Saved []Saved `json:"saved"`
+}
+
 type conversationList struct {
 	Conversations []Conversation `json:"conversations"`
 }
@@ -117,7 +138,14 @@ func JoinCode(digits, fingerprint string) (string, error) {
 	return strings.Join([]string{digits, text[0:4], text[4:8], text[8:12], text[12:16]}, "-"), nil
 }
 
-var errCodeForm = errors.New("a pairing code looks like 482913-XXXX-XXXX-XXXX-XXXX. Copy all of it from the host")
+// IsCode says whether text has the form of a printed code.
+func IsCode(text string) bool {
+	_, _, err := splitCode(text)
+	return err == nil
+}
+
+// ErrCodeForm is text that is not a printed code.
+var ErrCodeForm = errors.New("a pairing code looks like 482913-XXXX-XXXX-XXXX-XXXX. Copy all of it from the host")
 
 // splitCode is the digits of a printed code, and the check of a certificate
 // against its letters.
@@ -126,7 +154,7 @@ func splitCode(code string) (digits string, matches func(sum [sha256.Size]byte) 
 	rest = strings.ToUpper(strings.ReplaceAll(rest, "-", ""))
 	want, err := letters.DecodeString(rest)
 	if err != nil || len(rest) != fingerprintLetters || len(digits) != 6 || strings.Trim(digits, "0123456789") != "" {
-		return "", nil, errCodeForm
+		return "", nil, ErrCodeForm
 	}
 	return digits, func(sum [sha256.Size]byte) bool { return bytes.HasPrefix(sum[:], want) }, nil
 }

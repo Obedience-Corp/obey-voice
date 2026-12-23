@@ -13,7 +13,7 @@ type launcherTickMsg struct{ id uint64 }
 // The generation rejects an old timer after a quick leave/re-enter or resize.
 func (a *App) syncLauncherAnimation() tea.Cmd {
 	visible := !a.quitting && a.screen == screenLauncher &&
-		!a.launcher.reducedMotion && launcherMarkRows(a.launcher.width, a.launcher.height) > 0
+		!a.launcher.reducedMotion && a.launcher.markRows(a.launcher.width) > 0
 	if !visible {
 		if a.launcherTicking {
 			a.launcherTickID++

@@ -105,6 +105,14 @@ demo-host-window: build
 demo-connected-sound: build
     uv run --with pillow demos/fixtures/connected-sound.py bin/obey-voice bin/connected-sound.mp4
 
+# Turning a computer on for the others, and pairing, allowing and talking from a
+# second one, all from the start menu: bin/setup-devices.mp4. Needs what
+# demo-connected-sound needs, and starts a background service of its own.
+demo-setup-devices: build
+    uv run --with pillow demos/fixtures/setup-devices.py bin/obey-voice bin/setup-devices.mp4
+    ffmpeg -v error -y -i bin/setup-devices.mp4 -vf "fps=5,scale=1260:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" demos/setup-devices.gif
+    ls -lh bin/setup-devices.mp4 demos/setup-devices.gif
+
 # Muse Spark Settings: Model lists the Muse catalog and saves the choice.
 # Stand-in muse with an invented catalog; no inference or audio.
 demo-muse-settings: build

@@ -111,9 +111,9 @@ var rootCmd = &cobra.Command{
 				return err
 			}
 			if config.CurrentProduct().ChatOnly {
-				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil))
+				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil), nil)
 			}
-			return appTUI.RunWithMeeting(cfg, conversationRuntimeBuilder(nil), meetingRuntimeBuilder())
+			return appTUI.RunWithMeeting(cfg, conversationRuntimeBuilder(nil), meetingRuntimeBuilder(), otherDevices())
 		}
 
 		return startPipeline(cfg, nil)
@@ -146,6 +146,11 @@ var personaOverride string
 func init() {
 	rootCmd.Flags().BoolVarP(&textMode, "text", "t", false, "Text-only input mode (no microphone)")
 	rootCmd.Flags().BoolVarP(&noVoice, "no-voice", "n", false, "Disable TTS output")
+	rootCmd.Flags().StringVar(&connectSoundScript, "sound-script", "", "For tests and demos: as connect's, for the conversations opened on another computer")
+	rootCmd.Flags().StringVar(&connectSoundOut, "sound-out", "", "With --sound-script: folder for what was heard and played")
+	_ = rootCmd.Flags().MarkHidden("sound-script")
+	_ = rootCmd.Flags().MarkHidden("sound-out")
+	rootCmd.MarkFlagsRequiredTogether("sound-script", "sound-out")
 	rootCmd.Flags().BoolVar(&skipTUI, "no-tui", false, "Skip TUI launcher, start directly")
 	rootCmd.Flags().StringVar(&personaOverride, "persona", "", "Run as this persona for this process only (never persisted; see `obey-voice persona use` to persist)")
 	rootCmd.PersistentFlags().StringVar(&debugAudioDir, "debug-audio", "", "Record TTS source WAVs, exact device-output WAV, and callback timing (optional DIR)")

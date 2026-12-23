@@ -64,6 +64,8 @@ type remoteModel struct {
 	running    bool
 	restarting bool
 	leaving    bool
+	// back is the screen that opened this one.
+	back screen
 	// network is Tailscale (anywhere) or same Wi‑Fi / LAN.
 	network remoteNetwork
 	// clientLimited means the page can open but some browsers block the mic
@@ -147,7 +149,7 @@ func (m remoteModel) Update(msg tea.Msg) (remoteModel, tea.Cmd) {
 		m.starting = false
 		if msg.err != nil {
 			if m.leaving {
-				return m, func() tea.Msg { return switchScreenMsg(screenLauncher) }
+				return m, func() tea.Msg { return switchScreenMsg(m.back) }
 			}
 			m.status = "Could not start remote access"
 			m.detail = msg.err.Error()
@@ -172,7 +174,7 @@ func (m remoteModel) Update(msg tea.Msg) (remoteModel, tea.Cmd) {
 		m.running = false
 		m.starting = false
 		if m.leaving {
-			return m, func() tea.Msg { return switchScreenMsg(screenLauncher) }
+			return m, func() tea.Msg { return switchScreenMsg(m.back) }
 		}
 		if m.restarting {
 			return m, m.start()
@@ -205,7 +207,7 @@ func (m remoteModel) Update(msg tea.Msg) (remoteModel, tea.Cmd) {
 				m.stop()
 				return m, nil
 			}
-			return m, func() tea.Msg { return switchScreenMsg(screenLauncher) }
+			return m, func() tea.Msg { return switchScreenMsg(m.back) }
 		case "q":
 			m.stop()
 			return m, func() tea.Msg { return quitMsg{} }
@@ -381,9 +383,9 @@ func (m remoteModel) View() string {
 	}
 
 	var b strings.Builder
-	title := titleStyle.Render("  Use on another device")
+	title := titleStyle.Render("  Web page for a phone or a browser")
 	if compact {
-		title = headerStyle.Render("  Use on another device")
+		title = headerStyle.Render("  Web page for a phone or a browser")
 	}
 	b.WriteString(line(title))
 	b.WriteString("\n")

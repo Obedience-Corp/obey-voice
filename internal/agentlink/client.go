@@ -8,29 +8,16 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
+
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 )
 
 // Supported says whether this system has an agent socket at all.
-func Supported() bool { return supported }
+func Supported() bool { return localsocket.Supported() }
 
 // Running says whether an agent for the product answers.
-func Running(slug string) bool { return Answers(SocketPath(slug)) }
-
-// Answers says whether an agent is listening at path.
-func Answers(path string) bool {
-	if !supported || private(filepath.Dir(path)) != nil {
-		return false
-	}
-	conn, err := net.DialTimeout("unix", path, dialTimeout)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
-}
+func Running(slug string) bool { return localsocket.Answers(SocketPath(slug)) }
 
 // Conn is a client's connection, past the agent's hello.
 type Conn struct {
@@ -54,23 +41,12 @@ func Dial(ctx context.Context, slug string) (*Conn, error) {
 }
 
 // DialSocket connects to the agent at path without reading anything from it.
-// It is the same check of the directory and the same ErrNoAgent as Dial.
 func DialSocket(ctx context.Context, path string) (net.Conn, error) {
-	if !supported {
-		return nil, ErrUnsupported
-	}
-	if err := private(filepath.Dir(path)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, ErrNoAgent
-		}
-		return nil, err
-	}
-	dialer := net.Dialer{Timeout: dialTimeout}
-	conn, err := dialer.DialContext(ctx, "unix", path)
-	if err != nil {
+	conn, err := localsocket.Dial(ctx, path)
+	if errors.Is(err, localsocket.ErrNobody) {
 		return nil, ErrNoAgent
 	}
-	return conn, nil
+	return conn, err
 }
 
 // Open reads the agent's hello from a connection that reaches one, whatever

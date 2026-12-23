@@ -232,7 +232,7 @@ func spawnAgent(svc *service.Service) error {
 	defer log.Close()
 	agent := exec.Command(svc.Executable, svc.Args...)
 	agent.Stdin, agent.Stdout, agent.Stderr = nil, log, log
-	detach(agent)
+	service.Detach(agent)
 	if err := agent.Start(); err != nil {
 		return err
 	}

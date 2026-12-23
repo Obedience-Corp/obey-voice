@@ -42,6 +42,25 @@ DEMO_LAPTOP=you@laptop DEMO_LAPTOP_BINARY=/path/on/laptop/obey-voice \
 See [Sound from another computer](../docs/connected-sound.md). The reproducible
 source is `fixtures/connected-sound.py`.
 
+## setup-devices.gif — setting up a second computer from the start menu
+
+`just demo-setup-devices` writes `bin/setup-devices.mp4`, which has sound, and
+`demos/setup-devices.gif`. Two terminals each run the real start menu. "desk" is
+turned on, "laptop" is paired with the copied address and code and allowed, and
+a question is asked and answered by voice. The window is left, opened again and
+ended, and "desk" is turned off.
+
+It needs what `demo-connected-sound` needs and takes the same settings,
+`DEMO_LAPTOP` for a second computer among them. The host is the real background
+service (launchd or systemd) for a temporary home, under a name of its own, and
+is removed afterwards. The clipboard is a file, no sound device is opened, and
+addresses are drawn as `192.0.2.7`.
+
+![Setting up a second computer](setup-devices.gif)
+
+See [Obey Voice on another computer](../docs/host.md). The reproducible source
+is `fixtures/setup-devices.py`.
+
 ## add-voice.gif — a new Drama 3 voice from the Personas form
 
 `just demo-add-voice` records choosing a microphone and a script, reading it

@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 	"github.com/Obedience-Corp/obey-voice/internal/tui"
 )
 
@@ -49,9 +49,6 @@ type Server struct {
 // Listen starts serving the product named by slug. There is one agent for a
 // product: ErrTaken when another answers.
 func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) {
-	if !supported {
-		return nil, ErrUnsupported
-	}
 	return ListenAt(ctx, SocketPath(slug), name, chat, nil)
 }
 
@@ -60,30 +57,12 @@ func Listen(ctx context.Context, slug, name string, chat Chat) (*Server, error) 
 // conversation's microphone and speaker for a device that asks to be them, or
 // nil to refuse: devices ask as soon as the socket is there.
 func ListenAt(ctx context.Context, path, name string, chat Chat, sound Sound) (*Server, error) {
-	if !supported {
-		return nil, ErrUnsupported
+	listener, err := localsocket.Listen(ctx, path)
+	if errors.Is(err, localsocket.ErrTaken) {
+		return nil, ErrTaken
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("agentlink: create %s: %w", filepath.Dir(path), err)
-	}
-	if err := private(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	var config net.ListenConfig
-	listener, err := config.Listen(ctx, "unix", path)
 	if err != nil {
-		// A socket file that still answers belongs to a live agent. One
-		// that does not was left by an agent that died.
-		if conn, dialErr := net.DialTimeout("unix", path, dialTimeout); dialErr == nil {
-			_ = conn.Close()
-			return nil, ErrTaken
-		}
-		if rmErr := os.Remove(path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-			return nil, fmt.Errorf("agentlink: remove the stale socket %s: %w", path, rmErr)
-		}
-		if listener, err = config.Listen(ctx, "unix", path); err != nil {
-			return nil, fmt.Errorf("agentlink: listen on %s: %w", path, err)
-		}
+		return nil, err
 	}
 	s := &Server{chat: chat, sound: sound, name: name, listener: listener, path: path, clients: make(map[*client]struct{})}
 	s.wg.Add(1)

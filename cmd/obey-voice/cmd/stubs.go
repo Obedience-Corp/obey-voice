@@ -338,7 +338,7 @@ func startResumed(cfg *config.Config, sess *session.Session) error {
 		return err
 	}
 	if useConversationTUI() {
-		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess))
+		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess), otherDevices())
 	}
 	return startPipeline(cfg, sess)
 }

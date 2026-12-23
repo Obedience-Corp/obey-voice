@@ -14,6 +14,7 @@ import (
 
 	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/app"
+	"github.com/Obedience-Corp/obey-voice/internal/connect/window"
 	"github.com/Obedience-Corp/obey-voice/internal/linksound"
 	appTUI "github.com/Obedience-Corp/obey-voice/internal/tui"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
@@ -86,13 +87,15 @@ func TestLiveSound(t *testing.T) {
 	defer rt.Cleanup()
 	if server != nil {
 		delay, _ := time.ParseDuration(os.Getenv("LIVE_SOUND_DELAY"))
-		go lendSound(ctx, device, func(ctx context.Context) (*agentlink.Conn, error) {
-			conn, err := agentlink.DialSocket(ctx, agentlink.SocketPath("live"))
-			if err != nil {
-				return nil, err
-			}
-			return agentlink.Open(ctx, slowly(conn, delay))
-		})
+		go func() {
+			_ = window.LendSound(ctx, device, func(ctx context.Context) (*agentlink.Conn, error) {
+				conn, err := agentlink.DialSocket(ctx, agentlink.SocketPath("live"))
+				if err != nil {
+					return nil, err
+				}
+				return agentlink.Open(ctx, slowly(conn, delay))
+			})
+		}()
 	}
 	seconds, _ := strconv.Atoi(os.Getenv("LIVE_SOUND_SECONDS"))
 	go func() {

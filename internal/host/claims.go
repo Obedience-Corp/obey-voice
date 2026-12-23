@@ -35,7 +35,22 @@ func (e *HeldError) Error() string {
 	return fmt.Sprintf("that conversation is open on %s", e.Holder.Device.Name)
 }
 
-var errLocked = errors.New("locked")
+// ErrLocked is a lock another process has.
+var ErrLocked = errors.New("locked")
+
+// Lock takes the lock at path for as long as this process has it, or until
+// release. ErrLocked is another process having it.
+func Lock(path string) (release func(), err error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(file); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return func() { _ = file.Close() }, nil
+}
 
 // path is named after the session without using its ID, which comes from a
 // request, as a file name.
@@ -61,7 +76,7 @@ func (c Claims) Take(session string, by Holder) (*Claim, error) {
 		if err := lockFile(file); err != nil {
 			holder := read(file)
 			_ = file.Close()
-			if !errors.Is(err, errLocked) {
+			if !errors.Is(err, ErrLocked) {
 				return nil, fmt.Errorf("claim conversation %s: %w", session, err)
 			}
 			// Holder locks it for an instant to see whether it can.
@@ -100,7 +115,7 @@ func (c Claims) Holder(session string) (Holder, bool) {
 		return Holder{}, false
 	}
 	defer file.Close()
-	if !errors.Is(lockFile(file), errLocked) {
+	if !errors.Is(lockFile(file), ErrLocked) {
 		return Holder{}, false
 	}
 	return read(file), true

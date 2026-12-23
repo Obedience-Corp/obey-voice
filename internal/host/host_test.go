@@ -378,6 +378,51 @@ func TestStoppingTheHostEndsConversationsFirst(t *testing.T) {
 	}
 }
 
+// A computer's address changes. Conversations already open on the old one go on.
+func TestSwapMovesTheServer(t *testing.T) {
+	r := start(t)
+	c, known := r.granted(t, "laptop")
+	id, link := open(t, c, StartRequest{})
+	next, err := netapi.Listen([]string{"127.0.0.1:0"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	var old net.Listener
+	for listener := range r.listeners {
+		old = listener
+	}
+	r.mu.Unlock()
+	r.Swap(old, next[0])
+	if got := say(t, link, "hello"); got != id+":hello" {
+		t.Errorf("on the old address: %q", got)
+	}
+	if conn, err := net.Dial("tcp", r.address); err == nil {
+		_ = conn.Close()
+		t.Error("the old address still answers")
+	}
+	known.Address = next[0].Addr().String()
+	if running, err := client(t, known).Conversations(t.Context()); err != nil || len(running) != 1 {
+		t.Errorf("on the new address: %+v, %v", running, err)
+	}
+}
+
+func TestRefuseIfIdle(t *testing.T) {
+	r := start(t)
+	c, _ := r.granted(t, "laptop")
+	open(t, c, StartRequest{})
+	if r.RefuseIfIdle() {
+		t.Fatal("idle with a conversation open")
+	}
+	idle := start(t)
+	c, _ = idle.granted(t, "laptop")
+	if !idle.RefuseIfIdle() {
+		t.Fatal("not idle with none open")
+	}
+	_, err := c.Start(t.Context(), StartRequest{})
+	wantRefusal(t, err, http.StatusServiceUnavailable, "")
+}
+
 func TestStartRequests(t *testing.T) {
 	r := start(t)
 	laptop, _ := r.granted(t, "laptop")
@@ -447,7 +492,7 @@ func TestPairingCodes(t *testing.T) {
 	_, err = Pair(t.Context(), r.address, r.code(t), " \n")
 	wantRefusal(t, err, http.StatusBadRequest, "")
 	for _, code := range []string{"", "482913", digits + "-" + rest[:14], "48291x-" + rest, digits + "-" + strings.Repeat("1", 16)} {
-		if _, err := Pair(t.Context(), r.address, code, "laptop"); !errors.Is(err, errCodeForm) {
+		if _, err := Pair(t.Context(), r.address, code, "laptop"); !errors.Is(err, ErrCodeForm) {
 			t.Errorf("code %q: %v", code, err)
 		}
 	}

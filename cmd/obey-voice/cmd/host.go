@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,9 +21,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Obedience-Corp/obey-voice/internal/agentlink"
 	"github.com/Obedience-Corp/obey-voice/internal/host"
+	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
+	"github.com/Obedience-Corp/obey-voice/internal/service"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/session"
 )
@@ -37,11 +39,12 @@ type hostFlags struct {
 	allowPublic bool
 	noMDNS      bool
 	idle        time.Duration
+	background  bool
 }
 
 func init() { rootCmd.AddCommand(newHostCmd()) }
 
-func hostDir() string { return filepath.Join(config.ConfigDir(), "host") }
+func hostDir() string { return hostctl.Dir(config.ConfigDir()) }
 
 func hostClaims() host.Claims { return host.Claims{Dir: filepath.Join(hostDir(), "open")} }
 
@@ -51,31 +54,40 @@ func newHostCmd() *cobra.Command {
 		Use:   "host",
 		Short: "Let your other devices use Obey Voice on this computer",
 		Long: `Let your other devices use Obey Voice on this computer, as if they were here.
+The app has all of this under "Use on another device".
 
-It prints a command to run on the other device, which pairs the two. Then
-allow that device with "obey-voice host devices grant": it can do anything you
-can do here, including running commands, so allow only your own.
+A code pairs a device with this computer. Then allow that device: it can do
+anything you can do here, including running commands, so allow only your own.
 
-Each device has its own conversations, and they are saved here with the
-others. This program opens no microphone and loads no models; it runs in the
-foreground, and Ctrl+C has every conversation save and end.
-
-  obey-voice host                      Let devices connect
+  obey-voice host on                   Let devices connect, with no window open
+  obey-voice host off                  Stop. Every conversation is saved
+  obey-voice host login on             Start when you log in
+  obey-voice host status               Is it on, where, and who is connected
+  obey-voice host code                 A code for adding a device
   obey-voice host devices              Paired devices, and which are allowed
   obey-voice host devices grant ID     Allow a device
   obey-voice host devices revoke ID    Stop allowing it, at once
-  obey-voice host devices remove ID    Forget it`,
+  obey-voice host devices remove ID    Forget it
+
+Each device has its own conversations, and they are saved here with the
+others. The host opens no microphone and loads no models.
+
+Alone, "obey-voice host" is the same in this terminal, until Ctrl+C.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !config.IsObeyVoice() {
-				return errors.New("host is for Obey Voice itself")
-			}
-			if !agentlink.Supported() {
-				return errors.New("this system cannot be the host yet. It can connect to one on macOS or Linux")
-			}
 			ctx, cancel := interruptContext(cmd.Context(), nil)
 			defer cancel()
-			return runHost(ctx, cmd.OutOrStdout(), flags)
+			if err := keptHostFlags(cmd, &flags); err != nil {
+				return err
+			}
+			program, err := runHost(ctx, cmd.OutOrStdout(), flags)
+			switch {
+			case errors.Is(err, errUpdated):
+				return hostctl.Restart(program)
+			case flags.background && err != nil && !errors.Is(err, hostctl.ErrRunning):
+				return errors.Join(err, hostctl.Failed(hostDir(), err))
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&flags.bind, "bind", "", "IP(s) to listen on, comma-separated (default: this computer's private address + 127.0.0.1)")
@@ -84,36 +96,73 @@ foreground, and Ctrl+C has every conversation save and end.
 	cmd.Flags().BoolVar(&flags.allowPublic, "allow-public", false, "Allow listening on a non-private address (dangerous)")
 	cmd.Flags().BoolVar(&flags.noMDNS, "no-mdns", false, "Do not advertise on the local network. Devices then cannot find this computer when its address changes")
 	cmd.Flags().DurationVar(&flags.idle, "idle", hostIdle, "How long a conversation waits for its device to come back")
+	cmd.Flags().BoolVar(&flags.background, "background", false, "As the service runs it: print no codes, and restart after an update")
 	_ = cmd.Flags().MarkHidden("idle")
+	_ = cmd.Flags().MarkHidden("background")
 	cmd.AddCommand(newHostDevicesCmd(), newHostConversationCmd())
+	cmd.AddCommand(newHostControlCmds()...)
 	return cmd
 }
 
-func runHost(ctx context.Context, out io.Writer, flags hostFlags) error {
+// keptHostFlags fills in what was not given with what is kept for the host,
+// so that a device finds it where it was.
+func keptHostFlags(cmd *cobra.Command, flags *hostFlags) error {
+	control, err := hostControl()
+	if err != nil {
+		return err
+	}
+	kept, err := control.Settings()
+	if err != nil {
+		return err
+	}
+	given := cmd.Flags().Changed
+	if !given("bind") {
+		flags.bind = kept.Bind
+	}
+	if !given("name") {
+		flags.name = kept.Name
+	}
+	if !given("port") && kept.Port != 0 {
+		flags.port = kept.Port
+	}
+	flags.noMDNS = flags.noMDNS || kept.NoMDNS
+	return nil
+}
+
+// errUpdated is a host that ended to be started again from a newer program.
+var errUpdated = errors.New("the program was updated")
+
+func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program string, err error) {
+	command := config.CurrentProduct().Command
+	if program, err = hostctl.Program(command); err != nil {
+		return "", err
+	}
 	creds, err := netapi.LoadOrCreateCredentials(hostDir())
 	if err != nil {
-		return err
+		return program, err
 	}
-	exe, err := os.Executable()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var server *host.Server
+	name := cmp.Or(strings.TrimSpace(flags.name), hostctl.ComputerName())
+	process := &hostctl.Process{
+		Credentials: creds, Name: name, Command: command, Program: program, Version: cmp.Or(releaseVersion, "development"), Background: flags.background,
+		Conversations: func() []host.Conversation { return server.Conversations() },
+		Stop:          func() { cancel(context.Canceled) },
+	}
+	if err := process.Claim(); err != nil {
+		return program, err
+	}
+	defer process.Close()
+	listeners, err := hostctl.Listen(hostBinds(bindHosts(flags.bind), flags.port), flags.allowPublic)
 	if err != nil {
-		return fmt.Errorf("find this program: %w", err)
+		return program, err
 	}
-	addresses := bindHosts(flags.bind)
-	binds := make([]string, len(addresses))
-	for i, address := range addresses {
-		binds[i] = net.JoinHostPort(strings.Trim(address, "[]"), strconv.Itoa(flags.port))
-	}
-	listeners, err := netapi.Listen(binds, flags.allowPublic)
-	if err != nil {
-		return err
-	}
-	name := cmp.Or(strings.TrimSpace(flags.name), computerName())
-	reached := reachedAt(listeners[0].Addr())
-	say := &hostTalk{out: out, creds: creds, address: shortAddress(reached), again: make(chan struct{}, 1)}
-	server := host.New(host.Options{
+	say := &hostTalk{out: out, process: process}
+	server = host.New(host.Options{
 		Credentials: creds,
 		Name:        name,
-		Program:     config.CurrentProduct().Command,
+		Program:     command,
 		Claims:      hostClaims(),
 		Latest: func() string {
 			for _, saved := range session.List() {
@@ -124,36 +173,167 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) error {
 			return ""
 		},
 		Saved:   func(id string) error { _, err := session.Load(id); return err },
+		List:    savedOnHost,
 		WorkDir: hostWorkDir,
 		Command: func(spec host.Spec) *exec.Cmd {
-			cmd := exec.Command(exe, "host", "conversation",
+			cmd := exec.Command(program, "host", "conversation",
 				"--id", spec.ID, "--socket", spec.Socket, "--device", spec.Device.ID, "--device-name", spec.Device.Name,
 				"--resume", spec.Session, "--work-dir", spec.WorkDir, "--persona", spec.Persona, "--text="+strconv.FormatBool(spec.Text), "--idle", flags.idle.String())
 			// Ctrl+C here is for the host, which has them end in order.
-			detach(cmd)
+			service.Detach(cmd)
 			return cmd
 		},
 		On: say.on,
 	})
-	if !flags.noMDNS {
-		disc, err := netapi.StartHostDiscovery(reached, creds.Fingerprint, name)
-		if err != nil {
-			fmt.Fprintf(out, "  Not advertised on the local network: %v\n", err)
+	place := &hostPlace{process: process, server: server, listener: listeners[0], fingerprint: creds.Fingerprint, name: name, quiet: flags.noMDNS}
+	defer place.leave()
+	if err := place.take(listeners[0]); err != nil {
+		fmt.Fprintf(out, "  Not advertised on the local network: %v\n", err)
+	}
+	if flags.bind == "" {
+		go place.follow(ctx, flags.port)
+	}
+	if err := process.Serve(ctx); err != nil {
+		for _, l := range listeners {
+			_ = l.Close()
 		}
-		defer disc.Stop()
+		return program, err
 	}
 	fmt.Fprintf(out, "\n  %s\n", titleStyle.Render("Obey Voice host: "+name))
-	go say.codes(ctx)
-	if stdinIsTerminal() {
+	if !flags.background {
+		go say.codes(ctx)
+	}
+	if !flags.background && stdinIsTerminal() {
 		go func() {
 			for lines := bufio.NewScanner(os.Stdin); lines.Scan(); {
 				say.newCode()
 			}
 		}()
 	}
+	if flags.background {
+		go process.CheckModels(ctx, config.ModelsDir())
+	}
+	go process.KeepAwake(ctx)
+	told := false
+	go process.Watch(ctx, func() {
+		switch {
+		case flags.background && server.RefuseIfIdle():
+			cancel(errUpdated)
+		case !flags.background && !told:
+			told = true
+			say.line("Obey Voice was updated. Start this again to use the new version.")
+		}
+	})
 	err = server.Serve(ctx, listeners...)
+	if errors.Is(context.Cause(ctx), errUpdated) {
+		say.line("Restarting: Obey Voice was updated.")
+		return program, errUpdated
+	}
 	say.line("Stopped. Every conversation was ended and saved.")
+	return program, err
+}
+
+func hostBinds(addresses []string, port int) []string {
+	binds := make([]string, len(addresses))
+	for i, address := range addresses {
+		binds[i] = net.JoinHostPort(strings.Trim(address, "[]"), strconv.Itoa(port))
+	}
+	return binds
+}
+
+// savedOnHost is what a device can resume.
+func savedOnHost() []host.Saved {
+	var out []host.Saved
+	for _, s := range session.List() {
+		if len(s.Turns) > 0 {
+			title := cmp.Or(strings.Join(strings.Fields(s.Summary), " "), "Untitled conversation")
+			out = append(out, host.Saved{ID: s.ID, Title: title, Persona: s.SelectedPersonaDisplayName, Turns: len(s.Turns), Updated: s.UpdatedAt})
+		}
+	}
+	return out
+}
+
+// hostPlace is where on the network the host is.
+type hostPlace struct {
+	process     *hostctl.Process
+	server      *host.Server
+	fingerprint string
+	name        string
+	quiet       bool // not advertised
+
+	mu       sync.Mutex
+	listener net.Listener
+	found    *netapi.Discovery
+	left     bool
+}
+
+// take has devices use this listener's address.
+func (p *hostPlace) take(listener net.Listener) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.listener = listener
+	at := reachedAt(listener.Addr())
+	host, _, _ := net.SplitHostPort(at)
+	p.process.SetAddress(shortAddress(at), net.ParseIP(host).IsLoopback())
+	p.found.Stop()
+	p.found = nil
+	if p.quiet || p.left {
+		return nil
+	}
+	var err error
+	p.found, err = netapi.StartHostDiscovery(at, p.fingerprint, p.name)
 	return err
+}
+
+func (p *hostPlace) leave() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.left = true
+	p.found.Stop()
+	p.found = nil
+}
+
+// followEvery is how often the host checks that it still has its address.
+const followEvery = 3 * time.Second
+
+// follow moves the host when this computer's address changes. At login there
+// is often no network yet, and a laptop is taken from one to another.
+func (p *hostPlace) follow(ctx context.Context, port int) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(followEvery):
+		}
+		at := p.listener.Addr().(*net.TCPAddr).IP
+		now := net.ParseIP(defaultServeBind())
+		// Another address turning up beside the one in use is no reason to
+		// move, and having none is no reason to give it up.
+		if now.Equal(at) || now.IsLoopback() || (!at.IsLoopback() && ownAddress(at)) {
+			continue
+		}
+		next, err := netapi.Listen(hostBinds([]string{now.String()}, port), false)
+		if err != nil {
+			continue
+		}
+		if at.IsLoopback() {
+			// Programs on this computer keep using that one.
+			p.server.Add(next[0])
+		} else {
+			p.server.Swap(p.listener, next[0])
+		}
+		if err := p.take(next[0]); err != nil {
+			fmt.Fprintln(os.Stderr, "obey-voice: not advertised on the local network:", err)
+		}
+	}
+}
+
+func ownAddress(ip net.IP) bool {
+	addrs, err := net.InterfaceAddrs()
+	return err != nil || slices.ContainsFunc(addrs, func(a net.Addr) bool {
+		own, ok := a.(*net.IPNet)
+		return ok && own.IP.Equal(ip)
+	})
 }
 
 // reachedAt is the address a device uses for a listener. One that takes every
@@ -184,9 +364,7 @@ func hostWorkDir(dir string) error {
 
 // hostTalk is what the host prints for the person at it.
 type hostTalk struct {
-	creds   *netapi.Credentials
-	address string
-	again   chan struct{}
+	process *hostctl.Process
 
 	mu  sync.Mutex
 	out io.Writer
@@ -199,9 +377,8 @@ func (t *hostTalk) line(format string, args ...any) {
 }
 
 func (t *hostTalk) newCode() {
-	select {
-	case t.again <- struct{}{}:
-	default:
+	if _, err := t.process.Code(true); err != nil {
+		t.line("No pairing code: %v", err)
 	}
 }
 
@@ -210,7 +387,7 @@ func (t *hostTalk) on(e host.Event) {
 	switch e.What {
 	case host.Paired:
 		t.line("%s is paired. To let it use this computer, commands included:\n\n    %s\n", e.Device.Name, keyStyle.Render(program+" host devices grant "+e.Device.ID))
-		t.newCode()
+		t.process.Used()
 	case host.Opened:
 		t.line("%s opened a conversation.", e.Device.Name)
 	case host.Closed:
@@ -220,31 +397,31 @@ func (t *hostTalk) on(e host.Event) {
 	}
 }
 
-// codes prints a pairing code, and another when that one is used or asked for.
+// codes prints a pairing code, and another when that one is used or replaced,
+// or the address has changed. A host in the background prints none: what it
+// prints goes to a log.
 func (t *hostTalk) codes(ctx context.Context) {
+	var shown string
+	expires := time.NewTimer(0)
+	defer expires.Stop()
 	for {
-		pairing, err := t.creds.RefreshPairingCode()
+		code, err := t.process.Code(false)
 		if err != nil {
 			t.line("No pairing code: %v", err)
 			return
 		}
-		code, err := host.JoinCode(pairing.Code, t.creds.Fingerprint)
-		if err != nil {
-			t.line("No pairing code: %v", err)
-			return
+		if code.Command != shown {
+			shown = code.Command
+			t.line("To pair a device, run this on it:\n\n    %s\n\n  %s\n",
+				keyStyle.Render(code.Command), dimStyle.Render("It works once, for ten minutes. Enter prints a new one."))
+			expires.Reset(time.Until(code.Expires))
 		}
-		t.line("To pair a device, run this on it:\n\n    %s\n\n  %s\n",
-			keyStyle.Render(config.CurrentProduct().Command+" connect "+t.address+" --code "+code),
-			dimStyle.Render("It works once, for ten minutes. Enter prints a new one."))
-		expires := time.NewTimer(time.Until(pairing.ExpiresAt))
 	wait:
 		for {
 			select {
 			case <-ctx.Done():
-				expires.Stop()
 				return
-			case <-t.again:
-				expires.Stop()
+			case <-t.process.Changed():
 				break wait
 			case <-expires.C:
 				t.line("%s", dimStyle.Render("The pairing code has expired. Enter prints a new one."))
@@ -254,14 +431,26 @@ func (t *hostTalk) codes(ctx context.Context) {
 }
 
 func newHostDevicesCmd() *cobra.Command {
+	var asJSON bool
 	list := func(cmd *cobra.Command, _ []string) error {
+		if asJSON {
+			control, err := hostControl()
+			if err != nil {
+				return err
+			}
+			status, err := control.Status(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return writeJSON(cmd, status.Devices)
+		}
 		devices, err := netapi.PairedDevices(hostDir())
 		if err != nil {
 			return err
 		}
 		out := cmd.OutOrStdout()
 		if len(devices) == 0 {
-			fmt.Fprintln(out, "No paired devices. `obey-voice host` prints the command that pairs one.")
+			fmt.Fprintln(out, "No paired devices. `obey-voice host code` prints the command that pairs one.")
 			return nil
 		}
 		netapi.SortDevices(devices)
@@ -277,6 +466,7 @@ func newHostDevicesCmd() *cobra.Command {
 	devices := &cobra.Command{
 		Use: "devices", Short: "See, allow and remove the devices paired with this computer", Args: cobra.NoArgs, RunE: list,
 	}
+	devices.PersistentFlags().BoolVar(&asJSON, "json", false, "Print it as JSON, for a program")
 	devices.AddCommand(&cobra.Command{Use: "list", Short: "Paired devices, and which are allowed", Args: cobra.NoArgs, RunE: list})
 	change := func(use, short, done string, do func(dir, id string) error) {
 		devices.AddCommand(&cobra.Command{
