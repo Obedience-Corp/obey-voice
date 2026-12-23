@@ -282,15 +282,16 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 		if m.confirmDeleteID != "" {
 			return m.updateDeleteConfirm(msg)
 		}
+		key := strings.ToLower(msg.String()) // caps lock must not turn the shortcuts off
 		// A sample belongs to the highlighted row, not the next screen or row.
-		switch msg.String() {
+		switch key {
 		case "up", "k", "down", "j", "enter", "n", "c", "e", "m", "d", "delete", "x", "esc", "q":
 			if m.preview.previewing != "" {
 				m.preview.cancel()
 				m.message = "Preview stopped"
 			}
 		}
-		switch msg.String() {
+		switch key {
 		case "p":
 			return m, m.previewSelectedPersona()
 		case "up", "k":

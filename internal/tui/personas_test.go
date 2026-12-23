@@ -297,6 +297,23 @@ func TestPersonasCreateSeedsStarterNotFullDefault(t *testing.T) {
 	}
 }
 
+func TestPersonasShortcutsWorkWithCapsLock(t *testing.T) {
+	config.SetConfigDirForTest(t, t.TempDir())
+	for key, want := range map[rune]string{'E': "edit", 'M': "edit", 'N': "create"} {
+		m := newPersonas(&config.Config{})
+		m.listPersonas = func() ([]*persona.Profile, error) {
+			return []*persona.Profile{{ID: "samantha", DisplayName: "Samantha"}}, nil
+		}
+		m.loadPromptForProfile = func(*persona.Profile) (string, error) { return "You are {agent_name}.", nil }
+		m.reload()
+		m.cursor = 0
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+		if m.formMode != want {
+			t.Errorf("%c opened %q, want %q", key, m.formMode, want)
+		}
+	}
+}
+
 func TestPersonasEditFallbackInjectsNothing(t *testing.T) {
 	// Supersedes TestPersonasEditFallbackKeepsFullDefault: that test asserted a
 	// failed load seeds the full built-in identity, which is exactly the silent
