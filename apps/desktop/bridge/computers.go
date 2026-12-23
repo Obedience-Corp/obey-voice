@@ -79,8 +79,10 @@ func (e *endings) pace(computer string) (every, slow time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, one := range e.all {
-		if one.computer == computer && time.Since(one.at) < 5*time.Second {
-			return lookEvery / 8, lookSlow / 5
+		// Not for long: a computer takes 30 requests in ten seconds from one
+		// address, and each look is two.
+		if one.computer == computer && time.Since(one.at) < 1500*time.Millisecond {
+			return 400 * time.Millisecond, 300 * time.Millisecond
 		}
 	}
 	return lookEvery, lookSlow
