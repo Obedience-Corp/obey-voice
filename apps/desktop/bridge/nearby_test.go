@@ -94,6 +94,7 @@ func TestAComputerIsFoundAskedAndUsed(t *testing.T) {
 func TestADisconnectedWindowWaitsForThePersonToGoBack(t *testing.T) {
 	a, there, id := paired(t)
 	a.must("away_start", map[string]any{"computer_id": id, "text_only": true})
+	a.event("away", func(data any) bool { return data.(map[string]any)["reconnecting"] == false })
 	a.must("text", map[string]any{"text": "hello there"})
 	a.state(says("You said hello there"))
 	devices, err := netapi.PairedDevices(there.creds.Dir)
@@ -111,6 +112,12 @@ func TestADisconnectedWindowWaitsForThePersonToGoBack(t *testing.T) {
 	if len(open) != 1 || open[0].Links != 0 {
 		t.Fatalf("it came back by itself, or ended: %+v", open)
 	}
+	a.must("computers_watch", nil)
+	a.must("computers_watch", map[string]any{"enabled": true})
+	a.event("computers", func(data any) bool { // it is offered to go back to
+		listed := data.(map[string]any)["computers"].([]any)[0].(map[string]any)["open"].([]any)
+		return len(listed) == 1 && listed[0].(map[string]any)["id"] == open[0].ID
+	})
 	a.must("away_start", map[string]any{"computer_id": id, "conversation": open[0].ID, "text_only": true})
 	a.state(says("You said hello there"))
 }
