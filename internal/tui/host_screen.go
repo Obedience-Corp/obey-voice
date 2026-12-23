@@ -293,7 +293,7 @@ func (m hostModel) rows() []setupRow {
 		value, mark = m.busy, warningStyle
 	}
 	toggle := setupRow{key: hostRowOn, label: "Let my other devices connect", value: value, mark: mark,
-		hint: "Goes on after you close this app, until you turn it off. Only devices you allow can do anything."}
+		hint: "Goes on after you close this app, until you turn it off. Devices can connect only while this computer is awake. Only those you allow can do anything."}
 	rows = append(rows, setupRow{}, toggle)
 	if m.turningOff {
 		rows = append(rows,

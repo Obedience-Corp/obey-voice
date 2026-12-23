@@ -415,7 +415,7 @@ func explain(err error, name string) error {
 	case errors.Is(err, host.ErrOtherComputer):
 		return say(OtherComputer, "A different computer answered at that address, so nothing was sent to it. Check the address and the code")
 	}
-	return say(Unreachable, "%s did not answer. Check that it is on, that other devices may connect to it, and that both are on the same network", name)
+	return say(Unreachable, "%s did not answer. It may be asleep or off. Check that it is awake, that other devices may connect to it, and that both are on the same network", name)
 }
 
 func sentence(text string) string {

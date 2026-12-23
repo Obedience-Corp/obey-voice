@@ -95,12 +95,15 @@ type ran struct {
 // through what it returns.
 func windowed(t *testing.T, chat *heard, net *network) (*screen, io.Writer, <-chan ran) {
 	t.Helper()
+	return windowedIn(t, t.Context(), chat, net)
+}
+
+func windowedIn(t *testing.T, ctx context.Context, chat *heard, net *network) (*screen, io.Writer, <-chan ran) {
+	t.Helper()
 	keys, typing := io.Pipe()
 	t.Cleanup(func() { _ = typing.Close() })
 	drawn := &screen{}
 	done := make(chan ran, 1)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	go func() {
 		closed, err := Window{Elsewhere: "desk", Dial: net.dial}.Run(ctx, tea.WithInput(keys), tea.WithOutput(drawn), sized(90, 24))
 		done <- ran{closed, err}
