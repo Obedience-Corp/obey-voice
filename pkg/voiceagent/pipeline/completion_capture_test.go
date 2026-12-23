@@ -123,6 +123,21 @@ func receiveCapture[T any](t *testing.T, name string, ch <-chan T) T {
 	}
 }
 
+// waitForCaptureSession returns once the pipeline can pause its capture, which
+// is a moment after the session is bound.
+func waitForCaptureSession(t *testing.T, p *Pipeline) {
+	t.Helper()
+	for deadline := time.Now().Add(captureTestWait); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		p.captureMu.Lock()
+		adopted := p.captureSession != nil
+		p.captureMu.Unlock()
+		if adopted {
+			return
+		}
+	}
+	t.Fatal("timed out waiting for the capture session")
+}
+
 func TestRunTurnReusesYieldedCaptureAndRetainsFinalTranscript(t *testing.T) {
 	p, coordinator, scope := newCompletionLeasePipeline(t, true)
 	brain := &fakeBrain{chunks: []string{"acknowledged"}}
@@ -158,6 +173,7 @@ func TestRunTurnReusesYieldedCaptureAndRetainsFinalTranscript(t *testing.T) {
 	receiveCapture(t, "capture start", session.started)
 	close(session.startRelease)
 	receiveCapture(t, "capture binding", session.bound)
+	waitForCaptureSession(t, p)
 
 	pauseDone := make(chan error, 1)
 	go func() {
