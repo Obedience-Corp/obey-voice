@@ -1,5 +1,6 @@
 mod app;
 mod backend;
+mod devices;
 mod diagnostics;
 mod model;
 mod persona_audio;

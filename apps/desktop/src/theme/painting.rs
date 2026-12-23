@@ -115,7 +115,7 @@ pub fn nav(ui: &mut egui::Ui, screen: Screen, selected: bool) -> egui::Response 
     p.text(
         r.left_center() + egui::vec2(45., 0.),
         egui::Align2::LEFT_CENTER,
-        screen.title(),
+        screen.nav_title(),
         FontId::proportional(14.),
         if selected { c.ink } else { c.muted },
     );
@@ -156,7 +156,16 @@ fn icon(p: &egui::Painter, c: Pos2, screen: Screen, color: Color32) {
                 line(d * 7., d * 10.);
             }
         }
-        Screen::Remote => {
+        Screen::Computers => {
+            p.rect_stroke(
+                Rect::from_center_size(c - egui::vec2(0., 2.), egui::vec2(18., 12.)),
+                2,
+                s,
+                egui::StrokeKind::Inside,
+            );
+            line(egui::vec2(-5., 8.), egui::vec2(5., 8.));
+        }
+        Screen::Host | Screen::Remote => {
             p.rect_stroke(
                 Rect::from_center_size(c, egui::vec2(11., 18.)),
                 3,

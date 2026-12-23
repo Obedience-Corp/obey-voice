@@ -28,7 +28,10 @@ impl VoiceApp {
                     ui.close();
                     return;
                 }
-                let personas = self.personas.clone();
+                let personas = match &self.away {
+                    Some(away) => away.personas.clone(),
+                    None => self.personas.clone(),
+                };
                 let mut selected = ui
                     .data(|data| data.get_temp::<Vec<String>>(draft_id))
                     .unwrap_or_else(|| {

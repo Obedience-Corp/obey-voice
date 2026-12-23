@@ -1,10 +1,13 @@
 //! Screen routing and shared controls. Each workflow owns its rendering module.
 mod audio_output;
+mod away;
 mod chat;
 mod chat_content;
+mod computers;
 mod diagnostics;
 mod dialogs;
 mod home;
+mod host;
 mod library;
 mod meeting;
 mod persona_audio;
@@ -23,12 +26,42 @@ use crate::app::VoiceApp;
 use crate::model::Screen;
 use crate::theme::muted;
 use eframe::egui;
-use eframe::egui::RichText;
+use eframe::egui::{Color32, RichText};
 
 fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     crate::theme::glass(ui.visuals().dark_mode).show(ui, |ui| {
         ui.set_width(ui.available_width());
         add(ui);
+    });
+}
+/// Text for reading once: how something works, or what it is doing.
+fn say(ui: &mut egui::Ui, text: &str) {
+    ui.label(RichText::new(text).color(muted(ui)));
+}
+fn danger(ui: &mut egui::Ui, text: &str) {
+    ui.colored_label(
+        if ui.visuals().dark_mode {
+            Color32::from_rgb(255, 138, 146)
+        } else {
+            Color32::from_rgb(177, 57, 73)
+        },
+        text,
+    );
+}
+fn good(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(98, 206, 170)
+    } else {
+        Color32::from_rgb(20, 118, 88)
+    }
+}
+/// A name someone chose, however long it is. All of it shows on hover.
+fn one_line(ui: &mut egui::Ui, text: RichText, width: f32) {
+    let whole = text.text().to_owned();
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        ui.add(egui::Label::new(text).truncate())
+            .on_hover_text(whole);
     });
 }
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
@@ -68,6 +101,8 @@ impl VoiceApp {
             Screen::Settings => self.settings(ui),
             Screen::Library => self.library_screen(ui),
             Screen::Audiobook => self.audiobook(ui),
+            Screen::Host => self.host_screen(ui),
+            Screen::Computers => self.computers_screen(ui),
             Screen::Remote => self.remote_screen(ui),
             Screen::Meeting => self.meeting(ui),
         }

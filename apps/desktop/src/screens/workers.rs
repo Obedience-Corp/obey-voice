@@ -8,7 +8,11 @@ use serde_json::{Value, json};
 
 impl VoiceApp {
     pub(super) fn workers(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing("Worker models, limits, and spending policy", |ui| {
+        let there = self.away_name().map(str::to_owned);
+        if let Some(name) = &there {
+            ui.label(format!("Background tasks of the conversation on {name}. Which models they use, and their limits, are set at {name}."));
+        } else {
+            ui.collapsing("Worker models, limits, and spending policy", |ui| {
             ui.label("Assignments and limits apply through the shared Obey Voice policy. Saving checks for concurrent edits.");
             egui::ScrollArea::vertical().id_salt("worker_policy").max_height(360.).show(ui, |ui| {
                 edit_policy(ui, "Workers", &mut self.worker_config);
@@ -20,6 +24,7 @@ impl VoiceApp {
                 if ui.button("Reload policy").clicked() { self.request("worker_config_get", json!({}), Purpose::WorkerConfig); }
             });
         });
+        }
         if !self.active {
             ui.label("Worker controls become available inside a conversation. Configure workers in Settings.");
             if ui.button("Open settings").clicked() {
@@ -30,7 +35,13 @@ impl VoiceApp {
         let mut enabled = self.state.workers_enabled;
         ui.horizontal(|ui| {
             if ui
-                .checkbox(&mut enabled, "Allow new background workers")
+                .checkbox(
+                    &mut enabled,
+                    match &there {
+                        Some(name) => format!("Allow new background workers on {name}"),
+                        None => "Allow new background workers".into(),
+                    },
+                )
                 .changed()
             {
                 self.action("workers_enabled", "", enabled);

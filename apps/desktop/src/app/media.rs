@@ -18,6 +18,8 @@ pub struct Attachment {
     pub width: u32,
     pub height: u32,
     pub frames: usize,
+    /// Why a picture of another computer could not be brought here.
+    pub problem: String,
 }
 pub(super) enum Loaded {
     Preview(String, Result<Vec<(egui::ColorImage, Duration)>, String>),

@@ -49,6 +49,20 @@ obey-voice connect desk --persona nova       # Start with this persona
 obey-voice connect desk --text               # Type only
 ```
 
+## In the desktop app
+
+The [desktop app](../apps/desktop/README.md) does all of this without a command.
+**Use on another device** turns it on, shows the address and code, and lists
+every device to allow or remove. It goes on after the app closes. **Other
+computers** pairs with a computer and opens its conversations in the app's own
+Conversation screen. There, **Leave** is closing the window and **End and save**
+is quitting, in the table below. Both apps and the commands share one list of
+devices and one of computers.
+
+A host that runs in the background does not see API keys that are set only in a
+terminal. Save the key in Settings on that computer, or sign in to the provider's
+own program there.
+
 ## Leaving and coming back
 
 | What happens | The conversation |

@@ -111,9 +111,13 @@ just dist verify
 - **Workers:** inspect/cancel tasks, control delivery, enable workers, and edit tier assignments, limits, and spending policy with revision checks.
 - **Meeting:** record, pause, resume, annotate, bookmark, stop, review history, and file notes to a destination.
 - **Library / Create audiobook:** select a Calibre book or an input file, choose narration options, and monitor or cancel rendering.
-- **Use on another device:** run the existing remote server on Wi-Fi or Tailscale and display the address/pairing code. Leaving this screen stops sharing.
+- **Use on another device:** let your other computers use Obey Voice on this one. Turn it on, enter the address and code on the other computer, and allow it here. It stays on after the app closes; **Start when I log in** keeps it on after a restart. Phones and browsers without Obey Voice have a separate web page, opened from here, which stops when you leave its screen.
+- **Other computers:** use Obey Voice on another computer from this window, with the microphone and speaker you are at. Start a conversation there, go back to one you left, or open a saved one.
 
-Managers retain the active conversation and pause voice admission. Leaving conversation/managers for another workflow saves and closes the chat. The launcher never opens the microphone. Model downloads and provider requirements follow the engine's existing configuration.
+Managers retain the active conversation and pause voice admission. Leaving conversation/managers for another workflow saves and closes the chat. The launcher never opens the microphone.
+
+A conversation on another computer opens in the same Conversation screen. Its title says which computer it is on, and **Reconnecting** while the network is gone. **Leave** keeps it open there for ten minutes, as closing the app or going to Home does; **End and save** ends it. Personas and Workers show that computer's. Settings and Use on another device are always about the computer you are at. See [Obey Voice on another computer](../../docs/host.md).
+ Model downloads and provider requirements follow the engine's existing configuration.
 
 ## Architecture
 

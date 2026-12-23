@@ -14,18 +14,26 @@ impl VoiceApp {
                 ui.spinner();
                 ui.label(&self.status);
             });
-            ui.label("Models load when you start a conversation.");
+            if self.away.is_some() {
+                self.away_opening(ui);
+            } else {
+                ui.label("Models load when you start a conversation.");
+            }
             return;
         }
         if !self.active {
             ui.label("Start or resume a conversation from Home.");
             return;
         }
+        self.away_bar(ui);
         if !self.state.work_dir.is_empty() {
-            ui.label(format!(
-                "Directory: {} ({})",
-                self.state.work_dir, self.state.work_dir_source
-            ))
+            ui.label(match self.away_name() {
+                Some(name) => format!("Folder on {name}: {}", self.state.work_dir),
+                None => format!(
+                    "Directory: {} ({})",
+                    self.state.work_dir, self.state.work_dir_source
+                ),
+            })
             .on_hover_text("This conversation keeps its directory when you switch personas.");
         }
         ui.horizontal_wrapped(|ui| {
@@ -51,7 +59,15 @@ impl VoiceApp {
             ui.selectable_value(&mut self.activity, true, "Activity");
             ui.checkbox(&mut self.show_think, "Show thinking");
         });
+        let record = match self.away_name() {
+            Some(name) => format!("Record on {name}"),
+            None => "Record talk".into(),
+        };
+        let reachable = self.reachable();
         ui.horizontal_wrapped(|ui| {
+            if !reachable {
+                ui.disable();
+            }
             let mic = if self.state.mic {
                 "Pause microphone"
             } else {
@@ -84,7 +100,7 @@ impl VoiceApp {
             if ui
                 .button(
                     if self.state.recording == "off" || self.state.recording.is_empty() {
-                        "Record talk"
+                        &record
                     } else {
                         "Stop recording"
                     },
@@ -283,7 +299,11 @@ impl VoiceApp {
             ui.horizontal_wrapped(|ui| {
                 for command in [
                     "/help",
-                    "/settings",
+                    if self.away.is_none() {
+                        "/settings"
+                    } else {
+                        "/session"
+                    },
                     "/personas",
                     "/workers",
                     "/work",
@@ -292,7 +312,11 @@ impl VoiceApp {
                     "/speakers",
                     "/compact",
                     "/copy",
-                    "/menu",
+                    if self.away.is_none() {
+                        "/menu"
+                    } else {
+                        "/timers"
+                    },
                 ] {
                     if command.starts_with(&self.composer) && ui.small_button(command).clicked() {
                         self.composer = command.into();
@@ -327,7 +351,7 @@ impl VoiceApp {
         );
         ui.horizontal(|ui| {
             let talk = ui.add_enabled(
-                self.state.voice_available,
+                self.state.voice_available && reachable,
                 egui::Button::new(if self.talk_held {
                     "Release to send"
                 } else {
@@ -352,6 +376,7 @@ impl VoiceApp {
                 if ui
                     .add_enabled(
                         (!self.composer.trim().is_empty() || !self.state.attachments.is_empty())
+                            && reachable
                             && self.media.jobs == 0
                             && !self.state.attachment_busy
                             && self.media.submitted.is_none(),

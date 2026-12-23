@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"sync"
+	"time"
+
+	engine "github.com/Obedience-Corp/obey-voice/cmd/obey-voice/cmd"
+	"github.com/Obedience-Corp/obey-voice/internal/connect"
+	hosts "github.com/Obedience-Corp/obey-voice/internal/host"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+)
+
+// The other computers this one can use. internal/connect does all of it.
+
+// computerView is one of them as the screen lists it.
+type computerView struct {
+	connect.Computer
+	// State is "looking" until it has answered, "ready" when it lets this
+	// device in, and otherwise a connect.Kind, with Message for the person.
+	State   string      `json:"state"`
+	Message string      `json:"message,omitempty"`
+	Open    []openView  `json:"open"`
+	Saved   []savedView `json:"saved"`
+}
+
+type openView struct {
+	hosts.Conversation
+	Started int64 `json:"started"`
+}
+
+type savedView struct {
+	hosts.Saved
+	Updated int64 `json:"updated"`
+}
+
+type computersView struct {
+	DeviceName string         `json:"device_name"`
+	Computers  []computerView `json:"computers"`
+	// EchoRemoval is this computer's setting that interrupting by voice needs.
+	EchoRemoval bool   `json:"echo_removal"`
+	Error       string `json:"error,omitempty"`
+}
+
+func viewComputer(c connect.Computer, there connect.There, err error) computerView {
+	v := computerView{Computer: c, State: "ready", Open: []openView{}, Saved: []savedView{}}
+	if err != nil {
+		v.State, v.Message = string(connect.Unreachable), err.Error()
+		if why, ok := errors.AsType[*connect.Error](err); ok {
+			v.State = string(why.Kind)
+		}
+		return v
+	}
+	for _, c := range there.Open {
+		v.Open = append(v.Open, openView{c, c.Started.Unix()})
+	}
+	for _, s := range there.Saved {
+		v.Saved = append(v.Saved, savedView{s, s.Updated.Unix()})
+	}
+	return v
+}
+
+const (
+	// listEvery is how soon a computer that the terminal app paired with, or
+	// forgot, is noticed, and lookEvery how often each is asked what it has.
+	listEvery = time.Second
+	lookEvery = 2 * time.Second
+)
+
+// watchComputers tells what there is now and each time it changes, until ctx
+// ends. Each computer is asked by itself: one that is off holds up no other.
+func watchComputers(ctx context.Context, computers *connect.Computers, tell func(computersView)) {
+	type looked struct {
+		id    string
+		there connect.There
+		err   error
+	}
+	answers := make(chan looked)
+	looking := map[string]context.CancelFunc{}
+	views := map[string]computerView{}
+	var asking sync.WaitGroup
+	defer asking.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ask := func(ctx context.Context, id string) {
+		for {
+			there, err := computers.Look(ctx, id)
+			select {
+			case answers <- looked{id, there, err}:
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case <-time.After(lookEvery):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+	var told *computersView
+	for {
+		known, err := computers.List()
+		now := computersView{DeviceName: computers.DeviceName(), Computers: []computerView{}}
+		if err != nil {
+			now.Error = err.Error()
+		}
+		if cfg, err := config.LoadWithoutHooks(); err == nil {
+			now.EchoRemoval = config.VoiceFrontendOf(cfg) != config.VoiceFrontendOff
+		}
+		here := map[string]bool{}
+		for _, c := range known {
+			here[c.ID] = true
+			if looking[c.ID] == nil {
+				each, stop := context.WithCancel(ctx)
+				looking[c.ID] = stop
+				views[c.ID] = computerView{State: "looking", Open: []openView{}, Saved: []savedView{}}
+				asking.Go(func() { ask(each, c.ID) })
+			}
+			view := views[c.ID]
+			view.Computer = c
+			now.Computers = append(now.Computers, view)
+		}
+		if err == nil {
+			for id, stop := range looking {
+				if !here[id] {
+					stop()
+					delete(looking, id)
+					delete(views, id)
+				}
+			}
+		}
+		if told == nil || !reflect.DeepEqual(*told, now) {
+			tell(now)
+			told = &now
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(listEvery):
+		case a := <-answers:
+			if looking[a.id] != nil {
+				views[a.id] = viewComputer(connect.Computer{}, a.there, a.err)
+			}
+		}
+	}
+}
+
+// elsewhere answers the computer_ requests. handled is false for any other.
+func (h *host) elsewhere(ctx context.Context, r request, o *output) (handled bool) {
+	if h.computers == nil {
+		h.computers = engine.OtherComputers()
+	}
+	computers := h.computers
+	switch r.Method {
+	case "computers_watch":
+		h.computersWatch.stop()
+		if r.Enabled {
+			h.computersWatch.start(ctx, func(ctx context.Context) {
+				watchComputers(ctx, computers, func(v computersView) { o.event("computers", v) })
+			})
+		}
+		o.reply(r, nil, nil)
+	case "computer_pair":
+		h.jobs.run(ctx, o, r, func(ctx context.Context) (any, error) {
+			address, code := connect.ParsePairing(r.Address + " " + r.Code)
+			if code == "" {
+				code = strings.TrimSpace(r.Code)
+			}
+			switch {
+			case address == "":
+				return nil, errors.New("Enter the address the other computer shows")
+			case code == "":
+				return nil, errors.New("Enter the code the other computer shows")
+			}
+			name := strings.TrimSpace(r.Text)
+			if name == "" {
+				name = computers.DeviceName()
+			}
+			return computers.Pair(ctx, address, code, name)
+		})
+	case "computer_forget":
+		o.reply(r, nil, computers.Forget(r.ComputerID))
+	default:
+		return false
+	}
+	return true
+}

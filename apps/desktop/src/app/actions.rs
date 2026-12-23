@@ -18,6 +18,10 @@ impl VoiceApp {
         id
     }
     pub fn action(&mut self, method: &str, text: &str, enabled: bool) {
+        if !self.reachable() {
+            self.status = "Not sent: the conversation is not connected".into();
+            return;
+        }
         self.request(
             method,
             json!({"text":text,"enabled":enabled}),
@@ -52,7 +56,16 @@ impl VoiceApp {
         if self.remote.is_some() && target != Screen::Remote {
             self.stop_remote();
         }
-        if self.active {
+        if self.away.is_some() && self.active {
+            if !target.manager() && target != Screen::Chat {
+                // Leaving, not ending: it waits there.
+                self.request("stop", json!({}), Purpose::Leave);
+                self.starting = true;
+                self.status = "Leaving the conversation…".into();
+            } else if target == Screen::Personas {
+                self.load_away_personas();
+            }
+        } else if self.active {
             if self.screen.manager() {
                 self.action("return", "", false);
             }
@@ -81,6 +94,7 @@ impl VoiceApp {
             }
         }
         crate::diagnostics::record("trace", "navigation", json!({"screen":target.title()}));
+        self.watch_devices(self.screen, target);
         self.screen = target;
         self.search.clear();
         match target {
@@ -122,6 +136,10 @@ impl VoiceApp {
         if text.is_empty() && self.state.attachments.is_empty() {
             return;
         }
+        if !self.reachable() {
+            self.status = "Not sent yet: waiting for the connection".into();
+            return;
+        }
         if super::media::image_path_paste(&text) {
             self.action("attachment_paste", &text, false);
             self.composer.clear();
@@ -137,6 +155,10 @@ impl VoiceApp {
         }
         self.composer.clear();
         match text.as_str() {
+            // The engine says what to do instead on another computer.
+            "/settings" | "/menu" | "/back" | "/quit" | "/q" | "/exit" if self.away.is_some() => {
+                self.action("text", &text, false)
+            }
             "/settings" => self.navigate(Screen::Settings),
             "/personas" => self.navigate(Screen::Personas),
             "/workers" => self.navigate(Screen::Workers),

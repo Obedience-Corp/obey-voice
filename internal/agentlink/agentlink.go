@@ -67,7 +67,7 @@ const (
 	EventFrame = "frame" // the chat's drawn screen, a string
 	EventRaw   = "raw"   // bytes for the terminal as they are: pictures, to a window that asked for them
 	EventState = "state" // tui.DesktopState
-	EventLeft  = "left"  // the person at the window asked to leave; Ended, if the conversation is over
+	EventLeft  = "left"  // the person at the window asked to leave; Ended, if the conversation is over, which a watcher is told too
 	EventCopy  = "copy"  // tui.Copied: put this on the window's own clipboard
 	EventBell  = "bell"  // ring the window's terminal
 	EventError = "error" // a string; the request was refused

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/chatmedia"
 )
@@ -110,11 +111,24 @@ func LocalPictures(text string) ([][]byte, error) {
 	if !ok {
 		return nil, nil
 	}
+	for _, path := range paths {
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			return nil, nil
+		}
+	}
+	return PictureFiles(paths)
+}
+
+// PictureFiles reads pictures on this computer, to send them to another.
+func PictureFiles(paths []string) ([][]byte, error) {
 	var pictures [][]byte
 	for _, path := range paths {
 		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, nil
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a file", filepath.Base(path))
 		}
 		if info.Size() > chatmedia.MaxSourceBytes {
 			return nil, fmt.Errorf("the picture is over %d MiB", chatmedia.MaxSourceBytes>>20)

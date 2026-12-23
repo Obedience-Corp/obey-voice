@@ -1,0 +1,206 @@
+//! This computer as the host of other devices, and the other computers it can
+//! use, as the engine reports them. The engine decides everything.
+use crate::model::Persona;
+use serde::Deserialize;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct HostStatus {
+    pub supported: bool,
+    pub on: bool,
+    pub at_login: bool,
+    pub login_supported: bool,
+    pub background: bool,
+    pub name: String,
+    pub address: String,
+    pub local_only: bool,
+    pub updated: bool,
+    pub conversations: usize,
+    pub code: Option<Code>,
+    pub devices: Vec<Device>,
+    pub problem: String,
+    /// API keys that conversations here may lack, for the person to set.
+    pub keys: String,
+    pub error: String,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Code {
+    pub code: String,
+    pub address: String,
+    pub expires: i64,
+    pub command: String,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub allowed: bool,
+    pub connected: bool,
+    pub conversations: usize,
+    pub last_seen: i64,
+}
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(default)]
+pub struct PortInUse {
+    pub port: u16,
+    pub free: u16,
+}
+
+/// Something about to be taken from devices, that is said before it is done.
+#[derive(Clone, PartialEq)]
+pub enum Asking {
+    TurnOff,
+    StopAllowing(String),
+    Remove(String),
+}
+
+/// The screen "Use on another device".
+#[derive(Default)]
+pub struct Hosting {
+    /// None until the engine has said how it is.
+    pub status: Option<HostStatus>,
+    /// The state it is being changed to.
+    pub turning: Option<bool>,
+    pub port_in_use: Option<PortInUse>,
+    pub asking: Option<Asking>,
+    pub adding: bool,
+    pub notice: String,
+}
+
+#[derive(Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Known {
+    #[serde(flatten)]
+    pub computer: Computer,
+    /// looking, ready, or why it cannot be used, which `message` says.
+    pub state: String,
+    pub message: String,
+    pub open: Vec<Open>,
+    pub saved: Vec<Saved>,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Open {
+    pub id: String,
+    pub started: i64,
+    pub links: usize,
+    pub text: bool,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub id: String,
+    pub title: String,
+    pub persona: String,
+    pub turns: usize,
+    pub updated: i64,
+    pub open_on: String,
+    pub yours: bool,
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct KnownList {
+    pub device_name: String,
+    pub computers: Vec<Known>,
+    pub echo_removal: bool,
+    pub error: String,
+}
+
+/// The screen "Connect to another computer".
+#[derive(Default)]
+pub struct Others {
+    pub list: Option<KnownList>,
+    pub address: String,
+    pub code: String,
+    pub device_name: String,
+    pub pairing: Option<u64>,
+    pub pair_error: String,
+    pub forgetting: Option<String>,
+    pub typed_only: bool,
+    pub search: String,
+    pub all_saved: Option<String>,
+    /// How the last conversation ended, and whether that needs attention.
+    pub notice: Option<(String, bool)>,
+}
+
+/// The conversation in the chat screen, when it is on another computer.
+#[derive(Default)]
+pub struct Away {
+    pub computer: Computer,
+    pub request: u64,
+    pub cancelled: bool,
+    pub reconnecting: Option<Instant>,
+    pub sound: bool,
+    pub sound_problem: String,
+    pub personas: Vec<Persona>,
+    pub ending: bool,
+    /// The microphone was paused for a screen about something else.
+    pub mic_paused: bool,
+}
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+pub fn ago(then: i64, now: i64) -> String {
+    let some = |n: i64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
+    match now - then {
+        _ if then <= 0 => "never".into(),
+        ..60 => "just now".into(),
+        s @ 60..3600 => some(s / 60, "minute"),
+        s @ 3600..86400 => some(s / 3600, "hour"),
+        s => some(s / 86400, "day"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn times_are_said_plainly() {
+        let now = 1_000_000_000;
+        for (then, want) in [
+            (0, "never"),
+            (now + 5, "just now"),
+            (now - 59, "just now"),
+            (now - 60, "1 minute ago"),
+            (now - 7200, "2 hours ago"),
+            (now - 86400 * 3, "3 days ago"),
+        ] {
+            assert_eq!(ago(then, now), want);
+        }
+    }
+    #[test]
+    fn what_the_engine_reports_is_read() {
+        let status: HostStatus = serde_json::from_value(serde_json::json!({
+            "supported": true, "on": true, "name": "Studio", "address": "192.0.2.20:7263",
+            "conversations": 1, "since": "2026-01-01T00:00:00Z",
+            "code": {"code": "482913-ABCD-EFGH-JKLM-NPQR", "expires": 5, "address": "a", "command": "c"},
+            "devices": [{"id": "1", "name": "Laptop", "allowed": false, "paired": 4, "last_seen": 5}]
+        }))
+        .unwrap();
+        assert!(status.on && !status.devices[0].allowed);
+        assert_eq!(status.code.unwrap().expires, 5);
+        let list: KnownList = serde_json::from_value(serde_json::json!({
+            "device_name": "Laptop", "echo_removal": true,
+            "computers": [{"id": "9", "name": "Studio", "address": "a", "state": "ready",
+                "open": [{"id": "c", "links": 0, "started": 3, "yours": true}],
+                "saved": [{"id": "s", "title": "Plans", "turns": 4, "updated": 3}]}]
+        }))
+        .unwrap();
+        assert_eq!(list.computers[0].computer.name, "Studio");
+        assert_eq!(list.computers[0].saved[0].turns, 4);
+    }
+}

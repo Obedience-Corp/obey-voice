@@ -144,6 +144,16 @@ func CheckChatCommands(names []string) error {
 	return nil
 }
 
+// ChatCommand is the name of the slash command text would run, with its slash,
+// and "" when text is something to say.
+func ChatCommand(text string) string {
+	command, _, found, _ := parseSlashCommand(text)
+	if !found {
+		return ""
+	}
+	return command.name
+}
+
 func commandToken(value string) string {
 	value = strings.TrimSpace(value)
 	if !strings.HasPrefix(value, "/") || strings.Contains(value, "\n") {

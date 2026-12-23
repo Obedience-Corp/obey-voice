@@ -9,7 +9,9 @@ impl Media {
         let mut removed = Vec::new();
         let response = ui.horizontal_wrapped(|ui| {
             for attachment in refs {
-                if !self.cache.contains_key(&attachment.id) && self.jobs < 4 {
+                // One of another computer has no file here until it has come.
+                let here = !attachment.path.is_empty();
+                if here && !self.cache.contains_key(&attachment.id) && self.jobs < 4 {
                     // Older turns keep an explicit reload action instead of thrashing
                     // all textures when a long transcript exceeds the preview cache.
                     if self.cache.len() >= 12
@@ -44,6 +46,11 @@ impl Media {
                 }
                 ui.vertical(|ui| {
                     ui.label(&attachment.name);
+                    if !attachment.problem.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &attachment.problem);
+                    } else if !here {
+                        ui.spinner();
+                    }
                     if let Some(cached) = self.cache.get(&attachment.id) {
                         if let Some(error) = &cached.error {
                             ui.colored_label(egui::Color32::RED, error);
@@ -96,7 +103,7 @@ impl Media {
                         }
                     }
                     ui.horizontal(|ui| {
-                        if ui.small_button("Open original").clicked() {
+                        if here && ui.small_button("Open original").clicked() {
                             open_original(attachment.path.clone());
                         }
                         if draft && ui.small_button("Remove").clicked() {

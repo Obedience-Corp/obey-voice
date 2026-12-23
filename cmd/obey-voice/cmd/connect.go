@@ -130,11 +130,7 @@ func runConnect(ctx context.Context, out io.Writer, who string) error {
 
 	var sound window.Sound
 	if !connectWant.Text {
-		cfg, err := loadConversationSettings()
-		if err == nil {
-			sound, err = window.NewSound(cfg, connectSoundScript, connectSoundOut)
-		}
-		if err != nil {
+		if sound, err = ConnectSound(connectSoundScript, connectSoundOut); err != nil {
 			return fmt.Errorf("%w. With --text you can type without sound", err)
 		}
 	}

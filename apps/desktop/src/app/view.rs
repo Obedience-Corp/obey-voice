@@ -12,6 +12,7 @@ impl eframe::App for VoiceApp {
         self.poll_media(ctx);
         self.setup_observe();
         self.resident_logic(ctx);
+        self.device_logic(ctx);
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("keep_in_tray", self.resident.enabled.to_string());
@@ -67,31 +68,38 @@ impl eframe::App for VoiceApp {
                 ui.label(RichText::new("WORKSPACE").size(10.).color(muted(ui)));
                 ui.add_space(2.);
                 ui.spacing_mut().item_spacing.y = 3.;
-                for screen in Screen::ALL {
-                    if screen == Screen::Chat && !self.active && !self.starting {
-                        continue;
-                    }
-                    if screen == Screen::Settings {
-                        continue;
-                    }
-                    if screen == Screen::Meeting {
-                        ui.add_space(22.);
-                        ui.label(RichText::new("TOOLS").size(10.).color(muted(ui)));
-                        ui.add_space(5.);
-                    }
-                    let enabled = !self.starting
-                        && self.screen != Screen::Setup
-                        && (!self.meeting_active || screen == Screen::Meeting);
-                    let clicked = ui
-                        .add_enabled_ui(enabled, |ui| {
-                            crate::theme::nav(ui, screen, self.screen == screen)
-                        })
-                        .inner
-                        .clicked();
-                    if clicked {
-                        self.navigate(screen);
-                    }
-                }
+                // A short window scrolls the list, and keeps what is below it.
+                let height = (ui.available_height() - 176.).max(80.);
+                egui::ScrollArea::vertical()
+                    .id_salt("navigation")
+                    .max_height(height)
+                    .show(ui, |ui| {
+                        for screen in Screen::ALL {
+                            if screen == Screen::Chat && !self.active && !self.starting {
+                                continue;
+                            }
+                            if screen == Screen::Settings {
+                                continue;
+                            }
+                            if screen == Screen::Meeting {
+                                ui.add_space(22.);
+                                ui.label(RichText::new("TOOLS").size(10.).color(muted(ui)));
+                                ui.add_space(5.);
+                            }
+                            let enabled = !self.starting
+                                && self.screen != Screen::Setup
+                                && (!self.meeting_active || screen == Screen::Meeting);
+                            let clicked = ui
+                                .add_enabled_ui(enabled, |ui| {
+                                    crate::theme::nav(ui, screen, self.screen == screen)
+                                })
+                                .inner
+                                .clicked();
+                            if clicked {
+                                self.navigate(screen);
+                            }
+                        }
+                    });
                 // Blank space is a drag handle; interactive controls keep normal input.
                 let gap = (ui.available_height() - 160.).max(0.);
                 let (_, drag) = ui.allocate_exact_size(
@@ -180,6 +188,9 @@ impl eframe::App for VoiceApp {
                             if drag.drag_started() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                             }
+                            if self.active || self.starting {
+                                self.away_badge(ui);
+                            }
                             if self.active
                                 && self.screen.manager()
                                 && ui.button("Back to conversation").clicked()
@@ -239,6 +250,9 @@ impl eframe::App for VoiceApp {
                                     );
                                 });
                             });
+                        if self.active {
+                            self.away_note(ui);
+                        }
                         self.render_screen(ui);
                     });
             });

@@ -121,6 +121,22 @@ impl VoiceApp {
                     }
                 });
             });
+            ui.columns(2, |columns| {
+                card(&mut columns[0], |ui| {
+                    ui.strong("Use on another device");
+                    ui.label("Let your other computers use Obey Voice on this one.");
+                    if ui.button("Set up devices").clicked() {
+                        self.navigate(Screen::Host);
+                    }
+                });
+                card(&mut columns[1], |ui| {
+                    ui.strong("Connect to another computer");
+                    ui.label("Use Obey Voice on another of your computers from here.");
+                    if ui.button("Other computers").clicked() {
+                        self.navigate(Screen::Computers);
+                    }
+                });
+            });
         });
     }
     pub(super) fn session_list(&mut self, ui: &mut egui::Ui) {

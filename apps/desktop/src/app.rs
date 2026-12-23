@@ -1,6 +1,9 @@
 //! Application state and initialization; behavior lives in focused child modules.
 mod actions;
 mod demo;
+mod devices;
+#[cfg(test)]
+mod devices_tests;
 mod events;
 pub(crate) mod media;
 mod media_view;
@@ -25,6 +28,10 @@ use std::collections::{HashMap, VecDeque};
 
 pub struct VoiceApp {
     pub media: media::Media,
+    pub hosting: crate::devices::Hosting,
+    pub others: crate::devices::Others,
+    pub away: Option<crate::devices::Away>,
+    pub copied: Option<String>,
     pub resident: crate::tray::Resident,
     pub setup: crate::setup::Setup,
     pub obey_catalog: Value,
@@ -119,6 +126,13 @@ impl VoiceApp {
             || std::env::var_os("OBEY_VOICE_AGENT_DEMO").is_some();
         let mut app = Self {
             media: media::Media::default(),
+            hosting: Default::default(),
+            others: crate::devices::Others {
+                typed_only: std::env::args().any(|a| a == "--text-only"),
+                ..Default::default()
+            },
+            away: None,
+            copied: None,
             resident: crate::tray::Resident::new(
                 ctx.clone(),
                 cc.storage
