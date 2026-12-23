@@ -32,6 +32,7 @@ try {
     Copy-Item "packaging\licenses\onnxruntime-$onnxruntime\LICENSE" "$licenses\onnxruntime-LICENSE"
     Copy-Item "packaging\licenses\onnxruntime-$onnxruntime\ThirdPartyNotices.txt" "$licenses\onnxruntime-ThirdPartyNotices.txt"
     Copy-Item "packaging\licenses\mingw-w64\COPYING.MinGW-w64-runtime.txt" "$licenses\mingw-w64-runtime-COPYING.txt"
+    Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
     $hashes = @{
         "onnxruntime-LICENSE" = "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
         "onnxruntime-ThirdPartyNotices.txt" = "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"
