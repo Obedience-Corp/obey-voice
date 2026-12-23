@@ -91,7 +91,7 @@ func (w *windowProcess) Run() error {
 	defer cancel()
 	// The app hears no signals while another program has the terminal.
 	ended := make(chan os.Signal, 1)
-	signal.Notify(ended, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(ended, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(ended)
 	stopped := make(chan bool, 1)
 	go func() {

@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -64,13 +66,15 @@ func Attach(ctx context.Context, slug string, options ...tea.ProgramOption) (end
 // connection is made before anything is drawn, and failing to make it is an
 // error.
 func (w Window) Run(ctx context.Context, options ...tea.ProgramOption) (Closed, error) {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	conn, err := w.Dial(ctx)
 	if err != nil {
 		return Closed{}, err
 	}
-	options = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithReportFocus(), tea.WithContext(ctx)}, options...)
+	options = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithReportFocus(), tea.WithContext(ctx),
+		// Bubble Tea's own never returns when ctx ends at the same moment.
+		tea.WithoutSignalHandler()}, options...)
 	p := tea.NewProgram(window{elsewhere: w.Elsewhere, link: newLink(ctx, conn)}, options...)
 	go w.follow(ctx, conn, p)
 	final, runErr := p.Run()
