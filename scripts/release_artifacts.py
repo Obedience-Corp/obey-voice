@@ -19,8 +19,8 @@ import zipfile
 
 HOMEBREW_PLATFORMS = ("linux-amd64", "macos-arm64")
 PLATFORMS = (*HOMEBREW_PLATFORMS, "windows-amd64")
-# STATUS_DLL_NOT_FOUND: Windows reports a missing DLL only through the exit code.
-WINDOWS_DLL_NOT_FOUND = 0xC0000135
+# STATUS_INVALID_IMAGE_NOT_MZ: Windows reports a DLL it cannot load only through the exit code.
+WINDOWS_DAMAGED_DLL = 0xC000012F
 RELEASE_TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?\Z")
 
 
@@ -195,14 +195,14 @@ def smoke_environment(scratch, platform):
         # PATH is part of the DLL search, so keep the builder's compiler out of it.
         env.update(USERPROFILE=scratch, PATH=os.path.join(os.environ["SYSTEMROOT"], "System32"))
         import ctypes
-        # SEM_FAILCRITICALERRORS, inherited by the program: no dialog for a missing DLL.
+        # SEM_FAILCRITICALERRORS, inherited by the program: no dialog for a damaged DLL.
         ctypes.windll.kernel32.SetErrorMode(0x0001)
     return env
 
 
-def names_missing_library(result, library, platform):
+def reports_broken_library(result, library, platform):
     if platform == "windows-amd64":
-        return result.returncode & 0xFFFFFFFF == WINDOWS_DLL_NOT_FOUND
+        return result.returncode & 0xFFFFFFFF == WINDOWS_DAMAGED_DLL
     return result.returncode != 0 and library.encode() in result.stderr
 
 
@@ -223,13 +223,17 @@ def smoke(archive, value, platform):
             library = root / name
             hidden = library.with_suffix(".missing")
             library.rename(hidden)
+            if platform == "windows-amd64":
+                # Windows has its own onnxruntime.dll in System32, so with ours gone the
+                # program would load that one. A damaged copy shows ours is tried first.
+                library.write_text("not a DLL")
             try:
-                missing = subprocess.run([program, "--version"], cwd=scratch,
+                broken = subprocess.run([program, "--version"], cwd=scratch,
                                          env=env, capture_output=True, timeout=30)
-                if not names_missing_library(missing, library.name, platform):
-                    raise ValueError(f"expected loader failure without bundled {library.name}; check dependency paths")
+                if not reports_broken_library(broken, library.name, platform):
+                    raise ValueError(f"expected loader failure without a usable bundled {library.name}; check dependency paths")
             finally:
-                hidden.rename(library)
+                hidden.replace(library)
 
 
 def main():

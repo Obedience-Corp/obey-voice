@@ -167,11 +167,11 @@ class ArtifactTests(PayloadFixture):
         with self.assertRaisesRegex(ValueError, "payload checksum mismatch"):
             artifacts.verify(archive, self.tag, "windows-amd64")
 
-    def test_windows_missing_dll_is_told_apart_from_other_failures(self):
-        for code, missing in ((0xC0000135, True), (-1073741515, True), (0, False), (1, False)):
+    def test_windows_damaged_dll_is_told_apart_from_other_failures(self):
+        for code, broken in ((0xC000012F, True), (0xC000012F - 2**32, True), (0, False), (1, False)):
             result = subprocess.CompletedProcess([], code, b"", b"")
-            self.assertEqual(artifacts.names_missing_library(
-                result, "onnxruntime.dll", "windows-amd64"), missing, code)
+            self.assertEqual(artifacts.reports_broken_library(
+                result, "onnxruntime.dll", "windows-amd64"), broken, code)
 
 
 if __name__ == "__main__":
