@@ -1,9 +1,20 @@
 # Public repository CI boundary
 
-Pull requests and `main` pushes run the same six CI jobs on disposable
-GitHub-hosted Ubuntu 24.04 machines. The Linux release job uses that image too;
-macOS releases use GitHub-hosted macOS. No workflow needs a self-hosted runner.
-Job names and existing quality gates are unchanged.
+Pull requests and `main` pushes run CI on disposable GitHub-hosted Linux, Windows
+and macOS machines. Releases use GitHub-hosted machines too. No workflow needs a
+self-hosted runner.
+
+GitHub's macOS machines are scarce, so all macOS checks share one job. On a pull
+request it runs only when `scripts/ci-needs-macos.sh` finds a change that can
+behave differently there: the desktop app, packaging, build scripts, module
+versions, native code, or code that depends on the operating system. Every push to
+`main` runs it, so a macOS failure the filter missed shows up there, before a
+release: `just release` refuses a `main` whose CI has not passed.
+
+`scripts/ci-test-shard.sh` splits the Go race suite over five jobs. The `rest` part
+is every package the others do not name, so a new package needs no change to CI.
+
+Closing or merging a pull request cancels its unfinished CI (`ci-closed.yml`).
 
 CI grants only `contents: read`, does not persist checkout credentials, and does
 not use repository secrets. The released-daemon integration receives the job's
@@ -46,8 +57,7 @@ and [Secure use reference](https://docs.github.com/en/actions/reference/security
 
 ## Verification and rollback
 
-Run `actionlint .github/workflows/ci.yml .github/workflows/release-artifact.yml`
-for workflow validation, then inspect all six checks on the PR. Linux artifact
+Run `actionlint` for workflow validation, then inspect every check on the PR. Linux artifact
 CI exercises the same build and relocation smoke test as the Linux release job.
 Manual/tag upload and macOS release execution are separate checks; a green PR
 alone does not verify those paths or the organization settings above.
