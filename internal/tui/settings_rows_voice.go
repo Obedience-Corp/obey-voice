@@ -161,7 +161,7 @@ func (m settingsModel) voiceRows() []settingRow {
 	}
 	var notes []string
 	if m.preview.previewing != "" {
-		notes = append(notes, "♫ playing "+m.preview.previewing+"…")
+		notes = append(notes, m.preview.label())
 	}
 	if note := m.voices.note(provider); note != "" {
 		notes = append(notes, note)
