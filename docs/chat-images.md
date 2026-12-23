@@ -28,7 +28,7 @@ never enlarged past its pixels. The actions are:
 - **Copy the picture** puts the picture itself on the clipboard in its own format (PNG,
   JPEG or GIF), so it can be pasted into another app or back into a conversation here: a
   paste asks the clipboard for each of those formats. macOS uses `osascript`; Linux uses
-  `wl-copy`, then `xclip`. It is not available on Windows; copy the path there.
+  `wl-copy`, then `xclip`; Windows uses PowerShell.
 - **Copy its path** puts the stored file's path on the clipboard as text.
 - **Save a copy…** asks where to save, starting from `~/Downloads/<name>`. `~` stands for
   your home folder, and a folder alone saves the picture there under its own name. Saving
@@ -71,8 +71,8 @@ use more rows in taller windows. Draft thumbnails scale with the available termi
 space. Use F3 to read screenshot text at full resolution. If the selected model cannot accept
 images, one error stays beside the draft; the image and typed text remain available
 to resend after changing models in Settings > Brain. Native bitmap clipboard import
-is supported on macOS and Linux; pasted file paths also work where a bitmap clipboard
-reader is unavailable. On Windows, open the stored file in your desktop image viewer.
+is supported on macOS, Linux and Windows; pasted file paths also work where a bitmap
+clipboard reader is unavailable.
 
 ## Desktop
 

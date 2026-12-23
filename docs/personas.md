@@ -600,8 +600,7 @@ command line is limited to 32,767 UTF-16 code units, so the request and the
 CLI's other arguments that vary with the conversation, such as Grok's system
 prompt, are kept within 30,000 together, counted as Windows quotes them; a CLI
 installed as a `.cmd` or `.bat` file runs under `cmd.exe`, whose 8,191 limit is
-not allowed for. Obey Voice does not build for Windows yet, so the Windows
-limit is untested there. The conversation record gets what the rest of the
+not allowed for. The conversation record gets what the rest of the
 request leaves, up to 64 KiB, so a long line you type or paste leaves less
 room for it. Unseen lines that no longer fit start a fresh session
 with the newest lines that do, shortened to half that room; the recent lines a

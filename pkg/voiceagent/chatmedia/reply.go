@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/Obedience-Corp/obey-voice/internal/fileurl"
 )
 
 // Reply images are explicit Markdown image references that end their line,
@@ -132,7 +134,7 @@ func resolveLocalFile(path, workDir string, roots ...string) (string, error) {
 		if err != nil || (u.Host != "" && u.Host != "localhost") {
 			return "", errors.New("use a local image file")
 		}
-		path = u.Path
+		path = fileurl.Path(u)
 	} else if strings.Contains(path, "://") {
 		return "", errors.New("remote image URLs are not imported")
 	}

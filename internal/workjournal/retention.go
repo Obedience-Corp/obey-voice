@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Obedience-Corp/obey-voice/internal/dirsync"
 )
 
 var retentionMu sync.Mutex
@@ -228,5 +230,5 @@ func saveRetentionNotice(dir string, n RetentionNotice) error {
 		return err
 	}
 	defer d.Close()
-	return d.Sync()
+	return dirsync.Sync(d)
 }

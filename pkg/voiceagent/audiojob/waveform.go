@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const WaveformVersion = "openvoice-v2-onnxruntime-1.30.0"
@@ -52,7 +53,7 @@ func (m WaveformConfig) verify(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() || info.Size() == 0 || (i == 0 && info.Mode().Perm()&0111 == 0) {
+		if !info.Mode().IsRegular() || info.Size() == 0 || (i == 0 && runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
 			return fmt.Errorf("waveform asset must be a nonempty regular file; worker must be executable")
 		}
 		hash, err := fileHash(ctx, f.Path)

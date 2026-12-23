@@ -211,7 +211,7 @@ func unrecordedModelsDir(install, slug string) string {
 }
 
 func expandHome(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if path == "~" || strings.HasPrefix(filepath.ToSlash(path), "~/") {
 		return filepath.Join(osHomeDir(), strings.TrimPrefix(path, "~"))
 	}
 	return path
