@@ -226,6 +226,13 @@ turns that off: adding a device then takes an address and a code.
 | `GET /v1/saved` | `{saved: [{id, title, persona?, turns, updated, open_on?, yours?}]}`, the newest 200 |
 | `GET /v1/conversations/{id}/link` | A WebSocket |
 | `POST /v1/conversations/{id}/return` | `{}`. A person went back after **Disconnect** |
+| `PUT /v1/recordings/{id}` `{title?, started_at, source?, marks?, bytes?}` | A recording, below. `bytes` is left out while it is still recorded |
+| `POST /v1/recordings/{id}/sound?at=N` | A recording. The body is sound that begins at byte N, 16 MiB at most |
+| `GET /v1/recordings/{id}` | A recording |
+| `POST /v1/recordings/{id}/again` | A recording. One that failed is tried again |
+| `DELETE /v1/recordings/{id}` | `{}`. A meeting made of it stays |
+| `GET /v1/meetings` | `{meetings: [{id, title, started_at, seconds, speakers?, said, open?}]}`, the newest first |
+| `GET /v1/meetings/{id}` | The meeting, with `lines: [{at_ms, kind, who?, text?}]` |
 
 All but the first two need the device's token and its grant. A refusal is
 `{code, error, command?}`.
@@ -240,6 +247,22 @@ A link is a plain pipe to the conversation's agent socket (`internal/agentlink`)
 each text message is one line of JSON, and the host does not read it. There can
 be several links to one conversation. Both ends have to be the same agentlink
 protocol version.
+
+A meeting recorded on a device (`internal/host/meetings.go`) is 16 kHz, one
+channel, signed 16-bit, low byte first. The device chooses its ID, and can send it
+while it is still recorded. A recording is `{id, state, step?, received, meeting?,
+note?, problem?}`, where `state` is `receiving`, `waiting`, `working`, `done` or
+`failed`, and `step` is `sound`, `transcript` or `speakers`. The device goes on from
+byte `received`: what came before a connection broke is kept, a piece that overlaps
+is cut, and one that leaves a gap is not taken. `marks` are `{kind, at_ms, text?}`
+with the kind `note`, `bookmark`, `pause` or `resume`. An address gets 30 requests in
+ten seconds, so a device sends larger pieces rather than more of them.
+
+One recording after the other becomes a meeting, in a process of its own
+(`obey-voice host meeting`), with the settings of this computer. Recordings wait in
+`host/recordings/`. The sound is removed from there once the meeting has it, and kept
+when making the meeting failed. A host that is started again goes on with them. A
+device sees only its own recordings, and all meetings of this computer.
 
 `internal/hostctl` is the host as its owner sees it, and `internal/connect` the
 other computers as this one sees them. The command, the terminal app and the
