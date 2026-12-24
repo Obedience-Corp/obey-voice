@@ -551,3 +551,34 @@ func tap(m conversationModel) conversationModel {
 	m, _ = m.Update(keyUp(80 * time.Millisecond))
 	return m
 }
+
+// A device holds a button of its own, and the conversation then has no talk
+// key: the actions alone have to open and end the turn.
+func TestTalkButtonOfADeviceNeedsNoKey(t *testing.T) {
+	ends := 0
+	runner := &fakeTurnRunner{voiceQueue: []voiceScript{{block: true}, {block: true}}}
+	m := sizedConversation(t, 80, 24)
+	m.startConversation(conversationDeps{
+		runner:       runner,
+		bus:          events.NewBus(),
+		voice:        true,
+		endUtterance: func() bool { ends++; return true },
+		ctx:          t.Context(),
+	})
+	if m.endTalkTurn() != nil || ends != 0 {
+		t.Fatal("a release with nothing held did something")
+	}
+	m = mutedIdle(t, m)
+	cmd := m.beginTalkTurn()
+	if cmd == nil || m.turnState != turnVoiceListening || m.voiceEnabled {
+		t.Fatalf("press: cmd=%v state=%d voiceEnabled=%v, want one turn and still muted", cmd != nil, m.turnState, m.voiceEnabled)
+	}
+	go cmd()
+	m.endTalkTurn()
+	if ends != 1 {
+		t.Fatalf("release called endUtterance %d times, want 1", ends)
+	}
+	if m.talkHint() != "" {
+		t.Fatalf("the footer names a key that nobody holds: %q", m.talkHint())
+	}
+}

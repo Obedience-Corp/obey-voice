@@ -281,6 +281,11 @@ func (m *conversationModel) applyTalkAction(action talkhotkey.Action) tea.Cmd {
 // because resumeListening never redispatches while voice input is off. A key
 // pressed over a reply interrupts it first, the way a Mac hotkey press does.
 func (m *conversationModel) beginTalkTurn() tea.Cmd {
+	if m.talk == nil {
+		// There is no key on this computer: it is off, or the person is at
+		// another device and holds a button there.
+		m.attachTalk(talkhotkey.Combo{}, talkhotkey.ModeHold)
+	}
 	if m.turnState == turnVoiceResponding && m.talk.lateEnd {
 		m.talk.lateEnd = false
 		m.talk.driver.TurnEnded()
@@ -331,6 +336,9 @@ func (m *conversationModel) interruptForTalk() tea.Cmd {
 // empty transcript. A release after the recogniser already finished is a
 // no-op; a release before an interrupt drained simply drops the queued turn.
 func (m *conversationModel) endTalkTurn() tea.Cmd {
+	if m.talk == nil {
+		return nil
+	}
 	m.talk.pendingTurn = false
 	if m.turnState != turnVoiceListening {
 		return nil
