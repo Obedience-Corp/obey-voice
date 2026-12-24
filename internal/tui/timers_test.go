@@ -252,6 +252,13 @@ func TestDesktopStripCarriesTheTimers(t *testing.T) {
 	if done == "" || done == "BREAD ▸ DONE" {
 		t.Fatalf("done right after firing = %q, want it scrambled", done)
 	}
+	if got[0].EverySeconds != 0 || got[0].Left != 0 {
+		t.Fatalf("a timer that goes off once repeats: %+v", got[0])
+	}
+	stretch := timerStrip{pending: []events.TimerView{{ID: "4", Label: "stretch", DueAt: stripNow.Add(time.Hour), Length: time.Hour, Every: time.Hour, Left: 3}}}
+	if got, _ := stretch.desktop(stripNow); got[0].EverySeconds != 3600 || got[0].Left != 3 {
+		t.Fatalf("repeating timer = %+v", got[0])
+	}
 	if _, done := s.desktop(stripNow.Add(timerScramble)); done != "BREAD ▸ DONE" {
 		t.Fatalf("resolved done = %q", done)
 	}

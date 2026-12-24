@@ -197,6 +197,7 @@ func (s timerStrip) desktop(now time.Time) ([]DesktopTimer, string) {
 			fraction = timerFraction(t, now)
 		}
 		out = append(out, DesktopTimer{ID: t.ID, Label: t.Label, DueAt: t.DueAt, LengthSeconds: int64(t.Length / time.Second),
+			EverySeconds: int64(t.Every / time.Second), Left: t.Left,
 			Name: timerStripName(t), Clock: stripClock(t, now), Fraction: fraction, Urgency: timerUrgencyAt(t, now).String()})
 	}
 	done := ""

@@ -49,7 +49,7 @@ func (p *Pipeline) TimerViews() []events.TimerView {
 	var views []events.TimerView
 	if p.Timers != nil {
 		for _, t := range p.Timers.List() {
-			views = append(views, events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length, Prompt: t.Prompt})
+			views = append(views, events.TimerView{ID: t.ID, Label: t.Label, DueAt: t.DueAt, Length: t.Length, Prompt: t.Prompt, Every: t.Every, Left: t.Left})
 		}
 	}
 	views = append(views, p.remoteTimerViews()...)
