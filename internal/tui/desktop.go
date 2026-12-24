@@ -53,12 +53,15 @@ type DesktopActivity struct {
 // LengthSeconds is a timer's length, zero for a reminder set for a clock
 // time. Name and Clock are the strip's text; Fraction is how much of a timer
 // is left, 1 down to 0, and -1 for a reminder; Urgency is calm, soon (its last
-// minute) or final (its last ten seconds).
+// minute) or final (its last ten seconds). A repeating one has EverySeconds,
+// and Left is how many times it still goes off, the one at DueAt included.
 type DesktopTimer struct {
 	ID            string    `json:"id"`
 	Label         string    `json:"label"`
 	DueAt         time.Time `json:"due_at"`
 	LengthSeconds int64     `json:"length_seconds"`
+	EverySeconds  int64     `json:"every_seconds,omitempty"`
+	Left          int       `json:"left,omitempty"`
 	Name          string    `json:"name"`
 	Clock         string    `json:"clock"`
 	Fraction      float64   `json:"fraction"`

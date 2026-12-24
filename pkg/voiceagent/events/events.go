@@ -703,12 +703,16 @@ type StopwatchView struct {
 
 // TimerView is one pending timer. Length is a timer's length, zero for a
 // reminder set for a clock time.
+// One that repeats has Every, and Left is how many times it still goes off,
+// the one at DueAt included.
 type TimerView struct {
 	ID     string
 	Label  string
 	DueAt  time.Time
 	Length time.Duration
 	Prompt string
+	Every  time.Duration
+	Left   int
 }
 
 func (e TimersChanged) eventType() string { return "timers_changed" }
