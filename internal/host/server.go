@@ -26,8 +26,8 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 )
 
-// Options configures a Server. All of it is required, except List, On and
-// Requests.
+// Options configures a Server. All of it is required, except List, On,
+// Requests and Meetings.
 type Options struct {
 	Credentials *netapi.Credentials
 	// Requests are the devices that ask to be added.
@@ -48,6 +48,8 @@ type Options struct {
 	Saved  func(id string) error
 	// List is the saved conversations, the newest first.
 	List func() []Saved
+	// Meetings is nil where recordings are not taken from devices.
+	Meetings *Meetings
 	// WorkDir checks a folder a device asked to work in.
 	WorkDir func(dir string) error
 	// On is told what happens, for the person at the host. It must return
@@ -78,7 +80,8 @@ type Server struct {
 	limiter *netapi.RateLimiter
 	// pairing is one budget for every address together: the code is short,
 	// and addresses are free.
-	pairing *netapi.RateLimiter
+	pairing  *netapi.RateLimiter
+	recorder *recorder
 
 	mu            sync.Mutex
 	conversations map[string]*conversation
@@ -97,7 +100,12 @@ func New(opts Options) *Server {
 	if opts.Requests == nil {
 		opts.Requests = NewRequests()
 	}
+	var takes *recorder
+	if opts.Meetings != nil {
+		takes = newRecorder(*opts.Meetings, filepath.Join(opts.Credentials.Dir, "logs"))
+	}
 	return &Server{
+		recorder:      takes,
 		opts:          opts,
 		limiter:       netapi.NewRateLimiter(30, 10*time.Second),
 		pairing:       netapi.NewRateLimiter(10, 10*time.Second),
@@ -135,11 +143,11 @@ func (s *Server) Disconnect(device string) int {
 }
 
 // RefuseIfIdle has the server start no more conversations, when none is open or
-// being started and no device asks to be added. It is for a host about to end that must interrupt nobody.
+// being started, no recording is worked on and no device asks to be added. It is for a host about to end that must interrupt nobody.
 func (s *Server) RefuseIfIdle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.conversations) > 0 || s.beginning > 0 || !s.opts.Requests.stop(true) {
+	if len(s.conversations) > 0 || s.beginning > 0 || s.recorder.busy() || !s.opts.Requests.stop(true) {
 		return false
 	}
 	s.stopping = true
@@ -183,6 +191,7 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	mux.HandleFunc("GET /v1/conversations/{id}/link", s.allowed(s.link))
 	mux.HandleFunc("POST /v1/conversations/{id}/return", s.allowed(s.goBack))
 	mux.HandleFunc("GET /v1/saved", s.allowed(s.saved))
+	s.meetings(mux)
 	server := &http.Server{
 		Handler:           s.limited(mux),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -195,6 +204,13 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	watching, stopWatching := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWatching()
 	go s.watchAccess(watching)
+	making := make(chan struct{})
+	go func() {
+		defer close(making)
+		if s.recorder != nil {
+			s.recorder.run(ctx)
+		}
+	}()
 
 	failed := make(chan error, 1)
 	serve := func(listener net.Listener) {
@@ -229,6 +245,9 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	// so they end first.
 	s.endAll()
 	_ = server.Close()
+	if ctx.Err() != nil {
+		<-making
+	}
 	return err
 }
 

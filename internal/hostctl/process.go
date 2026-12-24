@@ -30,6 +30,9 @@ type Process struct {
 	Background  bool
 	// Conversations are the ones open.
 	Conversations func() []host.Conversation
+	// Busy is whether something is done that the computer must stay awake for
+	// with no device connected. nil: never.
+	Busy func() bool
 	// Requests are the devices that ask to be added, and Disconnect closes the
 	// windows of one: host.Server's.
 	Requests   *host.Requests

@@ -41,6 +41,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "conversation" {
 		os.Exit(standIn(os.Args[2], os.Args[3], os.Args[4]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "meeting" {
+		os.Exit(standInMeeting(os.Args[2]))
+	}
 	os.Exit(m.Run())
 }
 
@@ -103,7 +106,12 @@ type running struct {
 
 func start(t *testing.T) *running {
 	t.Helper()
-	creds, err := netapi.LoadOrCreateCredentials(t.TempDir())
+	return startIn(t, t.TempDir())
+}
+
+func startIn(t *testing.T, dir string) *running {
+	t.Helper()
+	creds, err := netapi.LoadOrCreateCredentials(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +135,8 @@ func start(t *testing.T) *running {
 			}
 			return nil
 		},
-		On: func(e Event) { r.events <- e },
+		Meetings: standInMeetings(filepath.Join(dir, "recordings")),
+		On:       func(e Event) { r.events <- e },
 	})
 	listeners, err := netapi.Listen([]string{"127.0.0.1:0"}, false)
 	if err != nil {
