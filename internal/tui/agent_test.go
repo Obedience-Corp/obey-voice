@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -316,5 +317,34 @@ func TestAWindowGetsPicturesTheWayItsTerminalDrawsThem(t *testing.T) {
 	m.agentUpdate(detachMsg{})
 	if m.app.conversation.graphics != nil || m.app.workers.graphics != nil {
 		t.Fatal("pictures still drawn for a window that has gone")
+	}
+}
+
+// Listening goes on for as long as a hands-free conversation is open, so by
+// itself it must not keep one that everybody has left.
+func TestListeningIsNotWorking(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*conversationModel)
+		want   bool
+	}{
+		"listening":               {func(*conversationModel) {}, false},
+		"what was said is known":  {func(c *conversationModel) { c.canCancelVoice.Store(false) }, true},
+		"a typed message waits":   {func(c *conversationModel) { c.pendingText = "next" }, true},
+		"compacting waits":        {func(c *conversationModel) { c.pendingCompact = true }, true},
+		"a job's result waits":    {func(c *conversationModel) { c.pendingBackground = true }, true},
+		"replying":                {func(c *conversationModel) { c.turnState = turnVoiceResponding }, true},
+		"stopping for a message":  {func(c *conversationModel) { c.turnState = turnVoiceCanceling }, true},
+		"answering typed message": {func(c *conversationModel) { c.turnState = turnTextRunning }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConversation("Obey")
+			c.turnState = turnVoiceListening
+			c.canCancelVoice = new(atomic.Bool)
+			c.canCancelVoice.Store(true)
+			tc.change(&c)
+			if got := (desktopModel{app: App{conversation: c}, rt: fakeRuntime()}).working(); got != tc.want {
+				t.Errorf("working = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

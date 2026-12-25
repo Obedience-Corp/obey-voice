@@ -229,13 +229,20 @@ type workingMsg struct{ answer chan<- bool }
 
 func (m desktopModel) working() bool {
 	c := m.app.conversation
-	if m.app.returnToMenu || c.startup.active || c.turnState != turnIdle || c.compactStage != "" {
+	if m.app.returnToMenu || c.startup.active || c.compactStage != "" || c.turnState != turnIdle && !c.onlyListening() {
 		return true
 	}
 	rt := m.runtime()
 	return rt != nil && rt.Pipeline != nil && slices.ContainsFunc(rt.Pipeline.Workers(), func(w pipeline.WorkerInfo) bool {
 		return w.State == "queued" || w.Active()
 	})
+}
+
+// onlyListening is a voice turn in which nobody has said anything, with
+// nothing waiting for it to end.
+func (m conversationModel) onlyListening() bool {
+	return m.turnState == turnVoiceListening && (m.canCancelVoice == nil || m.canCancelVoice.Load()) &&
+		m.pendingText == "" && !m.pendingCompact && !m.pendingBackground && !m.hasCapturedInput()
 }
 
 func (g *Agent) hold(session string) {
