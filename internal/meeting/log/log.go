@@ -53,6 +53,12 @@ type Writer struct {
 // the capture surface (mac, ios, watch); empty omits it from the document and
 // event stream.
 func CreateBundle(bundlePath, description, sttLabel, source string) (*Writer, error) {
+	return CreateBundleAt(bundlePath, description, sttLabel, source, time.Now())
+}
+
+// CreateBundleAt is CreateBundle for a meeting that began at started, and may
+// be over: one that was recorded somewhere else. End it with CloseAt.
+func CreateBundleAt(bundlePath, description, sttLabel, source string, started time.Time) (*Writer, error) {
 	if err := os.Mkdir(bundlePath, 0o700); err != nil {
 		return nil, fmt.Errorf("meetinglog: create bundle %s: %w", bundlePath, err)
 	}
@@ -63,7 +69,7 @@ func CreateBundle(bundlePath, description, sttLabel, source string) (*Writer, er
 	}
 	documentPath := filepath.Join(bundlePath, BundleDocumentName)
 	eventsPath := filepath.Join(internalDir, BundleEventsName)
-	w, err := createAt(documentPath, eventsPath, bundlePath, description, sttLabel, source)
+	w, err := createAt(documentPath, eventsPath, bundlePath, description, sttLabel, source, started)
 	if err != nil {
 		_ = os.RemoveAll(bundlePath)
 		return nil, err
@@ -71,7 +77,7 @@ func CreateBundle(bundlePath, description, sttLabel, source string) (*Writer, er
 	return w, nil
 }
 
-func createAt(path, jsonlPath, bundlePath, description, sttLabel, source string) (*Writer, error) {
+func createAt(path, jsonlPath, bundlePath, description, sttLabel, source string, started time.Time) (*Writer, error) {
 	// 0o600: meeting transcripts are private (credentials, personal speech).
 	logF, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -92,7 +98,7 @@ func createAt(path, jsonlPath, bundlePath, description, sttLabel, source string)
 		bundlePath:  bundlePath,
 		description: description,
 		sttLabel:    sttLabel,
-		started:     time.Now(),
+		started:     started,
 	}
 	w.offsetOrigin = w.started
 	header := fmt.Sprintf("# Meeting: %s\n# Started: %s\n# STT: %s\n",
@@ -107,6 +113,7 @@ func createAt(path, jsonlPath, bundlePath, description, sttLabel, source string)
 	}
 	if err := w.writeEvent(Event{
 		Type:   TypeSessionStart,
+		TS:     w.started.Format(time.RFC3339Nano),
 		Desc:   description,
 		STT:    sttLabel,
 		Source: source,
@@ -168,7 +175,10 @@ func (w *Writer) Transcripts() []TranscriptRecord {
 // Close writes the trailer / session_end and closes both files.
 // Safe to call more than once: later calls return the first Summary and a nil
 // error so embedded teardown and the CLI summary path can both Close.
-func (w *Writer) Close() (Summary, error) {
+func (w *Writer) Close() (Summary, error) { return w.CloseAt(time.Now()) }
+
+// CloseAt is Close for a meeting that ended at ended.
+func (w *Writer) CloseAt(ended time.Time) (Summary, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {
@@ -180,7 +190,7 @@ func (w *Writer) Close() (Summary, error) {
 		File:                w.path,
 		JSONLFile:           w.jsonlPath,
 		StartedAt:           w.started,
-		EndedAt:             time.Now(),
+		EndedAt:             ended,
 		Utterances:          w.utterances,
 		Notes:               w.notes,
 		Bookmarks:           w.bookmarks,
@@ -199,7 +209,7 @@ func (w *Writer) Close() (Summary, error) {
 		s.EndedAt.Format(time.RFC3339), (time.Duration(s.DurationSeconds) * time.Second),
 		s.Utterances, s.Notes, s.Bookmarks, s.Errors)
 	werr := w.writeLog(trailer)
-	jerr := w.writeEvent(Event{Type: TypeSessionEnd, TS: s.EndedAt.Format(time.RFC3339)})
+	jerr := w.writeEventAt(Event{Type: TypeSessionEnd, TS: s.EndedAt.Format(time.RFC3339)}, s.EndedAt.Sub(w.origin()).Milliseconds())
 	cerr1 := w.log.Close()
 	cerr2 := w.jsonl.Close()
 	w.closed = true

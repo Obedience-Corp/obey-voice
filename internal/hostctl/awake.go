@@ -12,7 +12,7 @@ import (
 const awakeEvery = 2 * time.Second
 
 // KeepAwake keeps the computer from sleeping for want of use while a device is
-// connected to a conversation, until ctx ends. A computer that cannot be kept
+// connected to a conversation or its recording is worked on, until ctx ends. A computer that cannot be kept
 // awake sleeps as it would.
 func (p *Process) KeepAwake(ctx context.Context) {
 	p.keepAwake(ctx, func() (func(), error) { return holdUntilReleased(awakeCommand(runtime.GOOS)) })
@@ -47,7 +47,7 @@ func (p *Process) linked() bool {
 			return true
 		}
 	}
-	return false
+	return p.Busy != nil && p.Busy()
 }
 
 // awakeCommand keeps the computer awake for as long as cat runs, which is
@@ -56,7 +56,7 @@ func awakeCommand(system string) []string {
 	if system == "darwin" {
 		return []string{"/usr/bin/caffeinate", "-i", "/bin/cat"}
 	}
-	return []string{"systemd-inhibit", "--what=idle", "--mode=block", "--who=Obey Voice", "--why=A device is in a conversation", "cat"}
+	return []string{"systemd-inhibit", "--what=idle", "--mode=block", "--who=Obey Voice", "--why=A device is using it", "cat"}
 }
 
 func holdUntilReleased(command []string) (release func(), err error) {

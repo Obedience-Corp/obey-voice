@@ -103,7 +103,7 @@ Alone, "obey-voice host" is the same in this terminal, until Ctrl+C.`,
 	cmd.Flags().BoolVar(&flags.background, "background", false, "As the service runs it: print no codes, and restart after an update")
 	_ = cmd.Flags().MarkHidden("idle")
 	_ = cmd.Flags().MarkHidden("background")
-	cmd.AddCommand(newHostDevicesCmd(), newHostConversationCmd())
+	cmd.AddCommand(newHostDevicesCmd(), newHostConversationCmd(), newHostMeetingCmd())
 	cmd.AddCommand(newHostControlCmds()...)
 	return cmd
 }
@@ -157,6 +157,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		Credentials: creds, Name: name, Command: command, Program: program, Version: cmp.Or(releaseVersion, "development"), Background: flags.background,
 		Conversations: func() []host.Conversation { return server.Conversations() },
 		Requests:      requests,
+		Busy:          func() bool { return server.Busy() },
 		Disconnect:    func(device string) int { return server.Disconnect(device) },
 		Stop:          func() { cancel(context.Canceled) },
 	}
@@ -183,9 +184,10 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 			}
 			return ""
 		},
-		Saved:   func(id string) error { _, err := session.Load(id); return err },
-		List:    savedOnHost,
-		WorkDir: hostWorkDir,
+		Saved:    func(id string) error { _, err := session.Load(id); return err },
+		List:     savedOnHost,
+		Meetings: hostMeetings(program),
+		WorkDir:  hostWorkDir,
 		Command: func(spec host.Spec) *exec.Cmd {
 			cmd := exec.Command(program, "host", "conversation",
 				"--id", spec.ID, "--socket", spec.Socket, "--device", spec.Device.ID, "--device-name", spec.Device.Name,

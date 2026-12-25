@@ -33,6 +33,11 @@ yet, so an unplugged or restarted device recovers on its own. Reopen attempts
 and their outcome are logged. Set the mixer where you want it before you start
 when you can.
 
+A device that was [allowed on this computer](host.md) can record a meeting too, also
+while the computer is out of reach. The computer transcribes it once it has all of
+it, tells the speakers apart when that is on, and keeps it with the other meetings,
+at the time it was recorded.
+
 From the main `obey-voice` launcher choose **Meeting → Start meeting**, or run
 `obey-voice meeting record` on a TTY (not `--json` / `--no-tui`) for the
 full-screen recorder. **Resume last meeting** (or `obey-voice meeting record
