@@ -18,6 +18,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
+	"github.com/Obedience-Corp/obey-voice/internal/tui"
 )
 
 // Protocol is what both ends must agree on. An agent outlives the program
@@ -56,9 +57,12 @@ const (
 	MethodMouse  = "mouse"  // Mouse
 	MethodFocus  = "focus"
 	MethodBlur   = "blur"
-	MethodWatch  = "watch" // Protocol: send state from here on
+	MethodWatch  = "watch" // Protocol: send state from here on. Records, if the client answers EventRecord
 	MethodStop   = "stop"  // end the agent; the connection closing is the answer
 	MethodClear  = "clear" // forget the conversation so far
+	// MethodRecorded carries Recorded: how far a meeting recorded after
+	// EventRecord is.
+	MethodRecorded = "recorded"
 )
 
 // Events the agent sends.
@@ -71,6 +75,10 @@ const (
 	EventCopy  = "copy"  // tui.Copied: put this on the window's own clipboard
 	EventBell  = "bell"  // ring the window's terminal
 	EventError = "error" // a string; the request was refused
+	// EventRecord is Record: the person asked for the meeting they are in
+	// to be recorded. The client leaves the conversation, records, and
+	// comes back with MethodRecorded.
+	EventRecord = "record"
 )
 
 // Request is one line from a client.
@@ -89,6 +97,8 @@ type Request struct {
 	Enabled  bool            `json:"enabled,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
 	Image    []byte          `json:"image,omitempty"`
+	Records  bool            `json:"records,omitempty"`
+	Recorded *tui.Recorded   `json:"recorded,omitempty"`
 
 	// Sound, on the connection that carries it (MethodSound, MethodSoundMic
 	// and MethodSoundPlayed). Samples are S16LE mono at 16 kHz.
@@ -127,6 +137,11 @@ type Hello struct {
 	Protocol int    `json:"protocol"`
 	Name     string `json:"name"`
 	PID      int    `json:"pid"`
+}
+
+// Record is a meeting to record, by the name the person gave it, if any.
+type Record struct {
+	Title string `json:"title,omitempty"`
 }
 
 // Ended is a conversation that is over, not only its window.

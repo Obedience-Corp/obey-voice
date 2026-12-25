@@ -397,6 +397,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onMeetingRouteResult(msg)
 	case meetingAnalysisDoneMsg:
 		return a.onMeetingAnalysisDone(msg)
+	case meetingNotTakenMsg:
+		a.conversation.commandError("The meeting is not being recorded: the device you are at is out of reach")
+		return a, nil
+	case Recorded:
+		return a.onRecorded(msg)
 	case meetingLeftMsg:
 		return a.onMeetingLeft(msg)
 	case busEventMsg:

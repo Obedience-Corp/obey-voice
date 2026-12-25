@@ -169,6 +169,28 @@ func TestTheNextTurnKnowsAboutTheRecordedMeeting(t *testing.T) {
 	}
 }
 
+// A device's recording is written down after it has been told of.
+func TestADevicesTranscriptIsToldOfOnceItIsThere(t *testing.T) {
+	h := newMeetingHarness(t)
+	notes := func() (all []string) {
+		h.turn(false, "Thanks.", nil)
+		for _, turn := range h.live.History() {
+			if turn.HostNote != "" {
+				all = append(all, turn.Content+" "+turn.HostNote)
+			}
+		}
+		return all
+	}
+	h.p.MeetingRecorded(RecordedMeeting{Length: time.Minute})
+	if got := notes(); len(got) != 1 || !strings.Contains(got[0], "still being made") {
+		t.Fatalf("notes = %q", got)
+	}
+	h.p.MeetingTranscribed(RecordedMeeting{Length: time.Minute, Transcript: "/meetings/x.meeting/meeting.md"})
+	if got := notes(); len(got) != 2 || !strings.HasPrefix(got[1], "The transcript of the meeting is ready.") || !strings.Contains(got[1], "/meetings/x.meeting/meeting.md") {
+		t.Fatalf("notes = %q", got)
+	}
+}
+
 type lengthPlayer struct {
 	audio.Engine
 	played int

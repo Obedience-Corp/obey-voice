@@ -179,6 +179,36 @@ func (s *Server) Copy(what tui.Copied) {
 	s.toWindows(event(EventCopy, what), func(c *client) bool { return c.terminal || c.watching })
 }
 
+// CanRecord says whether a device looking at the conversation records
+// meetings when it is told to.
+func (s *Server) CanRecord() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.recorder() != nil
+}
+
+// Record has the device looking at the conversation record a meeting. False
+// when there is none that does.
+func (s *Server) Record(title string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.recorder()
+	if c == nil {
+		return false
+	}
+	c.queue(event(EventRecord, Record{Title: title}))
+	return true
+}
+
+func (s *Server) recorder() *client {
+	for c := range s.clients {
+		if c.watching && c.records {
+			return c
+		}
+	}
+	return nil
+}
+
 // Bell rings every window's terminal.
 func (s *Server) Bell() {
 	s.toWindows(event(EventBell, nil), func(c *client) bool { return c.terminal })
@@ -282,7 +312,7 @@ func (s *Server) serve(c *client) {
 					c.latest(&c.nextFrame, event(EventFrame, s.notice))
 				}
 			} else if !c.watching {
-				c.watching = true
+				c.watching, c.records = true, r.Records
 				if s.state != nil {
 					c.latest(&c.nextState, s.state)
 				}
@@ -323,6 +353,10 @@ func (s *Server) serve(c *client) {
 				break
 			}
 			c.queue(event(EventPersonas, all))
+		case MethodRecorded:
+			if r.Recorded != nil {
+				s.chat.Send(*r.Recorded)
+			}
 		case MethodStop:
 			s.chat.Send(tui.ShutdownMsg())
 		case MethodDetach:
@@ -374,6 +408,8 @@ type client struct {
 	terminal, watching bool
 	// graphics is a terminal that draws pictures and is sent their data.
 	graphics bool
+	// records is a watcher that answers EventRecord.
+	records bool
 
 	mu        sync.Mutex
 	wake      chan struct{}

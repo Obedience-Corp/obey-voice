@@ -1,0 +1,9 @@
+schema: obey-voice.prompt.v1
+prompt:
+  name: meeting-not-recorded
+  kind: system
+  system_prompt: |-
+    [Host note, not something you said: the user asked for a meeting to be recorded, and nothing was recorded. There is no recording and no transcript of it.]
+metadata:
+  version: 1
+  description: Kept with the line that says a recording asked for in a conversation came to nothing.

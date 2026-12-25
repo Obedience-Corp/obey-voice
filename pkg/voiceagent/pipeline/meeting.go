@@ -50,6 +50,7 @@ type RecordedMeeting struct {
 	Title  string
 	Length time.Duration
 	// Transcript is the file its words are in, here where the tools run.
+	// Empty while it is still being made.
 	Transcript string
 }
 
@@ -63,18 +64,44 @@ func (p *Pipeline) MeetingRecorded(m RecordedMeeting) string {
 	if m.Title != "" {
 		line = "Recorded “" + m.Title + "”, " + length + "."
 	}
+	return p.noteMeeting(line, m)
+}
+
+// MeetingNotRecorded has the conversation remember that a recording it asked
+// for came to nothing.
+func (p *Pipeline) MeetingNotRecorded() string {
+	return p.noteMeeting("The meeting was not recorded.", RecordedMeeting{})
+}
+
+// MeetingTranscribed has the conversation remember that the transcript of a
+// recording it started is there now, as MeetingRecorded does the recording.
+func (p *Pipeline) MeetingTranscribed(m RecordedMeeting) string {
+	line := "The transcript of the meeting is ready."
+	if m.Title != "" {
+		line = "The transcript of “" + m.Title + "” is ready."
+	}
+	return p.noteMeeting(line, m)
+}
+
+func (p *Pipeline) noteMeeting(line string, m RecordedMeeting) string {
 	a := p.Agency
 	if a == nil {
 		return line
 	}
-	cfg := a.currentConfig()
-	note, err := prompts.RenderSystem(config.PromptsDirFrom(cfg), "meeting-recorded", map[string]string{"length": length, "path": m.Transcript})
+	name, values := "meeting-recorded", map[string]string{"length": spokenDuration(m.Length), "path": m.Transcript}
+	switch {
+	case m.Length <= 0:
+		name, values = "meeting-not-recorded", nil
+	case m.Transcript == "":
+		name, values = "meeting-transcribing", nil
+	}
+	note, err := prompts.RenderSystem(config.PromptsDirFrom(a.currentConfig()), name, values)
 	if err != nil {
 		p.emit(events.Error{Stage: "prompt", Message: err.Error()})
 	}
 	reply := workerReply{Text: line, note: note}
 	reply.Scope = p.ConversationScope()
-	if asked := p.meetingAsked.Swap(nil); asked != nil {
+	if asked := p.meetingAsked.Load(); asked != nil {
 		reply.Envelope = *asked
 	}
 	a.mu.Lock()

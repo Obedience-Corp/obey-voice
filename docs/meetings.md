@@ -78,6 +78,9 @@ was listening before.
   files it.
 - **Ctrl+C** while the recorder is still starting goes back without
   recording.
+- In a conversation on a [device](host.md), that device records, if its app
+  can. It leaves the conversation meanwhile, comes back to it afterwards, and
+  the conversation says when the transcript is ready.
 
 `voice_meetings: false` turns this off; see
 [Configuration](configuration.md#recording-a-meeting-when-asked-voice_meetings).

@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Obedience-Corp/obey-voice/internal/meeting"
 	meetinglog "github.com/Obedience-Corp/obey-voice/internal/meeting/log"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
 )
@@ -33,6 +35,9 @@ func (a App) onMeetingRequested(e events.MeetingRequested) (App, tea.Cmd) {
 	if a.runtime == nil || a.inMeeting.active || a.quitting || a.returnToMenu {
 		return a, nil
 	}
+	if a.elsewhere != nil {
+		return a, a.recordElsewhere(e.Title)
+	}
 	var cmds []tea.Cmd
 	if a.screen != screenConversation {
 		next, cmd := a.onSwitchScreen(switchScreenMsg(screenConversation))
@@ -54,6 +59,52 @@ func (a App) onMeetingRequested(e events.MeetingRequested) (App, tea.Cmd) {
 	}
 	next, cmd := a.onStartMeeting(startMeetingMsg{Description: title})
 	return next.(App), tea.Batch(append(cmds, cmd)...)
+}
+
+// meetingNotTakenMsg is a meeting asked for that no device took.
+type meetingNotTakenMsg struct{}
+
+// recordElsewhere has the device the person is at record the meeting, after
+// the chime: the device leaves the conversation to record.
+func (a App) recordElsewhere(title string) tea.Cmd {
+	chime, record := a.recordingChime(true), a.elsewhere.Record
+	return func() tea.Msg {
+		chime()
+		if record == nil || !record(title) {
+			return meetingNotTakenMsg{}
+		}
+		return nil
+	}
+}
+
+// onRecorded takes in what the person's device says of a meeting they asked
+// for here. Like all it does, it takes effect once the conversation is open.
+func (a App) onRecorded(r Recorded) (App, tea.Cmd) {
+	if a.runtime == nil {
+		return a, nil
+	}
+	m := pipeline.RecordedMeeting{Title: strings.Join(strings.Fields(r.Title), " "), Length: time.Duration(r.Seconds) * time.Second}
+	line := ""
+	if r.Seconds <= 0 {
+		line = a.runtime.Pipeline.MeetingNotRecorded()
+	} else if r.Meeting == "" {
+		line = a.runtime.Pipeline.MeetingRecorded(m)
+	} else {
+		if !meeting.ValidBundleID(r.Meeting) {
+			return a, nil
+		}
+		dir := config.MeetingsDirFrom(a.cfg)
+		entry, ok := meeting.ResolveBundle(a.runCtx, dir, r.Meeting)
+		if !ok {
+			return a, nil
+		}
+		m.Transcript = entry.Document
+		line = a.runtime.Pipeline.MeetingTranscribed(m)
+	}
+	a.conversation.rememberAssistant(line)
+	a.conversation.appendAgentTurn(chatItem{name: a.conversation.agentName, spoken: line})
+	cmd := a.conversation.reconcileBackground()
+	return a, cmd
 }
 
 // recordingChime sounds the start of a recording asked for in a

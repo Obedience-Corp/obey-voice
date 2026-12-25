@@ -215,3 +215,68 @@ func TestAMeetingSetToFileItselfIsFiledFromTheConversation(t *testing.T) {
 		t.Fatalf("screen = %v", app.screen)
 	}
 }
+
+// device is a conversation whose window is a device, and what that is told.
+func device(t *testing.T, takes bool) (App, *[]string) {
+	t.Helper()
+	var asked []string
+	app := chatThatRecords(t, &fakeRecorder{})
+	app.elsewhere = &Elsewhere{Copy: func(Copied) {}, Bell: func() {}, Record: func(title string) bool {
+		asked = append(asked, title)
+		return takes
+	}}
+	return app, &asked
+}
+
+func TestAMeetingAskedForOnADeviceIsRecordedThere(t *testing.T) {
+	app, asked := device(t, true)
+	model, cmd := app.Update(busEventMsg{event: events.MeetingRequested{Title: "standup"}})
+	app = model.(App)
+	if app.screen != screenConversation || !app.conversation.voiceEnabled {
+		t.Fatalf("screen %v, listening %t", app.screen, app.conversation.voiceEnabled)
+	}
+	collectMsgs(t, app.recordElsewhere("standup"))
+	if len(*asked) != 1 || (*asked)[0] != "standup" || cmd == nil {
+		t.Fatalf("asked = %q", *asked)
+	}
+
+	model, _ = app.Update(Recorded{Title: "standup", Seconds: 1920})
+	app = model.(App)
+	if turns := app.conversation.plainTurns; len(turns) == 0 || turns[len(turns)-1].text != "Recorded “standup”, 32 minutes." {
+		t.Fatalf("turns = %+v", turns)
+	}
+	dir := filepath.Join(config.MeetingsDirFrom(app.cfg), "standup-20261225-090000.meeting")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w, err := meetinglog.CreateBundle(dir, "standup", "fake", "ios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"../../etc", "gone.meeting", filepath.Base(dir)} {
+		model, _ = app.Update(Recorded{Title: "standup", Seconds: 1920, Meeting: id})
+		app = model.(App)
+	}
+	if turns := app.conversation.plainTurns; len(turns) != 2 || turns[1].text != "The transcript of “standup” is ready." {
+		t.Fatalf("turns = %+v", turns)
+	}
+	model, _ = app.Update(Recorded{})
+	app = model.(App)
+	if turns := app.conversation.plainTurns; len(turns) != 3 || turns[2].text != "The meeting was not recorded." {
+		t.Fatalf("turns = %+v", turns)
+	}
+}
+
+func TestADeviceThatIsGoneIsSaidToBe(t *testing.T) {
+	app, _ := device(t, false)
+	for _, msg := range collectMsgs(t, app.recordElsewhere("")) {
+		model, _ := app.Update(msg)
+		app = model.(App)
+	}
+	if !strings.Contains(transcriptOf(app), "out of reach") {
+		t.Fatalf("nothing said:\n%s", transcriptOf(app))
+	}
+}
