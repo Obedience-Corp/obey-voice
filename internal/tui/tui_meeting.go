@@ -35,8 +35,14 @@ func (a App) onStartMeeting(msg startMeetingMsg) (tea.Model, tea.Cmd) {
 	// Same wait, same screen as a conversation start: models load and the
 	// mic opens before anything can be recorded.
 	tick := a.meeting.beginStartup(msg.Description)
+	ctx := a.runCtx
+	if a.inMeeting.active {
+		a.meeting.startup.leaves = "ctrl+c goes back to the conversation"
+		ctx, a.inMeeting.cancelBuild = context.WithCancel(ctx)
+		a.inMeeting.build = ctx
+	}
 	return a, tea.Batch(tick, a.progress.wait(),
-		buildMeeting(a.meetingBuilder, a.runCtx, a.progress, a.meetingSlot, MeetingSpec{
+		buildMeeting(a.meetingBuilder, ctx, a.progress, a.meetingSlot, MeetingSpec{
 			Description: msg.Description,
 			ResumePath:  msg.ResumePath,
 		}))
@@ -52,6 +58,18 @@ func (a App) onMeetingReady(msg meetingReadyMsg) (tea.Model, tea.Cmd) {
 	// thing as the app going away.
 	if a.quitting {
 		return a, nil
+	}
+	if a.inMeeting.build != msg.lifetime && (a.runtime != nil || a.inMeeting.active) {
+		// Given up while it was being built.
+		return a, func() tea.Msg {
+			if msg.rt != nil {
+				newMeetingSlot().free(msg.rt)
+			}
+			return nil
+		}
+	}
+	if msg.err != nil && a.inMeeting.active {
+		return a.conversationMeetingFailed(msg.err)
 	}
 	if msg.err != nil {
 		a.meeting.finishStartup()
@@ -111,11 +129,17 @@ func (a App) onMeetingReady(msg meetingReadyMsg) (tea.Model, tea.Cmd) {
 			"  ⚠ route intent not saved (%v) — %s delivery depends on this session; crash recovery unavailable",
 			planErr, plannedDest)))
 	}
+	if a.inMeeting.active {
+		cmd = tea.Batch(cmd, a.recordingChime(true))
+	}
 	return a, cmd
 }
 
 func (a App) onMeetingDone(msg meetingDoneMsg) (tea.Model, tea.Cmd) {
 	rt, summary, closeErr := a.finishMeetingCapture()
+	if a.inMeeting.active {
+		return a.conversationMeetingDone(rt, summary, errors.Join(msg.Err, closeErr))
+	}
 	plan := a.meetingRoutePlan
 	if err := errors.Join(msg.Err, closeErr); err != nil {
 		if rt != nil && rt.Cleanup != nil {
@@ -201,6 +225,14 @@ func (a App) onMeetingRouteResult(msg meetingRouteResultMsg) (tea.Model, tea.Cmd
 	a.meetingRouteErr = msg.IsErr
 	// The resume candidate's route status just moved.
 	a.launcher = a.launcher.forgetResumeCandidate()
+	if a.runtime != nil {
+		if msg.IsErr {
+			a.conversation.commandError(msg.Banner)
+		} else if msg.Banner != "" {
+			a.conversation.appendNotice(dimStyle, msg.Banner)
+		}
+		return a, nil
+	}
 	// Route finished while the user is still reviewing: show it on the
 	// results status line and keep them there; the launcher banner lands
 	// when they leave (meetingResultsDoneMsg).
@@ -218,6 +250,14 @@ func (a App) onMeetingRouteResult(msg meetingRouteResultMsg) (tea.Model, tea.Cmd
 
 func (a App) onMeetingAnalysisDone(msg meetingAnalysisDoneMsg) (tea.Model, tea.Cmd) {
 	a.meetingAnalysisBusy = false
+	if a.runtime != nil {
+		if failed, detail := analysisFailure(msg.result, msg.err); failed {
+			a.conversation.commandError("The meeting has no speaker labels: " + detail)
+		} else {
+			a.conversation.appendNotice(dimStyle, "Speaker labels added to the meeting: "+meetingAnalysisDetail(msg.result))
+		}
+		return a, nil
+	}
 	if a.screen == screenMeetingResults {
 		a.meetingResults.applyAnalysis(msg.result, msg.err)
 		return a, nil

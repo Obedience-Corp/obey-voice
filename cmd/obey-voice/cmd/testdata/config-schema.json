@@ -2082,6 +2082,20 @@
       "editable": true
     },
     {
+      "key": "voice_meetings",
+      "type": "bool",
+      "default": true,
+      "allows_empty": false,
+      "group": "tools",
+      "title": "Record meetings when asked",
+      "help": "Starts a meeting recording when you ask for one in a conversation, such as \"record this meeting\". The conversation pauses while it records and comes back when you stop it.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "env": "VOICE_MEETINGS",
+      "editable": true
+    },
+    {
       "key": "voice_router_tools",
       "type": "enum",
       "default": "direct",

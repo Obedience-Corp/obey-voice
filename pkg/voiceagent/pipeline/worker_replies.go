@@ -46,6 +46,9 @@ type workerReply struct {
 	Attachments []chatmedia.Ref
 	workerOrigin
 	Text string
+	// note is what the host tells the model about this line, which is the
+	// host's own and not a worker's answer.
+	note string
 	// saved marks a held reply already offered to history when it was shown.
 	saved bool
 }
@@ -120,7 +123,9 @@ func (p *Pipeline) commitWorkerReplies() error {
 		}
 		var writeErr error
 		writer, supportsMedia := p.Brain.(brain.ReplyMediaWriter)
-		if len(reply.Attachments) > 0 && !supportsMedia {
+		if reply.note != "" {
+			writeErr = p.appendHostLine(p.Brain, reply.Text, reply.note, identity)
+		} else if len(reply.Attachments) > 0 && !supportsMedia {
 			writeErr = fmt.Errorf("provider cannot persist worker image replies")
 		} else if reply.incomplete != nil {
 			disposition := brain.IncompleteDisposition(reply.incomplete)

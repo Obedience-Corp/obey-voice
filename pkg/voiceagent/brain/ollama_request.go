@@ -74,6 +74,7 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 	if o.offersTodo(opts) {
 		s.todos = opts.Todos
 	}
+	s.recordMeeting = o.offersRecordMeeting(opts)
 	s.imageGen = newImageGenerator(o.cfg)
 	// A group discussion has no tools of any kind.
 	if opts.Discussion == nil {
@@ -206,7 +207,7 @@ func (o *OllamaBrain) chat(ctx context.Context, req *api.ChatRequest, fn api.Cha
 				input, output = resp.Metrics.PromptEvalCount, resp.Metrics.EvalCount
 			}
 			delivered = delivered || resp.Message.Content != "" || resp.Message.Thinking != "" || len(resp.Message.ToolCalls) > 0 || resp.Done
-			deliveredControl = deliveredControl || callsTool(resp.Message.ToolCalls, jobControlToolName) || callsTool(resp.Message.ToolCalls, timerToolName)
+			deliveredControl = deliveredControl || callsTool(resp.Message.ToolCalls, jobControlToolName) || callsTool(resp.Message.ToolCalls, timerToolName) || callsTool(resp.Message.ToolCalls, recordMeetingToolName)
 			callbackErr = fn(resp)
 			return callbackErr
 		})

@@ -27,6 +27,8 @@ const (
 	// RouteJobControl is a live turn that ended at the persona's job_control
 	// call; the call itself travels in the turn's metrics.
 	RouteJobControl RouteKind = "job.control"
+	// RouteMeetingRecord is a request to record the meeting the user is in.
+	RouteMeetingRecord RouteKind = "meeting.record"
 )
 
 // RouteContext supplies mode guards for Layer 1 phrase routing.
@@ -38,6 +40,7 @@ type RouteContext struct {
 	DirectTools       bool
 	LegacyImageWorker bool // A non-tiered worker is available to take background tasks.
 	InlineWork        bool // The persona works in the conversation; no shortcut starts a job.
+	RecordsMeetings   bool // The device the user is at can record a meeting now.
 }
 
 // RouteDecision records how a turn was classified.
@@ -116,6 +119,14 @@ var phraseRoutes = []phraseEntry{
 	{phrase: "retry", kind: RouteJobStatus, requireJob: true},
 	{phrase: "do it now", kind: RouteJobStatus, requireJob: true},
 }
+
+// recordMeetingRequest is a whole utterance that asks for a recording of the
+// meeting the user is in and nothing else, so it starts without waiting for
+// the model. Every other wording is the model's, which has record_meeting.
+var recordMeetingRequest = regexp.MustCompile(`^(?:please )?record a meeting(?: now| please)?$|^(?:(?:ok|okay|hey|alright|all right|so|now),? )*(?:please )?(?:(?:can|could|will|would) you )?(?:please )?(?:go ahead and )?` +
+	`(?:record (?:this|the|our|my) (?:meeting|call|interview)|(?:start|begin) recording(?: (?:this|the|our|my|a) (?:meeting|call|interview))?|` +
+	`(?:start|begin) (?:a|the) (?:meeting recording|recording of (?:this|the|our|my) (?:meeting|call|interview))|start meeting recording)` +
+	`(?:,? (?:now|please|for me|for us))*$`)
 
 type typedDuringTurnKey struct{}
 
@@ -291,6 +302,9 @@ func classifyPhrase(transcript string, ctx RouteContext) (RouteKind, bool) {
 	if normalized == "" {
 		return RouteNone, false
 	}
+	if ctx.RecordsMeetings && recordMeetingRequest.MatchString(normalized) {
+		return RouteMeetingRecord, true
+	}
 	for _, entry := range phraseRoutes {
 		if normalized != entry.phrase {
 			continue
@@ -328,7 +342,7 @@ func routeKindSkipsBrain(kind RouteKind) bool {
 	switch kind {
 	case RouteSpawn, RouteNarrate,
 		RouteNarratePause, RouteNarrateResume, RouteNarrateSkip, RouteNarrateStop,
-		RouteJobAbort, RouteJobStatus, RouteJobControl:
+		RouteJobAbort, RouteJobStatus, RouteJobControl, RouteMeetingRecord:
 		return true
 	default:
 		return false
@@ -419,6 +433,8 @@ func routeKindFromBrain(route string) RouteKind {
 		return RouteNarrate
 	case brain.JobControlRoute:
 		return RouteJobControl
+	case brain.RecordMeetingRoute:
+		return RouteMeetingRecord
 	default:
 		return RouteChat
 	}

@@ -338,7 +338,11 @@ func startResumed(cfg *config.Config, sess *session.Session) error {
 		return err
 	}
 	if useConversationTUI() {
-		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess), otherDevices())
+		if config.CurrentProduct().ChatOnly {
+			return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess), nil, otherDevices())
+		}
+		conversationMeetings = recordsHere
+		return appTUI.RunConversation(cfg, conversationRuntimeBuilder(sess), meetingRuntimeBuilder(), otherDevices())
 	}
 	return startPipeline(cfg, sess)
 }

@@ -277,6 +277,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		JobControl:        !nativeConversation && !isContinuation && admission.Discussion == nil && p.offersJobControl(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
+		RecordMeeting:     !nativeConversation && !isContinuation && admission.Discussion == nil && p.recordsMeetings(),
 		Todos:             p.turnTodos(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),
@@ -389,6 +390,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 	if p.OnTurn != nil {
 		p.OnTurn()
 	}
+	p.startRequestedMeeting(metrics, interrupted || ctx.Err() != nil)
 	metrics.captionEligible = !interrupted && !metrics.degraded && ctx.Err() == nil
 
 	return original, nil

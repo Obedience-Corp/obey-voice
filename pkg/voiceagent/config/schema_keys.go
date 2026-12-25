@@ -595,6 +595,11 @@ func toolKeys() []KeySpec {
 			Help: "Lets the speaking Ollama persona keep a short working checklist for the conversation, on the direct router. Each persona has its own list per session; the chat shows it when it changes.",
 		},
 		{
+			Key: "voice_meetings", Type: TypeBool, Default: true,
+			Group: GroupTools, Title: "Record meetings when asked",
+			Help: "Starts a meeting recording when you ask for one in a conversation, such as \"record this meeting\". The conversation pauses while it records and comes back when you stop it.",
+		},
+		{
 			Key: "voice_work_narration", Type: TypeEnum, Default: "status_only", Enum: []string{"status_only", "milestones"},
 			Group: GroupTools, Title: "Work narration",
 			Help: "status_only stays quiet until you ask what's happening; milestones speaks a short line each time the worker moves from one kind of work to another.",

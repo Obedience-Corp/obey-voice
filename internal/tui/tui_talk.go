@@ -74,10 +74,11 @@ func (a App) onTalkHotkeyEvent(msg talkHotkeyEventMsg) (tea.Model, tea.Cmd) {
 	if msg.lifetime != nil && msg.lifetime != a.runCtx {
 		return a, nil
 	}
-	// Browsing personas or the workers manager pauses voice input. Keep
+	// Browsing personas or the workers manager pauses voice input, and so
+	// does a meeting being recorded. Keep
 	// draining the global key without allowing a press to reopen the mic
-	// behind either screen.
-	if (a.screen == screenPersonas || a.screen == screenWorkers) && (msg.ev.Kind == talkhotkey.KindDown || msg.ev.Kind == talkhotkey.KindUp) {
+	// behind the screen.
+	if (a.screen == screenPersonas || a.screen == screenWorkers || a.inMeeting.active) && (msg.ev.Kind == talkhotkey.KindDown || msg.ev.Kind == talkhotkey.KindUp) {
 		return a, a.rearmTalk(msg)
 	}
 	// The key is global by definition: deliver it to the conversation

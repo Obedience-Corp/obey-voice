@@ -183,6 +183,7 @@ func (p *Pipeline) liveToolsEnabled() bool {
 
 func (p *Pipeline) routeContext() RouteContext {
 	ctx := RouteContext{DirectTools: p.liveRouterToolsPolicy() == brain.RouterToolsDirect}
+	ctx.RecordsMeetings = p.recordsMeetings()
 	if p.NarrationActive != nil {
 		ctx.NarrationActive = p.NarrationActive()
 	}
@@ -249,6 +250,9 @@ func (p *Pipeline) completeRoutedTurn(ctx context.Context, turn *turnConductor, 
 		p.OnRoute(decision)
 	}
 	metrics.routedSpeech = nil
+	if kind == RouteMeetingRecord {
+		replyParts = append(replyParts, meetingStartLine(metrics.recordMeeting))
+	}
 	response := strings.Join(replyParts, " ")
 	var err error
 	// A job control settled after its conversation was cleared writes
@@ -276,6 +280,12 @@ func (p *Pipeline) completeRoutedTurn(ctx context.Context, turn *turnConductor, 
 	}
 	if p.OnTurn != nil {
 		p.OnTurn()
+	}
+	if err == nil {
+		if kind == RouteMeetingRecord && metrics.recordMeeting == nil {
+			metrics.recordMeeting = &brain.RecordMeeting{}
+		}
+		p.startRequestedMeeting(metrics, ctx.Err() != nil)
 	}
 	return err
 }

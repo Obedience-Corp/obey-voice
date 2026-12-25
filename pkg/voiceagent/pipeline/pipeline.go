@@ -206,6 +206,11 @@ type Pipeline struct {
 	TimerSound bool
 	promptMu   sync.Mutex
 	duePrompts []duePrompt
+	// MeetingRecording is the setting that lets a request in the
+	// conversation start a meeting recording. CanRecordMeeting says whether
+	// the device the user is at can make one now; nil is one that cannot.
+	MeetingRecording bool
+	CanRecordMeeting func() bool
 	// TodosDir holds each session's persona todo lists, beside its session
 	// file; empty keeps them in memory only.
 	TodosDir    string
@@ -372,6 +377,8 @@ type Pipeline struct {
 	outputMuted atomic.Bool
 	// outputAway is set while the device that would speak is not connected.
 	outputAway atomic.Bool
+	// meetingAsked is the response that last started a meeting recording.
+	meetingAsked atomic.Pointer[events.ResponseEnvelope]
 
 	// controlTurns issues live turns' identities for job control, and
 	// liveControl holds the one whose grant has not been used. foreground

@@ -24,6 +24,14 @@ var conversationSound interface {
 	Follow(linksound.Follower) (stop func())
 }
 
+// conversationMeetings says whether a meeting asked for in this process's
+// conversation can be recorded now. Nil is nowhere to record one: nothing
+// here shows a recorder. Set before the first conversation is built.
+var conversationMeetings func() bool
+
+// recordsHere is conversationMeetings for a terminal with the recorder in it.
+func recordsHere() bool { return true }
+
 // takeConnectedSound has the conversations of this process use the microphone
 // and speaker of whichever device takes the seat, which is to be listened
 // with.

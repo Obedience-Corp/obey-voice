@@ -98,12 +98,13 @@ func init() {
 			item, _ := todoItemArg(args["item"])
 			return strings.TrimSpace(action + " " + text + item)
 		}, conversation: true},
-		jobControlToolName:  {kind: KindOther, conversation: true},
-		timerToolName:       {kind: KindOther, conversation: true},
-		backgroundWorkTool:  {kind: KindOther, conversation: true},
-		"agent_delegate":    {kind: KindTask},
-		"agent_cancel":      {kind: KindTask},
-		"agent_delegations": {kind: KindTask},
+		jobControlToolName:    {kind: KindOther, conversation: true},
+		timerToolName:         {kind: KindOther, conversation: true},
+		recordMeetingToolName: {kind: KindOther, summary: text("title"), conversation: true},
+		backgroundWorkTool:    {kind: KindOther, conversation: true},
+		"agent_delegate":      {kind: KindTask},
+		"agent_cancel":        {kind: KindTask},
+		"agent_delegations":   {kind: KindTask},
 	}
 }
 
@@ -128,6 +129,9 @@ func builtinToolsFor(s *toolSession) api.Tools {
 	}
 	if s.todos != nil && s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, todoTool())
+	}
+	if s.recordMeeting && s.routerPolicy != RouterToolsRouteOnly {
+		tools = append(tools, recordMeetingTool())
 	}
 	if s.delegation != nil && !(s.routerPolicy == RouterToolsRouteOnly && s.workerTiers != nil) {
 		for _, tool := range delegationTools() {

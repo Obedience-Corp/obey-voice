@@ -107,6 +107,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 			Speak: func(text string) error { return sendChunk(ctx, out, text) },
 			Think: func(text string) error { return sendChunk(ctx, thinking, text) },
 		}
+		var recording *RecordMeeting
 		hadThinking := false
 		hadTools := false
 		routedChat := false
@@ -386,7 +387,11 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				}
 				continue
 			}
-			if err == nil && output.Repeated() && !controlCalled {
+			asked, onlyRecord := recordMeetingCall(toolCalls, offered)
+			if asked != nil {
+				recording = asked
+			}
+			if err == nil && output.Repeated() && !controlCalled && !onlyRecord {
 				if opts.Discussion != nil {
 					done <- StreamResult{Err: fmt.Errorf("group reply repeated a prior answer"), Recovered: true}
 					return
@@ -463,6 +468,11 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				done <- StreamResult{Route: JobControlRoute, JobControl: &control}
 				return
 			}
+			if onlyRecord {
+				recording.Spoken = o.spokenBeforeControl(output)
+				done <- StreamResult{Route: RecordMeetingRoute, RecordMeeting: recording}
+				return
+			}
 			if !opts.ToolsEnabled && len(toolCalls) > 0 {
 				// A tool-only response to an ordinary chat turn would otherwise
 				// end in silence. Give the model one final text-only round.
@@ -517,6 +527,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					if late {
 						result.RouteRan = ran
 					}
+					result.RecordMeeting = recording
 					done <- result
 					return
 				}
@@ -716,7 +727,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				o.markBackgroundDelivered(req.Messages)
 			}
 			o.trimHistory()
-			done <- StreamResult{Integrity: integrity}
+			done <- StreamResult{Integrity: integrity, RecordMeeting: recording}
 			return
 		}
 	}()

@@ -132,7 +132,7 @@ var ranCredential = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|passwd|s
 // listed: the worker may need to look again, and its results are not passed on.
 func ranLine(call api.ToolCall, result string) string {
 	name := strings.TrimSpace(call.Function.Name)
-	if name == todoToolName || onlyLocalInspection([]api.ToolCall{call}) {
+	if name == todoToolName || name == recordMeetingToolName || onlyLocalInspection([]api.ToolCall{call}) {
 		return ""
 	}
 	line := strings.TrimSpace(name + " " + ranCredential.ReplaceAllString(redactToolText(toolArgSummary(call), 0), `$1[redacted]`))

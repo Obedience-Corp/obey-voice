@@ -103,7 +103,24 @@ func (m settingsModel) toolRows() []settingRow {
 		help: "Let an Ollama persona keep a working checklist for the conversation.",
 		run:  func(m *settingsModel) tea.Cmd { return m.toggleTodos() },
 	})
+	rows = append(rows, settingRow{
+		key: "voice_meetings", name: "Record meetings when asked", kind: rowToggle,
+		value: onOff(cfg.VoiceMeetings), applies: appliesNextConversation,
+		help: "Say \"record this meeting\" in a conversation to start a recording. The conversation waits until you stop it.",
+		run:  func(m *settingsModel) tea.Cmd { return m.toggleMeetings() },
+	})
 	return append(rows, m.imageRows()...)
+}
+
+func (m *settingsModel) toggleMeetings() tea.Cmd {
+	value := !m.cfg.VoiceMeetings
+	if err := m.save("voice_meetings", value); err != nil {
+		m.message = fmt.Sprintf("Failed to save meeting recording: %v", err)
+		return nil
+	}
+	m.cfg.VoiceMeetings = value
+	m.message = fmt.Sprintf("Recording meetings when asked %s; applies to the next conversation", enabledLabel(value))
+	return nil
 }
 
 func (m *settingsModel) toggleTodos() tea.Cmd {

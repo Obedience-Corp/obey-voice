@@ -77,6 +77,10 @@ type StreamOptions struct {
 	// turns voice_todos on then offers the todo tool on a direct turn and
 	// shows the list beside the newest input.
 	Todos TodoList
+	// RecordMeeting says the device the user is at can record a meeting now.
+	// The Ollama provider then offers record_meeting on a direct turn, and a
+	// call ends the turn with Route RecordMeetingRoute.
+	RecordMeeting bool
 	// WorkerFacts are the host's record of existing jobs, supplied so a reply
 	// can speak about them truthfully. They contain no provider data.
 	WorkerFacts []WorkerFact
@@ -224,6 +228,10 @@ type StreamResult struct {
 	// job_control call: the decoded request, or why it was refused. Nothing
 	// in that batch ran.
 	JobControl *JobControl
+	// RecordMeeting is set when the turn asked for a recording, which starts
+	// once the turn is over: with Route RecordMeetingRoute when it ended at
+	// the call, and beside a reply or another route when it asked for more.
+	RecordMeeting *RecordMeeting
 }
 
 // WorkerTierAvailability is the only worker policy exposed to the live

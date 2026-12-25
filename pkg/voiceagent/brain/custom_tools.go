@@ -220,7 +220,7 @@ func (c *CustomTools) Run(ctx context.Context, workDir, name string, args map[st
 func BuiltinToolInfo() []ToolInfo {
 	// A catalog with one entry brings read_skill into the list.
 	tools := voiceAssistantTools(make([]skills.Skill, 1))
-	tools = append(tools, viewImageTool(), generateImageTool(), jobControlTool(), timerTool(), todoTool())
+	tools = append(tools, viewImageTool(), generateImageTool(), jobControlTool(), timerTool(), todoTool(), recordMeetingTool())
 	tools = append(tools, delegationTools()...)
 	out := make([]ToolInfo, 0, len(tools))
 	for _, tool := range tools {

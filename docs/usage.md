@@ -270,6 +270,10 @@ and keeps the current session, history and running work. Opening or cancelling
 the manager does not change the responder. Selection from the launcher sets the
 default for a new conversation instead.
 
+Say or type "record this meeting" to record the meeting you are in. The
+conversation waits behind the recorder and comes back when you stop it; see
+[Meetings](meetings.md#recording-a-meeting-from-a-conversation).
+
 `/workers` opens the background task manager (also available as **Workers**
 on the main menu). Select a task and press `Enter` for its status,
 provider/model, elapsed time, activity and output. Press `s` to stop the

@@ -82,6 +82,9 @@ type toolSession struct {
 	timerLines []string
 	// todos runs todo; nil where the tool is not offered.
 	todos TodoList
+	// recordMeeting offers record_meeting. The stream loop handles a call
+	// made alone; one made with others is only answered here.
+	recordMeeting bool
 	// custom is the tools a product or a user added; nil where none are
 	// offered.
 	custom *CustomTools
@@ -277,6 +280,12 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 			return "error: " + err.Error()
 		}
 		return text
+	case recordMeetingToolName:
+		if !s.recordMeeting {
+			observed = failedToolOutcome(started.Summary, "record_meeting is not available in this turn")
+			return "error: this device cannot record a meeting now"
+		}
+		return recordMeetingLater
 	case todoToolName:
 		if s.todos == nil {
 			observed = failedToolOutcome(started.Summary, "todo is not available in this turn")

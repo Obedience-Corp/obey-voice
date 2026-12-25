@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -60,6 +61,8 @@ type startupState struct {
 	done  []string
 	since time.Time
 	frame int
+	// leaves says what ctrl+c does, when it is not quitting.
+	leaves string
 }
 
 // begin puts the state into the waiting state. Conversation startup uses the
@@ -189,7 +192,7 @@ func (s startupState) view(width, height int, title string, reduced bool) string
 	lines = append(lines, centerLine(headerStyle.Render(title), width), "")
 	lines = append(lines, centerBlock(s.steps(block, history, reduced), width)...)
 	lines = append(lines, "", centerLine(dimStyle.Render(startupNote(s.stage)), width))
-	lines = append(lines, "", centerLine(dimStyle.Render("ctrl+c quits"), width))
+	lines = append(lines, "", centerLine(dimStyle.Render(cmp.Or(s.leaves, "ctrl+c quits")), width))
 
 	for i, line := range lines {
 		lines[i] = ansi.Truncate(line, width, "…")

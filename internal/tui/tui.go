@@ -114,6 +114,8 @@ type App struct {
 	meetingRouteBanner  string // route result, shown on results and/or launcher
 	meetingRouteErr     bool
 	meetingAnalysisBusy bool // background diarization in flight
+	// inMeeting is a recording asked for in the live conversation.
+	inMeeting conversationMeeting
 	// meetingSweep retries undelivered route plans at startup. Wired by run()
 	// only, so unit-test Apps never touch the real meetings directory.
 	meetingSweep tea.Cmd
@@ -395,6 +397,14 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onMeetingRouteResult(msg)
 	case meetingAnalysisDoneMsg:
 		return a.onMeetingAnalysisDone(msg)
+	case meetingLeftMsg:
+		return a.onMeetingLeft(msg)
+	case busEventMsg:
+		if e, ok := msg.event.(events.MeetingRequested); ok {
+			model, pump := a.delegate(msg)
+			next, cmd := model.(App).onMeetingRequested(e)
+			return next, tea.Batch(pump, cmd)
+		}
 	case meetingSweepDoneMsg:
 		return a.onMeetingSweepDone(msg)
 	case bookPickedMsg:

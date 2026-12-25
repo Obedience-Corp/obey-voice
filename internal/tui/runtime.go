@@ -211,12 +211,14 @@ type MeetingBuilder func(ctx context.Context, spec MeetingSpec, progress BuildPr
 type meetingReadyMsg struct {
 	rt  *MeetingRuntime
 	err error
+	// lifetime is the context the build was given.
+	lifetime context.Context
 }
 
 func buildMeeting(build MeetingBuilder, ctx context.Context, feed *eventBridge, slot *runtimeSlot[*MeetingRuntime], spec MeetingSpec) tea.Cmd {
 	if build == nil {
 		return func() tea.Msg {
-			return meetingReadyMsg{err: fmt.Errorf("meeting builder not configured")}
+			return meetingReadyMsg{err: fmt.Errorf("meeting builder not configured"), lifetime: ctx}
 		}
 	}
 	return func() tea.Msg {
@@ -225,7 +227,7 @@ func buildMeeting(build MeetingBuilder, ctx context.Context, feed *eventBridge, 
 		})
 		feed.send(progressClosedMsg{})
 		if err != nil {
-			return meetingReadyMsg{err: err}
+			return meetingReadyMsg{err: err, lifetime: ctx}
 		}
 		if rt != nil && slot != nil {
 			// Claim ownership before returning so run() can always clean up,
@@ -233,10 +235,10 @@ func buildMeeting(build MeetingBuilder, ctx context.Context, feed *eventBridge, 
 			slot.store(rt)
 			if ctx.Err() != nil {
 				slot.cleanup()
-				return meetingReadyMsg{err: ctx.Err()}
+				return meetingReadyMsg{err: ctx.Err(), lifetime: ctx}
 			}
 		}
-		return meetingReadyMsg{rt: rt, err: err}
+		return meetingReadyMsg{rt: rt, err: err, lifetime: ctx}
 	}
 }
 

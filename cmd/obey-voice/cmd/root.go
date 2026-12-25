@@ -111,8 +111,9 @@ var rootCmd = &cobra.Command{
 				return err
 			}
 			if config.CurrentProduct().ChatOnly {
-				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil), nil)
+				return appTUI.RunConversation(cfg, conversationRuntimeBuilder(nil), nil, nil)
 			}
+			conversationMeetings = recordsHere
 			return appTUI.RunWithMeeting(cfg, conversationRuntimeBuilder(nil), meetingRuntimeBuilder(), otherDevices())
 		}
 
@@ -802,6 +803,7 @@ func buildPipeline(ctx context.Context, cfg *config.Config, bus *events.Bus, tex
 		Logf:               func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
 	}
 	connectSound(&opts, cfg)
+	opts.CanRecordMeeting = conversationMeetings
 	agent, cleanup, err := voiceagent.New(ctx, opts)
 	if err != nil {
 		return nil, nil, err

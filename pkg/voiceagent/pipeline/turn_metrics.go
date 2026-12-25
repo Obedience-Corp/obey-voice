@@ -76,8 +76,9 @@ type turnMetrics struct {
 	routedNote string
 	// controlTurn is what a live turn froze for a job_control call, and
 	// jobControl is the call or refusal its model request ended at.
-	controlTurn *controlTurn
-	jobControl  *brain.JobControl
+	controlTurn   *controlTurn
+	jobControl    *brain.JobControl
+	recordMeeting *brain.RecordMeeting
 	// controlSpoken marks a job control's preamble already spoken as it
 	// streamed.
 	controlSpoken bool
