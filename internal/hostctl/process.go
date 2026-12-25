@@ -147,6 +147,8 @@ func (p *Process) Serve(ctx context.Context) error {
 	}
 	mux.HandleFunc("POST /stop", func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, stopped{len(p.Conversations())}, nil)
+		// Stopping closes this connection, perhaps before the handler is done.
+		_ = http.NewResponseController(w).Flush()
 		p.Stop()
 	})
 	p.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
