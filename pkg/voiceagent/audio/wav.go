@@ -148,66 +148,23 @@ func wavSampleDecoder(format, bits uint16) (func([]byte) float32, error) {
 
 // WriteWAVFloat32 writes mono float32 PCM to a 16-bit PCM WAV file.
 func WriteWAVFloat32(path string, sampleRate int, samples []float32) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
 	dataSize := uint32(len(samples) * 2)
-	riffSize := 36 + dataSize
-
-	write := func(value any) error {
-		return binary.Write(f, binary.LittleEndian, value)
-	}
-
-	if _, err := f.Write([]byte("RIFF")); err != nil {
-		return err
-	}
-	if err := write(riffSize); err != nil {
-		return err
-	}
-	if _, err := f.Write([]byte("WAVE")); err != nil {
-		return err
-	}
-	if _, err := f.Write([]byte("fmt ")); err != nil {
-		return err
-	}
-	if err := write(uint32(16)); err != nil {
-		return err
-	}
-	if err := write(uint16(1)); err != nil {
-		return err
-	}
-	if err := write(uint16(1)); err != nil {
-		return err
-	}
-	if err := write(uint32(sampleRate)); err != nil {
-		return err
-	}
-	if err := write(uint32(sampleRate * 2)); err != nil {
-		return err
-	}
-	if err := write(uint16(2)); err != nil {
-		return err
-	}
-	if err := write(uint16(16)); err != nil {
-		return err
-	}
-	if _, err := f.Write([]byte("data")); err != nil {
-		return err
-	}
-	if err := write(dataSize); err != nil {
-		return err
-	}
-
+	out := make([]byte, 0, 44+len(samples)*2)
+	out = append(out, "RIFF"...)
+	out = binary.LittleEndian.AppendUint32(out, 36+dataSize)
+	out = append(out, "WAVEfmt "...)
+	out = binary.LittleEndian.AppendUint32(out, 16)
+	out = binary.LittleEndian.AppendUint16(out, 1)
+	out = binary.LittleEndian.AppendUint16(out, 1)
+	out = binary.LittleEndian.AppendUint32(out, uint32(sampleRate))
+	out = binary.LittleEndian.AppendUint32(out, uint32(sampleRate*2))
+	out = binary.LittleEndian.AppendUint16(out, 2)
+	out = binary.LittleEndian.AppendUint16(out, 16)
+	out = append(out, "data"...)
+	out = binary.LittleEndian.AppendUint32(out, dataSize)
 	for _, sample := range samples {
 		clamped := clampFloat(float64(sample), -1.0, 1.0)
-		value := int16(clamped * float64(math.MaxInt16))
-		if err := write(value); err != nil {
-			return err
-		}
+		out = binary.LittleEndian.AppendUint16(out, uint16(int16(clamped*float64(math.MaxInt16))))
 	}
-
-	return nil
+	return os.WriteFile(path, out, 0o666)
 }

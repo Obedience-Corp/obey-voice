@@ -49,6 +49,15 @@ func (m addVoiceModel) lines(width int) []string {
 		add(wrap(dimStyle, "A longer recording is cut to its first 20 to 30 seconds.")...)
 	case addVoiceChecking:
 		add(normalStyle.Render("Checking the recording and writing down the words…"))
+	case addVoiceNoise:
+		title = "Background noise removed"
+		add(wrap(normalStyle, "There was steady noise behind the voice, and the copy would have it too. Listen to both, then choose one.")...)
+		add("", m.pick(0, "Cleaned")+dimStyle.Render("    the noise turned down"),
+			m.pick(1, "Original")+dimStyle.Render("   as it was recorded"))
+		for _, warning := range m.sample.Warnings {
+			add("")
+			add(wrap(warningStyle, "! "+warning)...)
+		}
 	case addVoiceWords:
 		title = "Check the words"
 		m.words.SetWidth(inner)
@@ -116,6 +125,8 @@ func (m addVoiceModel) help() string {
 		return "  enter finish • esc start over"
 	case addVoiceFile:
 		return "  enter check it • esc back"
+	case addVoiceNoise:
+		return "  ↑/↓ move • p hear it • enter use it • esc start over"
 	case addVoiceWords:
 		return "  type to correct • enter next • esc start over"
 	case addVoiceName:

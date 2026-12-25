@@ -40,7 +40,7 @@ func TestAddVoiceDemo(t *testing.T) {
 		microphones: func(context.Context) ([]string, error) { return []string{"USB Recorder"}, nil },
 		record: func(ctx context.Context, _ string, on func([]float32)) (int, error) {
 			const rate, block = 48000, 2400
-			talk := syntheticTalk(rate, 60)
+			talk := hissyTalk(rate, 60)
 			// Recorded faster than life so the demo does not take 15 seconds.
 			tick := time.NewTicker(time.Second * block / rate / 3)
 			defer tick.Stop()

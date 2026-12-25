@@ -45,6 +45,10 @@ func (m settingsModel) updateAddVoice(msg tea.Msg) (settingsModel, tea.Cmd) {
 		cmd := m.startSettingsPreview(tts.Voice{Name: result.preview})
 		return m, cmd
 	}
+	if result.play != nil {
+		m.usePreviewPlayer()
+		return m, m.preview.playClip(*result.play)
+	}
 	if result.closed || result.stopPreview {
 		m.cancelPreview()
 		m.message = ""

@@ -79,6 +79,9 @@ func TestPrepareRefusesWhatCannotBeCopied(t *testing.T) {
 	if _, err := Prepare(talk(10, 0.002, 0), testRate); !errors.Is(err, ErrTooQuiet) {
 		t.Errorf("faint speech: %v", err)
 	}
+	if _, err := Prepare(talk(10, 0.1, 0.08), testRate); !errors.Is(err, ErrTooNoisy) {
+		t.Errorf("speech lost in noise: %v", err)
+	}
 	if _, err := Prepare(talk(3, 0.3, 0.0001), testRate); err == nil || !strings.Contains(err.Error(), "seconds of speech") {
 		t.Errorf("three seconds: %v", err)
 	}
@@ -95,7 +98,7 @@ func TestPrepareWarnsAboutProblemsYouWouldHear(t *testing.T) {
 		want string
 	}{
 		"clipped": {loud, testRate, "Distorted"},
-		"noisy":   {talk(12, 0.1, 0.08), testRate, "Background noise"},
+		"noisy":   {talk(12, 0.3, 0.05), testRate, "Loud background noise"},
 		"short":   {talk(7, 0.3, 0.0001), testRate, "Short"},
 		"muffled": {talk(12, 0.3, 0.0001), 16000, "low quality"},
 	} {

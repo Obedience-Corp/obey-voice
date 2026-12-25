@@ -25,6 +25,13 @@ const (
 	peakCeiling   = -1.0
 	// A frame this far under the loud frames is a pause, not speech.
 	speechRange = 25.0
+
+	// How far speech is over the noise in its pauses, in dB: below the first the
+	// noise is cleaned, below the second cleaning it costs some of the voice,
+	// and below the last there is too little voice left to copy.
+	quietRoom = 40.0
+	noisyRoom = 20.0
+	tooNoisy  = 10.0
 )
 
 var (
@@ -33,12 +40,17 @@ var (
 	ErrSilent = errors.New("no sound was recorded: check the microphone, and that this app is allowed to use it")
 	// ErrTooQuiet is a recording whose speech is too faint to copy.
 	ErrTooQuiet = errors.New("the speech is too quiet: move closer to the microphone, or turn it up")
+	// ErrTooNoisy is a recording whose speech cannot be told from the noise.
+	ErrTooNoisy = errors.New("the background is almost as loud as the voice: record again somewhere quieter, or closer to the microphone")
 )
 
 // Sample is a prepared reference.
 type Sample struct {
 	Samples []float32
 	Rate    int
+	// Uncleaned is the sample before background noise was taken out of Samples,
+	// or nil when there was too little noise to touch.
+	Uncleaned []float32
 	// Warnings are problems that will be heard in the copy but do not stop it.
 	Warnings []string
 }
@@ -46,8 +58,8 @@ type Sample struct {
 // Seconds is the sample's length.
 func (s Sample) Seconds() float64 { return float64(len(s.Samples)) / float64(s.Rate) }
 
-// Prepare trims, shortens and levels a mono recording, or says why it cannot
-// be used. The input is not modified.
+// Prepare trims, shortens, cleans and levels a mono recording, or says why it
+// cannot be used. The input is not modified.
 func Prepare(samples []float32, rate int) (Sample, error) {
 	if rate <= 0 {
 		return Sample{}, errors.New("the recording has no sample rate")
@@ -57,7 +69,7 @@ func Prepare(samples []float32, rate int) (Sample, error) {
 	if len(levels) == 0 || slices.Max(levels) <= -90 {
 		return Sample{}, ErrSilent
 	}
-	loud, quiet := percentile(levels, 0.9), percentile(levels, 0.05)
+	loud := percentile(levels, 0.9)
 	if loud < -50 {
 		return Sample{}, ErrTooQuiet
 	}
@@ -85,13 +97,23 @@ func Prepare(samples []float32, rate int) (Sample, error) {
 	if clipped(kept) {
 		out.Warnings = append(out.Warnings, "Distorted: it was too loud. Move back or turn the microphone down.")
 	}
-	if loud-quiet < 15 {
-		out.Warnings = append(out.Warnings, "Background noise: the copy may include it.")
+	over := percentile(levels, 0.9) - percentile(levels, 0.05)
+	if over < tooNoisy {
+		return Sample{}, ErrTooNoisy
 	}
 	if rate < 24000 {
 		out.Warnings = append(out.Warnings, "This microphone records at low quality, so the copy may sound muffled.")
 	}
-	out.Samples = level(kept, levels, isSpeech)
+	if over >= quietRoom {
+		out.Samples = level(kept, levels, isSpeech)
+		return out, nil
+	}
+	if over < noisyRoom {
+		out.Warnings = append(out.Warnings, "Loud background noise: cleaning it changes the voice a little. A quieter recording copies better.")
+	}
+	out.Uncleaned = level(kept, levels, isSpeech)
+	cleaned := reduceNoise(kept, rate)
+	out.Samples = level(cleaned, windowLevels(cleaned, window), isSpeech)
 	return out, nil
 }
 

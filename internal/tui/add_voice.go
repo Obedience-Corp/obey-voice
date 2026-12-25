@@ -31,6 +31,7 @@ const (
 	addVoiceRecording
 	addVoiceFile
 	addVoiceChecking
+	addVoiceNoise
 	addVoiceWords
 	addVoiceName
 	addVoiceSaved
@@ -101,7 +102,9 @@ type addVoiceResult struct {
 	closed bool
 	// use is the voice to select; preview is one to play.
 	use, preview string
-	stopPreview  bool
+	// play is a recording to hear as it is.
+	play        *voiceClip
+	stopPreview bool
 }
 
 // addVoiceTake is a recording in progress. The audio thread fills it.
@@ -345,8 +348,39 @@ func (m *addVoiceModel) receiveCheck(msg addVoiceCheckedMsg) {
 	}
 	m.sample, m.provenance, m.wordsNote = msg.sample, msg.provenance, msg.note
 	m.words.SetValue(msg.words)
+	if m.sample.Uncleaned != nil {
+		m.step, m.cursor = addVoiceNoise, 0
+		return
+	}
 	m.words.Focus()
 	m.step = addVoiceWords
+}
+
+// noiseKey chooses between the cleaned recording and the one that was made.
+func (m addVoiceModel) noiseKey(key string) (addVoiceModel, tea.Cmd, addVoiceResult) {
+	switch key {
+	case "esc":
+		m.step, m.cursor, m.problem = addVoiceSource, 0, ""
+		return m, nil, addVoiceResult{stopPreview: true}
+	case "up", "down", "tab", "shift+tab", "j", "k":
+		m.cursor = 1 - m.cursor
+	case "p", " ":
+		clip := &voiceClip{name: "the cleaned recording", samples: m.sample.Samples, rate: m.sample.Rate}
+		if m.cursor == 1 {
+			clip.name, clip.samples = "the original recording", m.sample.Uncleaned
+		}
+		return m, nil, addVoiceResult{play: clip}
+	case "enter":
+		m.provenance.NoiseRemoved = m.cursor == 0
+		if m.cursor == 1 {
+			m.sample.Samples = m.sample.Uncleaned
+			m.sample.Warnings = append(m.sample.Warnings, "Background noise: the copy may include it.")
+		}
+		m.sample.Uncleaned = nil
+		m.step = addVoiceWords
+		return m, m.words.Focus(), addVoiceResult{stopPreview: true}
+	}
+	return m, nil, addVoiceResult{}
 }
 
 func sentence(s string) string {
@@ -434,6 +468,8 @@ func (m addVoiceModel) key(msg tea.KeyMsg) (addVoiceModel, tea.Cmd, addVoiceResu
 			m.stop()
 			m.step = addVoiceSource
 		}
+	case addVoiceNoise:
+		return m.noiseKey(key)
 	case addVoiceWords:
 		switch key {
 		case "esc":

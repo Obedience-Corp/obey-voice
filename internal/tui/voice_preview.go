@@ -188,6 +188,41 @@ func runVoicePreview(ctx context.Context, voice tts.Voice, player audio.Engine,
 	if err != nil {
 		return fmt.Errorf("synthesize error: %w", err)
 	}
+	return playToEnd(ctx, player, stream)
+}
+
+// voiceClip is a recording to play as it is.
+type voiceClip struct {
+	name    string
+	samples []float32
+	rate    int
+}
+
+func (p *voicePreview) playClip(clip voiceClip) tea.Cmd {
+	p.cancel()
+	p.previewing = clip.name
+	ctx, cancel := context.WithCancel(context.Background())
+	p.previewCancel = cancel
+	id, player := p.previewID, p.player()
+	return func() tea.Msg {
+		msg := voicePreviewDoneMsg{id: id, voice: clip.name}
+		stream := audio.NewPCMStream(ctx)
+		err := stream.SetSampleRate(clip.rate)
+		if err == nil {
+			err = stream.Write(clip.samples)
+		}
+		if err == nil {
+			stream.Close()
+			err = playToEnd(ctx, player, stream)
+		}
+		if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+			msg.message = err.Error()
+		}
+		return msg
+	}
+}
+
+func playToEnd(ctx context.Context, player audio.Engine, stream *audio.PCMStream) error {
 	playing, err := player.PlayStream(ctx, stream)
 	if err != nil {
 		return fmt.Errorf("playback error: %w", err)

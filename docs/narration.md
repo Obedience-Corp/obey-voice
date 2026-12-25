@@ -86,7 +86,10 @@ move to Voice and press `a`; or choose **Add a voice…** in Settings → Voice.
   recordings are cut at a pause within the first 20 to 30 seconds.
 
 Silence is trimmed, the volume is evened out, and you are told if the recording
-is too quiet, noisy or distorted. The words are written down with your speech
+is too quiet or distorted. Steady background noise, such as a fan, is taken out,
+because the copy would have it too: listen to the cleaned recording and the
+original, and choose one. Music and other voices cannot be taken out, and a
+recording almost as noisy as it is loud is refused. The words are written down with your speech
 recognition so you can correct them. The recording is stored only on this
 computer, under `models_dir/drama-3-voices`.
 

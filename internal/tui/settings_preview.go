@@ -26,15 +26,20 @@ func (m *settingsModel) closePreview() {
 	}
 }
 
+func (m *settingsModel) usePreviewPlayer() {
+	if m.preview.newPreviewPlayer == nil {
+		cfg := m.cfg
+		m.preview.newPreviewPlayer = func() audio.Engine { return newPreviewPlayer(cfg) }
+	}
+}
+
 func (m *settingsModel) startSettingsPreview(voice tts.Voice) tea.Cmd {
 	if m.cfg == nil {
 		return nil
 	}
 	m.preview.ensure = m.ensureTTSAssets
 	m.preview.newTTS = m.newTTSProvider
-	if m.preview.newPreviewPlayer == nil {
-		m.preview.newPreviewPlayer = func() audio.Engine { return newPreviewPlayer(m.cfg) }
-	}
+	m.usePreviewPlayer()
 	cmd := m.preview.start(*m.cfg, voice)
 	m.message = m.preview.startingText()
 	return cmd
