@@ -152,6 +152,7 @@ func (h *conversationAudio) build(ctx context.Context, binding *persona.SessionB
 	h.initial = candidate
 	opts := voiceagent.Options{Events: bus, TextOnly: textOnly, Silent: silent, LiveTTS: voices, Stage: stage, Logf: func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }}
 	connectSound(&opts, cfg)
+	opts.CanRecordMeeting = conversationMeetings
 	agent, cleanup, err := candidate.NewAgent(ctx, opts, h.authorize)
 	if err != nil {
 		return nil, nil, err

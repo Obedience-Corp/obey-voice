@@ -58,6 +58,33 @@ recording, and `obey-voice meeting route` refiles on demand.
 | **Ctrl+C** / **Ctrl+Q** | Stop recording |
 | Spoken stop phrase | "stop recording" / "end meeting" / "stop listening" (exact utterance; not written to the meeting) |
 
+### Recording a meeting from a conversation
+
+Say or type "record this meeting" in a conversation. The conversation pauses,
+the recorder opens, and a rising chime says that it is recording. Stop it as
+any other recording, with **Ctrl+C** or by saying "stop recording"; a falling
+chime plays and you are back in the same conversation, listening again if it
+was listening before.
+
+- While it records, the conversation neither listens nor speaks. Background
+  jobs carry on. A timer that goes off shows on the recorder without a sound.
+- Afterwards the conversation says where the meeting was saved, and the
+  persona knows where the transcript is, so you can ask for a summary. It
+  reads the file then, which needs its file tools on.
+- Speaker labels are added in the background, and the conversation says when
+  they are there.
+- A meeting recorded this way is filed only when `meeting.route.mode` is
+  `auto`. Otherwise it stays with your meetings; `obey-voice meeting route`
+  files it.
+- **Ctrl+C** while the recorder is still starting goes back without
+  recording.
+- In a conversation on a [device](host.md), that device records, if its app
+  can. It leaves the conversation meanwhile, comes back to it afterwards, and
+  the conversation says when the transcript is ready.
+
+`voice_meetings: false` turns this off; see
+[Configuration](configuration.md#recording-a-meeting-when-asked-voice_meetings).
+
 Spoken stop phrases end the session like Ctrl+C and are **not** appended to the
 meeting transcript. Meeting bundles and internal directories are created mode
 `0700`; documents and machine data are `0600` (owner-only).

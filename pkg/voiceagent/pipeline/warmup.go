@@ -24,6 +24,7 @@ func (p *Pipeline) StartWarmup(ctx context.Context) {
 			JobControl:        p.offersJobControl(),
 			Timers:            p.keepsTimers(),
 			Todos:             p.todoList(nil),
+			RecordMeeting:     p.recordsMeetings(),
 		}
 		go b.WarmupTurn(ctx, opts)
 	case brain.Warmer:

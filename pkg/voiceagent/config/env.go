@@ -93,6 +93,7 @@ var envBindings = map[string]string{
 	"voice_timer_sound":           "VOICE_TIMER_SOUND",
 	"custom_agent":                "CUSTOM_AGENT",
 	"voice_todos":                 "VOICE_TODOS",
+	"voice_meetings":              "VOICE_MEETINGS",
 	"voice_work_enabled":          "VOICE_WORK_ENABLED",
 	"voice_work_narration":        "VOICE_WORK_NARRATION",
 	"voice_failed_route_repair":   "VOICE_FAILED_ROUTE_REPAIR",

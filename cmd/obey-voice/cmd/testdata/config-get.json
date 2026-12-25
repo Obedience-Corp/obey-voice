@@ -746,6 +746,10 @@
       "value": false,
       "source": "default"
     },
+    "voice_meetings": {
+      "value": true,
+      "source": "default"
+    },
     "voice_router_tools": {
       "value": "direct",
       "source": "default"

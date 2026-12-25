@@ -32,6 +32,7 @@ func (p *Pipeline) completeTextTurn(turn *turnConductor, metrics *turnMetrics, r
 	if p.OnTurn != nil {
 		p.OnTurn()
 	}
+	p.startRequestedMeeting(metrics, interrupted)
 }
 
 // RunTurnTextMode runs a turn with text input instead of mic.
@@ -211,6 +212,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		JobControl:        !isRetry && !background && !isContinuation && admission.Discussion == nil && p.offersJobControl(),
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
+		RecordMeeting:     !isRetry && !background && !isContinuation && admission.Discussion == nil && !scheduled && p.recordsMeetings(),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),

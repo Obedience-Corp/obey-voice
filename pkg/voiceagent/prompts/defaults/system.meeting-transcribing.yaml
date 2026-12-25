@@ -1,0 +1,9 @@
+schema: obey-voice.prompt.v1
+prompt:
+  name: meeting-transcribing
+  kind: system
+  system_prompt: |-
+    [Host note, not something you said: the user recorded a meeting, and the recording has ended. Its transcript is still being made, so you do not know what was said. If the user asks about the meeting before you are told that the transcript is ready, say that it is not ready yet.]
+metadata:
+  version: 1
+  description: Kept with the line that says a device recorded a meeting whose transcript is not there yet.

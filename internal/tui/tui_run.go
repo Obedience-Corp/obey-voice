@@ -38,8 +38,8 @@ func RunWithMeeting(cfg *config.Config, build RuntimeBuilder, meeting MeetingBui
 
 // RunConversation starts the TUI directly in the conversation screen —
 // resume/continue land in the live conversation, not the launcher.
-func RunConversation(cfg *config.Config, build RuntimeBuilder, devices *Devices) error {
-	return run(cfg, build, nil, true, devices)
+func RunConversation(cfg *config.Config, build RuntimeBuilder, meeting MeetingBuilder, devices *Devices) error {
+	return run(cfg, build, meeting, true, devices)
 }
 
 // DiagnosticsLogPath is the file this package redirects file descriptor 2 into

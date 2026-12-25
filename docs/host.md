@@ -258,6 +258,16 @@ is cut, and one that leaves a gap is not taken. `marks` are `{kind, at_ms, text?
 with the kind `note`, `bookmark`, `pause` or `resume`. An address gets 30 requests in
 ten seconds, so a device sends larger pieces rather than more of them.
 
+A device can also be told to record by a conversation. It says `"records": true` in
+`watch`, and is sent the event `record` `{title?}` when the person asks for it. It then
+leaves the conversation, which waits as after any other loss of the connection, and
+records. When it is back, or has resumed the conversation because that ended meanwhile,
+and the state has a `session_id`, it sends
+`{"method": "recorded", "recorded": {title?, seconds, meeting?}}`: once when the recording
+is over, with 0 seconds when nothing was recorded, and once more with the ID of the
+meeting when that is there. Without such a device the persona is not offered the
+recording at all.
+
 One recording after the other becomes a meeting, in a process of its own
 (`obey-voice host meeting`), with the settings of this computer. Recordings wait in
 `host/recordings/`. The sound is removed from there once the meeting has it, and kept

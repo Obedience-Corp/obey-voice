@@ -179,14 +179,14 @@ func noteOffered(ctx context.Context, tools api.Tools) {
 }
 
 // withoutHostTools is tools for a repair or retry attempt, which never
-// offers job_control.
+// offers a tool that ends the turn.
 func withoutHostTools(tools api.Tools) api.Tools {
-	if !offersTool(tools, jobControlToolName) {
+	if !offersTool(tools, jobControlToolName) && !offersTool(tools, recordMeetingToolName) {
 		return tools
 	}
 	out := make(api.Tools, 0, len(tools))
 	for _, tool := range tools {
-		if tool.Function.Name != jobControlToolName {
+		if name := tool.Function.Name; name != jobControlToolName && name != recordMeetingToolName {
 			out = append(out, tool)
 		}
 	}
@@ -202,7 +202,8 @@ func offersTool(tools api.Tools, name string) bool {
 	return false
 }
 
-// spokenBeforeControl is what the round ending at a job_control call sent.
+// spokenBeforeControl is what a round ending at a call that ends the turn
+// sent.
 func (o *OllamaBrain) spokenBeforeControl(output *ollama.Round) string {
 	return strings.TrimSpace(stripReplyConventions(o.cfg.AgentName, output.EmittedText()))
 }

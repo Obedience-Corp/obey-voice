@@ -52,6 +52,10 @@ func (a App) onKey(msg tea.KeyMsg) (App, tea.Cmd, bool) {
 	if msg.String() == "ctrl+c" && meetingOwnsCancel {
 		return a, nil, false // fall through to screen Update
 	}
+	if msg.String() == "ctrl+c" && a.inMeeting.active {
+		next, cmd := a.abandonMeeting()
+		return next, cmd, true
+	}
 	if msg.String() == "ctrl+c" {
 		logExit("ctrl+c")
 		next, cmd := a.onLeave()
@@ -468,6 +472,9 @@ func (a App) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if eventMsg, ok := msg.(busEventMsg); ok {
 				if event, ok := eventMsg.event.(events.PersonaSelection); ok {
 					a.syncRuntimeSelection(event)
+				}
+				if event, ok := eventMsg.event.(events.TimerFired); ok && a.inMeeting.active {
+					a.meeting.appendSystemLine(warningStyle.Render("  ⏰ " + event.Message))
 				}
 			}
 			// Still deliver the message to the active screen below; batch cmds.

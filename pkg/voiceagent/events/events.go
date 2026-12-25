@@ -686,6 +686,16 @@ const (
 
 func (e TimerFired) eventType() string { return "timer_fired" }
 
+// MeetingRequested reports that the user asked, in the conversation, for the
+// meeting they are in to be recorded. The turn that asked is over and saved.
+// The display starts the recording on the device the user is at.
+type MeetingRequested struct {
+	// Title is what the user called the meeting, empty when they did not.
+	Title string
+}
+
+func (e MeetingRequested) eventType() string { return "meeting_requested" }
+
 // TimersChanged reports the user's pending timers and reminders, soonest
 // first, and the running stopwatches, the first started first: when the app
 // starts, and whenever one is set, cancelled, started, stopped or fires.

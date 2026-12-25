@@ -1290,6 +1290,23 @@ a task. It is the persona's own plan, not your errand list.
 offered under the routed policies, to a worker, or to a persona on another
 provider.
 
+### Recording a meeting when asked (`voice_meetings`)
+
+`voice_meetings: true`, the default, starts a meeting recording from a
+conversation in the terminal app when you ask for one. "Record this meeting"
+and phrases close to it work with every persona and start at once, without
+the model. A speaking Ollama persona on the direct router also has a
+`record_meeting` tool for other wordings, such as "take notes on this call",
+and can give the meeting the name you said. [Meetings](meetings.md#recording-a-meeting-from-a-conversation)
+describes what happens then.
+
+`obey-voice config set voice_meetings false`, `VOICE_MEETINGS`, or Settings →
+Record meetings when asked turns it off. Like the timer tool, `record_meeting`
+is not offered under the routed policies, to a worker, or to a persona on
+another provider. Neither the phrases nor the tool do anything where no
+recorder can open: `--no-tui`, the background agent, and a terminal connected
+to another computer.
+
 ### Custom agent (`custom_agent`)
 
 `custom_agent: true` runs an Ollama persona as a voice agent you define, for a

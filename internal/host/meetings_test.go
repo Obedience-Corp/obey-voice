@@ -286,7 +286,12 @@ func TestABrokenConnectionLosesNothingThatCame(t *testing.T) {
 			t.Fatalf("%+v, %v", got, err)
 		}
 	}
-	if got, err := tablet.sound(t, aRecording, 300_000, []byte("end")); err != nil || got.Received != 300_003 {
+	// The piece that broke off may still be put away: a device tries again.
+	got, err := tablet.sound(t, aRecording, 300_000, []byte("end"))
+	for refused := (*Refusal)(nil); errors.As(err, &refused) && refused.Status == http.StatusServiceUnavailable; time.Sleep(300 * time.Millisecond) {
+		got, err = tablet.sound(t, aRecording, 300_000, []byte("end"))
+	}
+	if err != nil || got.Received != 300_003 {
 		t.Errorf("%+v, %v", got, err)
 	}
 }

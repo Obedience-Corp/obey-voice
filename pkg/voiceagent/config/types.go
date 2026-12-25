@@ -360,6 +360,11 @@ type Config struct {
 	// direct live turns: a working checklist it keeps for the conversation
 	// session. On by default.
 	VoiceTodos bool `mapstructure:"voice_todos"`
+	// VoiceMeetings lets a request in a conversation start a meeting
+	// recording: "record this meeting" for any persona, and the
+	// record_meeting tool for a speaking Ollama persona on its direct live
+	// turns. On by default.
+	VoiceMeetings bool `mapstructure:"voice_meetings"`
 	// VoiceWorkNarration is how much a background worker narrates itself:
 	// status_only (default) speaks only when asked, milestones speaks one short
 	// line each time the worker moves from one kind of work to another.

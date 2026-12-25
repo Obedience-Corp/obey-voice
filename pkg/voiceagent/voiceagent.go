@@ -170,6 +170,14 @@ type Options struct {
 	// lets the room through for that long.
 	NameSummonWake time.Duration
 
+	// CanRecordMeeting says whether the host can record a meeting now, on the
+	// device the user is at. With it, and voice_meetings on, a request in the
+	// conversation such as "record this meeting" emits
+	// events.MeetingRequested once its turn is over; the host then pauses the
+	// conversation and records. It is asked on every turn. Nil offers no
+	// recording.
+	CanRecordMeeting func() bool
+
 	// nameListener replaces the keyword model behind NameSummonLive in tests.
 	nameListener func(names []string) (nameListener, error)
 
@@ -594,6 +602,8 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 	}
 	p.Timers = sched
 	p.TimerSound = cfg.VoiceTimerSound
+	p.MeetingRecording = cfg.VoiceMeetings && !cfg.CustomAgent
+	p.CanRecordMeeting = opts.CanRecordMeeting
 	p.TodosDir = config.SessionsDir()
 	cleanups = append(cleanups, sched.Close)
 

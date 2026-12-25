@@ -29,6 +29,19 @@ type Elsewhere struct {
 	// Silent says whether no window is lending the conversation its
 	// microphone and speaker now. Nil when TypingOnly.
 	Silent func() bool
+	// Record has the person's device record a meeting they asked for. False
+	// when it cannot now.
+	Record func(title string) bool
+}
+
+// Recorded is how far a meeting is that the person's device recorded because
+// they asked for it in this conversation: over, with no Seconds when nothing
+// was recorded, and with Meeting, its ID on this computer, once the transcript
+// is there.
+type Recorded struct {
+	Title   string `json:"title,omitempty"`
+	Seconds int64  `json:"seconds,omitempty"`
+	Meeting string `json:"meeting,omitempty"`
 }
 
 // Copied is what goes on a clipboard: text, or a picture in Format.
