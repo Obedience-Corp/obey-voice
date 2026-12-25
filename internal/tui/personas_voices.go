@@ -143,6 +143,8 @@ func (m personasModel) updateAddVoice(msg tea.Msg) (personasModel, tea.Cmd) {
 	switch {
 	case result.preview != "":
 		return m, m.startVoicePreview(m.cfg, persona.TTS{Provider: config.Drama3ProviderName, Voice: result.preview})
+	case result.play != nil:
+		return m, m.preview.playClip(*result.play)
 	case result.closed, result.stopPreview:
 		m.preview.cancel()
 		m.message = m.formRowHelp()

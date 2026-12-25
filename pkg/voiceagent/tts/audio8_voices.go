@@ -37,6 +37,8 @@ type Audio8VoiceProvenance struct {
 	SourceSHA256     string  `json:"source_sha256,omitempty"`
 	SourceSampleRate int     `json:"source_sample_rate,omitempty"`
 	SourceSeconds    float64 `json:"source_seconds,omitempty"`
+	// NoiseRemoved records that background noise was taken out of the recording.
+	NoiseRemoved bool `json:"noise_removed,omitempty"`
 	// BootstrapProvider/BootstrapVoice name the engine that produced synthetic
 	// reference audio, so a synthesized voice can never be mistaken for a
 	// recording of a person.

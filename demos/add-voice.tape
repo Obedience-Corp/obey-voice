@@ -33,6 +33,16 @@ Enter
 Sleep 5s
 Enter
 Sleep 4500ms
+Type "p"
+Sleep 1200ms
+Down
+Sleep 700ms
+Type "p"
+Sleep 1200ms
+Up
+Sleep 700ms
+Enter
+Sleep 2500ms
 Enter
 Sleep 800ms
 Type "harbor"

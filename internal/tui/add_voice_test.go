@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"math/rand/v2"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -285,6 +286,78 @@ func TestAddVoiceEscStopsTheMicrophoneAndDropsTheTake(t *testing.T) {
 		m = pressPersonas(t, m, msg)
 	}
 	mustShow(t, m.View(), "enter start recording")
+}
+
+// hissyTalk is syntheticTalk recorded beside a fan.
+func hissyTalk(rate int, seconds float64) []float32 {
+	out := syntheticTalk(rate, seconds)
+	noise := rand.New(rand.NewPCG(1, 2))
+	for i := range out {
+		out[i] += float32(0.01 * noise.NormFloat64())
+	}
+	return out
+}
+
+func TestAddVoiceComparesTheCleanedRecordingWithTheOriginal(t *testing.T) {
+	for name, tt := range map[string]struct {
+		original bool
+		played   string
+	}{
+		"cleaned":  {false, "the cleaned recording"},
+		"original": {true, "the original recording"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			deps := fakeAddVoiceDeps("Something.", nil)
+			deps.record = func(_ context.Context, _ string, on func([]float32)) (int, error) {
+				on(hissyTalk(48000, 12))
+				return 48000, nil
+			}
+			m := addVoicePersonas(t, deps)
+			player := newFakePreviewPlayer()
+			player.queueDone(make(chan audio.PlaybackResult))
+			m.preview.newPreviewPlayer = func() audio.Engine { return player }
+			for _, key := range []tea.Msg{typed("a"), keyEnterMsg, keyEnterMsg} {
+				m = pressPersonas(t, m, key)
+			}
+			mustShow(t, m.View(), "Background noise removed", "Cleaned", "Original", "p hear it")
+			sample := m.addVoice.sample
+			want := sample.Samples
+			if tt.original {
+				m = pressPersonas(t, m, keyDownArrow)
+				want = sample.Uncleaned
+			}
+			m, cmd := m.Update(typed("p"))
+			go cmd()
+			<-player.playStarted
+			if m.preview.previewing != tt.played {
+				t.Errorf("playing %q", m.preview.previewing)
+			}
+			m = pressPersonas(t, m, keyEnterMsg)
+			if m.preview.previewing != "" {
+				t.Error("still playing after the choice")
+			}
+			mustShow(t, m.View(), "Check the words")
+			for _, key := range []tea.Msg{keyEnterMsg, typed("ann"), keyDownArrow, keySpaceMsg, keyEnterMsg} {
+				m = pressPersonas(t, m, key)
+			}
+			voice, err := drama3.LoadVoice(m.cfg.ModelsDir, "ann")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if voice.Provenance.NoiseRemoved == tt.original {
+				t.Errorf("saved %+v", voice.Provenance)
+			}
+			got, _, err := audio.ReadWAVFloat32(voice.WAV())
+			if err != nil || len(got) != len(want) {
+				t.Fatalf("saved %d samples of %d, %v", len(got), len(want), err)
+			}
+			for i := range got {
+				if math.Abs(float64(got[i]-want[i])) > 1e-3 {
+					t.Fatalf("saved the other recording: sample %d is %f, not %f", i, got[i], want[i])
+				}
+			}
+		})
+	}
 }
 
 func TestAddVoiceIsOnlyOfferedForDrama3(t *testing.T) {
