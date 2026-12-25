@@ -120,7 +120,9 @@ demo-add-voice:
     mkdir -p bin
     go test -c -o bin/add-voice.test ./internal/tui
     vhs demos/add-voice.tape
+    vhs demos/add-voice-computer-sound.tape
     just _optimize-demo-gif demos/add-voice.gif
+    just _optimize-demo-gif demos/add-voice-computer-sound.gif
 
 # Install Drama 3 from Settings in a throwaway HOME; needs DRAMA3_MODEL, a complete model file.
 [no-cd]
