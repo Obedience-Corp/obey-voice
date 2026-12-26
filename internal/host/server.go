@@ -27,7 +27,7 @@ import (
 )
 
 // Options configures a Server. All of it is required, except List, On,
-// Requests and Meetings.
+// Requests, Meetings and Personas.
 type Options struct {
 	Credentials *netapi.Credentials
 	// Requests are the devices that ask to be added.
@@ -50,6 +50,8 @@ type Options struct {
 	List func() []Saved
 	// Meetings is nil where recordings are not taken from devices.
 	Meetings *Meetings
+	// Personas is nil where devices do not change them.
+	Personas *Personas
 	// WorkDir checks a folder a device asked to work in.
 	WorkDir func(dir string) error
 	// On is told what happens, for the person at the host. It must return
@@ -82,6 +84,7 @@ type Server struct {
 	// and addresses are free.
 	pairing  *netapi.RateLimiter
 	recorder *recorder
+	samples  *samples
 
 	mu            sync.Mutex
 	conversations map[string]*conversation
@@ -106,6 +109,7 @@ func New(opts Options) *Server {
 	}
 	return &Server{
 		recorder:      takes,
+		samples:       newSamples(opts.Personas),
 		opts:          opts,
 		limiter:       netapi.NewRateLimiter(30, 10*time.Second),
 		pairing:       netapi.NewRateLimiter(10, 10*time.Second),
@@ -192,6 +196,7 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	mux.HandleFunc("POST /v1/conversations/{id}/return", s.allowed(s.goBack))
 	mux.HandleFunc("GET /v1/saved", s.allowed(s.saved))
 	s.meetings(mux)
+	s.personas(mux)
 	server := &http.Server{
 		Handler:           s.limited(mux),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -243,6 +248,7 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	}
 	// The conversations say goodbye over links the server is still carrying,
 	// so they end first.
+	s.samples.end()
 	s.endAll()
 	_ = server.Close()
 	if ctx.Err() != nil {

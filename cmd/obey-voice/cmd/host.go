@@ -187,6 +187,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		Saved:    func(id string) error { _, err := session.Load(id); return err },
 		List:     savedOnHost,
 		Meetings: hostMeetings(program),
+		Personas: hostPersonas(program),
 		WorkDir:  hostWorkDir,
 		Command: func(spec host.Spec) *exec.Cmd {
 			cmd := exec.Command(program, "host", "conversation",

@@ -136,6 +136,7 @@ func startIn(t *testing.T, dir string) *running {
 			return nil
 		},
 		Meetings: standInMeetings(filepath.Join(dir, "recordings")),
+		Personas: standInPersonas(),
 		On:       func(e Event) { r.events <- e },
 	})
 	listeners, err := netapi.Listen([]string{"127.0.0.1:0"}, false)
