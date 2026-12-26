@@ -233,6 +233,15 @@ turns that off: adding a device then takes an address and a code.
 | `DELETE /v1/recordings/{id}` | `{}`. A meeting made of it stays |
 | `GET /v1/meetings` | `{meetings: [{id, title, started_at, seconds, speakers?, said, open?}]}`, the newest first |
 | `GET /v1/meetings/{id}` | The meeting, with `lines: [{at_ms, kind, who?, text?}]` |
+| `GET /v1/personas` | `{personas: [persona], same}`, below |
+| `GET /v1/personas/{id}` | A persona, with `instructions: {text, locked?}` |
+| `POST /v1/personas` `{display_name, …}` | The new persona. It is not made the active one |
+| `PATCH /v1/personas/{id}` `{display_name?, instructions?, brain?, voice?, work?, folder?, hidden?}` | The persona. What is left out stays |
+| `DELETE /v1/personas/{id}` | `{}`. Its conversations stay |
+| `GET /v1/models` | `{providers: [{name, title, note?, models: [{name, obey_provider?, bytes?}]}]}` |
+| `GET /v1/voices` | `{providers: [{name, title, missing?, note?, voices: [{name, title, locale?, gender?, age?, kind?, description?}]}]}` |
+| `GET /v1/voices/sample?provider=P&voice=V` | A WAV file, or 202 while it is made: ask again |
+| `GET /v1/folders` | `{folders: [{name, path}], note?}` |
 
 All but the first two need the device's token and its grant. A refusal is
 `{code, error, command?}`.
@@ -247,6 +256,16 @@ A link is a plain pipe to the conversation's agent socket (`internal/agentlink`)
 each text message is one line of JSON, and the host does not read it. There can
 be several links to one conversation. Both ends have to be the same agentlink
 protocol version.
+
+A persona (`internal/host/personas.go`) is `{id, display_name, active?, builtin?,
+hidden?, native?, brain: {provider, obey_provider?, model}, voice: {provider, voice},
+work, folder, uses}`. What is empty follows the settings of the computer, and `uses`
+is the same with the settings filled in. `same` in the list is what following them
+gives. A change of name, folder, or whether it is hidden counts at once, new
+instructions from the next answer, and a new model or voice from the next
+conversation. A refused change writes nothing. A persona that came with Obey Voice, and
+the last one, cannot be deleted. Instructions that are `locked` have sections that a
+plain text would lose, and are changed on the computer.
 
 A meeting recorded on a device (`internal/host/meetings.go`) is 16 kHz, one
 channel, signed 16-bit, low byte first. The device chooses its ID, and can send it
