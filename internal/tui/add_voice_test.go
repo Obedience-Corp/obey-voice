@@ -38,6 +38,9 @@ func fakeAddVoiceDeps(heard string, heardErr error) addVoiceDeps {
 			<-ctx.Done()
 			return 48000, nil
 		},
+		recordComputer: func(context.Context, func([]float32)) (int, error) {
+			return 0, errors.New("the computer's sound was not asked for")
+		},
 		readFile:   voicesample.ReadFile,
 		transcribe: func(context.Context, *config.Config, voicesample.Sample) (string, error) { return heard, heardErr },
 	}
@@ -123,7 +126,7 @@ func TestAddVoiceByRecording(t *testing.T) {
 	m := addVoicePersonas(t, deps)
 	mustShow(t, m.View(), "a: add a voice from a recording")
 	m = pressPersonas(t, m, typed("a"))
-	mustShow(t, m.View(), "Record it now", "Use a recording")
+	mustShow(t, m.View(), "Record it now", "Record computer sound", "Use a recording")
 	m = pressPersonas(t, m, keyEnterMsg)
 	m = pressPersonas(t, m, keyRightArrow)
 	m = pressPersonas(t, m, keyDownArrow)
@@ -170,6 +173,80 @@ func TestAddVoiceByRecording(t *testing.T) {
 	}
 }
 
+func TestAddVoiceFromWhatTheComputerPlays(t *testing.T) {
+	const heard = "This is a recording I made last year."
+	deps := fakeAddVoiceDeps(heard, nil)
+	deps.record = func(context.Context, string, func([]float32)) (int, error) {
+		t.Error("the microphone was opened")
+		return 0, errors.New("no microphone")
+	}
+	started := make(chan struct{})
+	deps.recordComputer = func(ctx context.Context, onBlock func([]float32)) (int, error) {
+		onBlock(make([]float32, 3*48000))
+		onBlock(syntheticTalk(48000, 14))
+		close(started)
+		<-ctx.Done()
+		return 48000, nil
+	}
+	m := addVoicePersonas(t, deps)
+	for _, key := range []tea.Msg{typed("a"), keyDownArrow, keyEnterMsg} {
+		m = pressPersonas(t, m, key)
+	}
+	mustShow(t, m.View(), "someone who said you may copy theirs", "The microphone stays off")
+
+	m, cmd := m.Update(keyEnterMsg)
+	results := make(chan []tea.Msg, 1)
+	go func() { results <- runNow(cmd) }()
+	<-started
+	mustShow(t, m.View(), "Play the recording now")
+	m, _ = m.Update(keyEnterMsg)
+	for _, msg := range <-results {
+		m = pressPersonas(t, m, msg)
+	}
+	mustShow(t, m.View(), "Check the words", "This is what was heard", heard, "14 seconds of speech")
+
+	m = pressPersonas(t, m, keyEnterMsg)
+	m = pressPersonas(t, m, typed("me"))
+	m = pressPersonas(t, m, keyEnterMsg)
+	mustShow(t, m.View(), "Confirm that you may use this voice")
+	m = pressPersonas(t, m, keySpaceMsg)
+	m = pressPersonas(t, m, keyEnterMsg)
+	voice, err := drama3.LoadVoice(m.cfg.ModelsDir, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if voice.Transcript != heard || !voice.Provenance.Consent || voice.Provenance.SourceFile != recordedFromComputer {
+		t.Errorf("saved %+v", voice)
+	}
+}
+
+func TestAddVoiceSaysWhyTheComputersSoundWasNotRecorded(t *testing.T) {
+	for name, tt := range map[string]struct {
+		sound []float32
+		err   error
+		want  string
+	}{
+		"nothing played": {make([]float32, 480000), nil, "Nothing was playing"},
+		"no sound sent":  {nil, nil, "Nothing was playing"},
+		"not allowed":    {nil, audio.ErrSystemSoundNotAllowed, "Screen & System Audio Recording"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			deps := fakeAddVoiceDeps("", nil)
+			deps.recordComputer = func(_ context.Context, on func([]float32)) (int, error) {
+				if tt.sound != nil {
+					on(tt.sound)
+				}
+				return 48000, tt.err
+			}
+			m := addVoicePersonas(t, deps)
+			for _, key := range []tea.Msg{typed("a"), keyDownArrow, keyEnterMsg, keyEnterMsg} {
+				m = pressPersonas(t, m, key)
+			}
+			mustShow(t, m.View(), tt.want, "enter start recording")
+		})
+	}
+}
+
 func TestAddVoiceFromAFileInSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "my voice.wav")
 	if err := audio.WriteWAVFloat32(path, 44100, syntheticTalk(44100, 12)); err != nil {
@@ -196,6 +273,7 @@ func TestAddVoiceFromAFileInSettings(t *testing.T) {
 	for _, out := range runNow(rows[0].run(&m)) {
 		press(out)
 	}
+	press(keyDownArrow)
 	press(keyDownArrow)
 	press(keyEnterMsg)
 	press(typed("/nowhere/at/all.wav"))

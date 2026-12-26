@@ -29,35 +29,44 @@ func (d addVoiceDemo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
-// TestAddVoiceDemo is the screen demos/add-voice.tape drives: the real
+const simulatedRate = 48000
+
+// simulateRecording plays talk into a recording faster than life, so the demo
+// does not take 15 seconds.
+func simulateRecording(ctx context.Context, talk []float32, on func([]float32)) (int, error) {
+	const block = 2400
+	tick := time.NewTicker(time.Second * block / simulatedRate / 3)
+	defer tick.Stop()
+	for at := 0; at+block <= len(talk); at += block {
+		part := talk[at : at+block]
+		swell := float32(0.35 + 0.65*math.Abs(math.Sin(float64(at)/17000)))
+		for i := range part {
+			part[i] *= swell
+		}
+		on(part)
+		select {
+		case <-ctx.Done():
+			return simulatedRate, nil
+		case <-tick.C:
+		}
+	}
+	return simulatedRate, nil
+}
+
+// TestAddVoiceDemo is the screen the demos/add-voice tapes drive: the real
 // Personas form with a simulated reader, recogniser and speaker, and a
 // throwaway voice folder.
 func TestAddVoiceDemo(t *testing.T) {
 	if os.Getenv("OBEY_VOICE_ADD_VOICE_DEMO") == "" {
-		t.Skip("run by demos/add-voice.tape")
+		t.Skip("run by the demos/add-voice tapes")
 	}
 	m := addVoicePersonas(t, addVoiceDeps{
 		microphones: func(context.Context) ([]string, error) { return []string{"USB Recorder"}, nil },
 		record: func(ctx context.Context, _ string, on func([]float32)) (int, error) {
-			const rate, block = 48000, 2400
-			talk := hissyTalk(rate, 60)
-			// Recorded faster than life so the demo does not take 15 seconds.
-			tick := time.NewTicker(time.Second * block / rate / 3)
-			defer tick.Stop()
-			for at := 0; at+block <= len(talk); at += block {
-				part := talk[at : at+block]
-				swell := float32(0.35 + 0.65*math.Abs(math.Sin(float64(at)/17000)))
-				for i := range part {
-					part[i] *= swell
-				}
-				on(part)
-				select {
-				case <-ctx.Done():
-					return rate, nil
-				case <-tick.C:
-				}
-			}
-			return rate, nil
+			return simulateRecording(ctx, hissyTalk(simulatedRate, 60), on)
+		},
+		recordComputer: func(ctx context.Context, on func([]float32)) (int, error) {
+			return simulateRecording(ctx, syntheticTalk(simulatedRate, 60), on)
 		},
 		readFile: voicesample.ReadFile,
 		transcribe: func(context.Context, *config.Config, voicesample.Sample) (string, error) {

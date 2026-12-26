@@ -25,10 +25,18 @@ func (m addVoiceModel) lines(width int) []string {
 	switch m.step {
 	case addVoiceSource:
 		add(wrap(normalStyle, "Drama 3 can speak in a voice copied from a short recording of it.")...)
-		add("", m.pick(0, "Record it now")+dimStyle.Render("     read a short script aloud"),
-			m.pick(1, "Use a recording")+dimStyle.Render("   choose an audio file"), "")
+		add("", m.pick(addVoiceFromMicrophone, "Record it now")+dimStyle.Render("           read a short script aloud"),
+			m.pick(addVoiceFromComputer, "Record computer sound")+dimStyle.Render("   play a recording here"),
+			m.pick(addVoiceFromFile, "Use a recording")+dimStyle.Render("         choose an audio file"), "")
 		add(wrap(dimStyle, "The recording stays on this computer.")...)
 	case addVoiceReady:
+		if m.fromComputer {
+			title = "Record computer sound"
+			add(wrap(normalStyle, "Play a recording of your voice, or of someone who said you may copy theirs. One person talking for 10 to 30 seconds, with no music, works best.")...)
+			add("")
+			add(wrap(dimStyle, "Everything this computer plays is recorded, so turn off notifications and other sound. The microphone stays off.")...)
+			break
+		}
 		script := m.reading()
 		add(m.pick(0, "Microphone  ")+normalStyle.Render("‹ "+m.microphones()[m.mic]+" ›"),
 			m.pick(1, "Mood        ")+normalStyle.Render("‹ "+script.Name+" ›"), "")
@@ -39,6 +47,12 @@ func (m addVoiceModel) lines(width int) []string {
 		add(wrap(dimStyle, "Sit a hand's length from the microphone, somewhere quiet.")...)
 	case addVoiceRecording:
 		title = "Recording"
+		if m.fromComputer {
+			add(wrap(normalStyle.Bold(true), "Play the recording now.")...)
+			add("", m.meter(), "")
+			add(wrap(dimStyle, "Press enter when it has played. Silence before and after is cut.")...)
+			break
+		}
 		add(wrap(normalStyle.Bold(true), m.reading().Text)...)
 		add("", m.meter(), "")
 		add(wrap(dimStyle, "Read at your own pace. Small stumbles are fine.")...)
@@ -108,6 +122,9 @@ func (m addVoiceModel) meter() string {
 		style, note = errorStyle, "  too loud"
 	case level < 0.2 && time.Since(m.take.started) > 2*time.Second:
 		note = "  speak up"
+		if m.fromComputer {
+			note = "  nothing playing"
+		}
 	}
 	elapsed := time.Since(m.take.started).Round(time.Second)
 	return errorStyle.Render("● ") + style.Render(strings.Repeat("█", filled)) + dimStyle.Render(strings.Repeat("·", width-filled)) +
@@ -120,6 +137,9 @@ func (m addVoiceModel) help() string {
 	case addVoiceSource:
 		return "  ↑/↓ move • enter choose • esc cancel"
 	case addVoiceReady:
+		if m.fromComputer {
+			return "  enter start recording • esc back"
+		}
 		return "  ↑/↓ move • ←/→ change • enter start recording • esc back"
 	case addVoiceRecording:
 		return "  enter finish • esc start over"

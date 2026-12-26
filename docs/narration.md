@@ -81,6 +81,13 @@ move to Voice and press `a`; or choose **Add a voice…** in Settings → Voice.
 - **Record it now:** pick a microphone and a script, read it aloud, and press
   enter. The copy picks up your mood as well as your voice, so there is a
   relaxed, an excited and a storytelling script.
+- **Record computer sound:** play a recording of the voice on this computer and
+  it is recorded directly, with no microphone and so no room noise. Everything
+  that plays is recorded, so turn off notifications first. If you have the
+  recording as a file, use that instead: nothing is lost on the way.
+  macOS asks for the Screen & System Audio Recording permission for your
+  terminal the first time; no picture is recorded. Linux needs PulseAudio or
+  PipeWire.
 - **Use a recording:** give the path of an audio file. 16, 24 and 32-bit WAV
   work directly; other formats, such as a phone's m4a, need `ffmpeg`. Longer
   recordings are cut at a pause within the first 20 to 30 seconds.
