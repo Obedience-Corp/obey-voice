@@ -656,14 +656,14 @@ func toolKeys() []KeySpec {
 			Help: "Skills the agent ignores even when discovered.",
 		},
 		{
-			Key: "ollama_embedding_model", Type: TypeString, Default: "nomic-embed-text",
+			Key: "ollama_embedding_model", Type: TypeString, Default: SkillMatchingBuiltin,
 			Group: GroupTools, Title: "Skill matching model",
-			Help: "The embedding model that decides which skill fits a request. Empty falls back to name matching only.",
+			Help: "The model that finds which skill fits a request. builtin is a small one inside Obey Voice; any other name is an embedding model on the Ollama server. Empty leaves it to the agent.",
 		},
 		{
-			Key: "skills_similarity_threshold", Type: TypeFloat, Default: 0.55, Min: num(0.0), Max: num(1.0),
+			Key: "skills_similarity_threshold", Type: TypeFloat, Default: 0.0, Min: num(0.0), Max: num(1.0),
 			Group: GroupTools, Title: "Skill match cutoff",
-			Help: "How close a request must be to a skill before it is offered. Higher offers fewer, more relevant skills.",
+			Help: "How close a request must be to a skill before it is offered. Higher offers fewer, more relevant skills. 0 uses the cutoff made for the model.",
 		},
 	}...)
 }

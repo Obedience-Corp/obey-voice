@@ -270,7 +270,8 @@ func newOllamaHTTP(parent context.Context, cfg *config.Config, httpClient, probe
 	installed := installedModels(models.Models)
 
 	embedCtx, embedCancel := context.WithTimeout(parent, 10*time.Second)
-	router, routerErr := newSharedSemanticSkillRouter(embedCtx, cfg.OllamaHost, client, cfg.OllamaEmbeddingModel, cfg.SkillsSimilarityThreshold, catalog, keepAlive)
+	embedder, where := skillEmbedderFor(cfg, client)
+	router, routerErr := newSharedSemanticSkillRouter(embedCtx, where, embedder, cfg.OllamaEmbeddingModel, cfg.SkillsSimilarityThreshold, catalog, keepAlive)
 	embedCancel()
 	if err := parent.Err(); err != nil {
 		return nil, fmt.Errorf("initialize ollama: %w", err)

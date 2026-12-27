@@ -136,10 +136,10 @@ func TestSemanticSkillRouterFailsOpenWhenUnavailable(t *testing.T) {
 
 func TestSemanticSkillThreshold(t *testing.T) {
 	t.Parallel()
-	if got := semanticSkillThreshold(0); got != defaultSemanticSkillMinScore {
+	if got := semanticSkillThreshold("embed", 0); got != defaultSemanticSkillMinScore {
 		t.Fatalf("zero threshold = %v", got)
 	}
-	if got := semanticSkillThreshold(2); got != 1 {
+	if got := semanticSkillThreshold("embed", 2); got != 1 {
 		t.Fatalf("high threshold = %v", got)
 	}
 }

@@ -323,7 +323,7 @@
       "source": "default"
     },
     "ollama_embedding_model": {
-      "value": "nomic-embed-text",
+      "value": "builtin",
       "source": "default"
     },
     "ollama_host": {
@@ -515,7 +515,7 @@
       "source": "default"
     },
     "skills_similarity_threshold": {
-      "value": 0.55,
+      "value": 0,
       "source": "default"
     },
     "speaker.enabled": {

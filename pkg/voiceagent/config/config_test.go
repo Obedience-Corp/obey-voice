@@ -814,11 +814,11 @@ func TestSkillsConfigDefaults(t *testing.T) {
 	if cfg.SkillsDir != "" {
 		t.Errorf("SkillsDir field = %q, want empty default", cfg.SkillsDir)
 	}
-	if cfg.OllamaEmbeddingModel != "nomic-embed-text" {
-		t.Errorf("OllamaEmbeddingModel = %q, want nomic-embed-text default", cfg.OllamaEmbeddingModel)
+	if cfg.OllamaEmbeddingModel != SkillMatchingBuiltin {
+		t.Errorf("OllamaEmbeddingModel = %q, want builtin default", cfg.OllamaEmbeddingModel)
 	}
-	if cfg.SkillsSimilarityThreshold != 0.55 {
-		t.Errorf("SkillsSimilarityThreshold = %v, want 0.55 default", cfg.SkillsSimilarityThreshold)
+	if cfg.SkillsSimilarityThreshold != 0 {
+		t.Errorf("SkillsSimilarityThreshold = %v, want 0 default", cfg.SkillsSimilarityThreshold)
 	}
 	wantDir := filepath.Join(configDir, "skills")
 	if got := SkillsDir(); got != wantDir {
