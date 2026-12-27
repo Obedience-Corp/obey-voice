@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,6 +102,7 @@ type running struct {
 	creds   *netapi.Credentials
 	address string
 	events  chan Event
+	blocked atomic.Value
 	stop    func()
 }
 
@@ -138,6 +140,7 @@ func startIn(t *testing.T, dir string) *running {
 		Meetings: standInMeetings(filepath.Join(dir, "recordings")),
 		Personas: standInPersonas(),
 		Settings: standInSettings(),
+		Blocked:  func() string { why, _ := r.blocked.Load().(string); return why },
 		On:       func(e Event) { r.events <- e },
 	})
 	listeners, err := netapi.Listen([]string{"127.0.0.1:0"}, false)
@@ -192,6 +195,26 @@ func (r *running) granted(t *testing.T, name string) (*Client, Known) {
 		t.Fatal(err)
 	}
 	return client, known
+}
+
+func TestNothingStartsUntilTheModelsCanBeRead(t *testing.T) {
+	r := start(t)
+	c, _ := r.granted(t, "tablet")
+	r.blocked.Store("the computer asks")
+	_, err := c.Start(t.Context(), StartRequest{})
+	if got := wantRefusal(t, err, http.StatusServiceUnavailable, CodeWaitsForAccess); got.Message != "the computer asks" {
+		t.Fatalf("told %q", got.Message)
+	}
+	if open := r.Conversations(); len(open) != 0 {
+		t.Fatalf("open: %v", open)
+	}
+	for _, path := range []string{"/v1/voices", "/v1/voices/sample?provider=p&voice=v"} {
+		wantRefusal(t, call(t.Context(), c.server, c.host, http.MethodGet, path, nil, &struct{}{}), http.StatusServiceUnavailable, CodeWaitsForAccess)
+	}
+	r.blocked.Store("")
+	if _, err := c.Start(t.Context(), StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func wantRefusal(t *testing.T, err error, status int, code string) Refusal {

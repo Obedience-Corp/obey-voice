@@ -28,10 +28,16 @@ func TestASlowReadOfTheModelsIsAProblemUntilItEnds(t *testing.T) {
 		if got := p.status().Problem; !strings.Contains(got, "still waiting to read its models folder") {
 			t.Fatalf("after a while: %q", got)
 		}
+		if got := p.Blocked(); !strings.Contains(got, "read its models") {
+			t.Fatalf("told to a device: %q", got)
+		}
 		answered <- nil
 		synctest.Wait()
 		if got := p.status().Problem; got != "" {
 			t.Fatalf("once read: %q", got)
+		}
+		if got := p.Blocked(); got != "" {
+			t.Fatalf("told to a device once read: %q", got)
 		}
 	})
 }

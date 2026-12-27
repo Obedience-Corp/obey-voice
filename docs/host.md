@@ -126,8 +126,9 @@ connected.
 - **A models folder on another drive** may need your permission on macOS, also
   when the folder is a link. The host reads a little of it when you turn it on,
   so that macOS asks while you are there: choose **Allow**. If the host cannot
-  read it, the screen and `host status` say so. Allow it later in **System
-  Settings**, **Privacy & Security**, **Files and Folders**.
+  read it, the screen and `host status` say so, and so does a device that tries
+  to open a conversation. Allow it later in **System Settings**, **Privacy &
+  Security**, **Files and Folders**.
 - **After an update** the host restarts into the new version by itself, once no
   conversation is open and no code is waiting to be used.
 - **One host at a time** for each user. A second says that there is one.

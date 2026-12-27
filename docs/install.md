@@ -197,7 +197,10 @@ The executable and libraries live together under `$GOBIN/.obey-voice-dev/`
 (default: `$(go env GOPATH)/bin/.obey-voice-dev/`). The `obey-voice` and `samantha`
 commands point there. Installation verifies the new payload before replacing
 the command and removes the previous dev payload after switching. Existing
-release or Homebrew symlink targets are left intact. The installed dev build
+release or Homebrew symlink targets are left intact. On macOS the program is
+signed with the first Apple certificate in your keychain, or the one that
+`OBEY_VOICE_SIGN_IDENTITY` names, so that macOS remembers across installs what
+you allowed it. Without a certificate it asks again after each install. The installed dev build
 continues to work if the source checkout or Go cache is removed or unmounted.
 Go still needs an accessible module/build cache when compiling the next build.
 

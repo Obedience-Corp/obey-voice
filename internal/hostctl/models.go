@@ -62,6 +62,21 @@ func (p *Process) setProblem(problem string) {
 	p.mu.Unlock()
 }
 
+// Blocked is why conversations cannot start now, for the person at a device,
+// or "".
+func (p *Process) Blocked() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.problem == "":
+		return ""
+	case runtime.GOOS == "darwin":
+		return p.Name + " has not been allowed to read its models yet. If macOS is asking there, choose Allow. Then try again"
+	default:
+		return p.Name + " cannot read its models folder. Check the folder's permissions there. Then try again"
+	}
+}
+
 func modelsProblem(system string, refused bool) string {
 	const settings = "System Settings, Privacy & Security, Files and Folders"
 	switch {

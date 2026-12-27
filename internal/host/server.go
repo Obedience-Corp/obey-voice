@@ -27,7 +27,7 @@ import (
 )
 
 // Options configures a Server. All of it is required, except List, On,
-// Requests, Meetings, Personas and Settings.
+// Requests, Meetings, Personas, Settings and Blocked.
 type Options struct {
 	Credentials *netapi.Credentials
 	// Requests are the devices that ask to be added.
@@ -56,6 +56,9 @@ type Options struct {
 	Settings *Settings
 	// WorkDir checks a folder a device asked to work in.
 	WorkDir func(dir string) error
+	// Blocked is why nothing that reads the models can work now, or "". It is
+	// nil where that is not known.
+	Blocked func() string
 	// On is told what happens, for the person at the host. It must return
 	// promptly.
 	On func(Event)
@@ -433,6 +436,17 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, by Device) {
 	reply(w, http.StatusOK, started{ID: id})
 }
 
+// blocked refuses what would wait for the models without an end.
+func (s *Server) blocked() error {
+	if s.opts.Blocked == nil {
+		return nil
+	}
+	if why := s.opts.Blocked(); why != "" {
+		return &Refusal{Status: http.StatusServiceUnavailable, Code: CodeWaitsForAccess, Message: why}
+	}
+	return nil
+}
+
 func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string, error) {
 	bad := func(message string) error { return &Refusal{Status: http.StatusBadRequest, Message: message} }
 	saved := want.Resume
@@ -466,6 +480,9 @@ func (s *Server) open(ctx context.Context, by Device, want StartRequest) (string
 		}
 	}
 
+	if err := s.blocked(); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	if s.stopping {
 		s.mu.Unlock()

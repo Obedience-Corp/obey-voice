@@ -189,6 +189,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		Meetings: hostMeetings(program),
 		Personas: hostPersonas(program),
 		Settings: hostSettings(),
+		Blocked:  process.Blocked,
 		WorkDir:  hostWorkDir,
 		Command: func(spec host.Spec) *exec.Cmd {
 			cmd := exec.Command(program, "host", "conversation",
