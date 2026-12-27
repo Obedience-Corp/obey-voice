@@ -42,11 +42,17 @@ type DesktopTurn struct {
 	Name        string            `json:"name"`
 	Thinking    string            `json:"thinking,omitempty"`
 	Hosted      bool              `json:"hosted,omitempty"`
+	Times       *DesktopTimes     `json:"times,omitempty"`
 }
+
+// DesktopActivity is one entry of the activity log. Asked is the question that
+// begins with it, cut short.
 type DesktopActivity struct {
-	Stage        string `json:"stage"`
-	Detail       string `json:"detail"`
-	Milliseconds int64  `json:"milliseconds"`
+	Stage        string    `json:"stage"`
+	Detail       string    `json:"detail"`
+	Milliseconds int64     `json:"milliseconds"`
+	At           time.Time `json:"at"`
+	Asked        string    `json:"asked,omitempty"`
 }
 
 // DesktopTimer is one pending timer as the terminal strip draws it.
@@ -142,6 +148,9 @@ type DesktopState struct {
 	WorkersEnabled bool                  `json:"workers_enabled"`
 	Timers         []DesktopTimer        `json:"timers"`
 	TimerDone      string                `json:"timer_done,omitempty"`
+	Stopwatches    []DesktopStopwatch    `json:"stopwatches,omitempty"`
+	Context        *DesktopContext       `json:"context,omitempty"`
+	Todo           *DesktopTodo          `json:"todo,omitempty"`
 }
 
 type DesktopController struct {
@@ -471,6 +480,7 @@ func (m desktopModel) state() DesktopState {
 		state.Participation = &settings
 	}
 	state.Timers, state.TimerDone = c.timerStrip.desktop(time.Now())
+	state.Stopwatches, state.Context, state.Todo = c.timerStrip.desktopStopwatches(), c.desktopContext(), c.desktopTodo()
 	state.BrainProvider, state.BrainModel = c.activeBrain()
 	state.BrainHosted = state.BrainProvider != "" && c.brainHosted(state.BrainProvider)
 	state.AudioMode, state.AudioControls, state.AudioTranscript = c.selection.AudioMode, c.selection.AudioControls, c.selection.AudioTranscript
@@ -482,7 +492,7 @@ func (m desktopModel) state() DesktopState {
 	state.AttachmentBusy = c.media.importing || c.media.validating
 	state.AttachmentError = c.media.err
 	for _, turn := range c.plainTurns {
-		out := DesktopTurn{Role: turn.role, Content: turn.text, Name: turn.speaker, Attachments: desktopMediaRefs(turn.attachments)}
+		out := DesktopTurn{Role: turn.role, Content: turn.text, Name: turn.speaker, Attachments: desktopMediaRefs(turn.attachments), Times: turn.times}
 		if turn.input != nil && turn.input.Audio != nil {
 			out.Recording = &DesktopRecording{ID: turn.input.ID, Epoch: turn.input.CaptureEpoch, Available: rt.Pipeline.RecordingAvailable(turn.input.ID, turn.input.CaptureEpoch)}
 		}
@@ -518,9 +528,6 @@ func (m desktopModel) state() DesktopState {
 	for _, p := range s.enrolledProfiles {
 		state.SpeakerNames = append(state.SpeakerNames, p.Name)
 	}
-	start := max(0, len(c.activity)-200)
-	for _, item := range c.activity[start:] {
-		state.Activity = append(state.Activity, DesktopActivity{Stage: item.stage, Detail: ansi.Strip(item.detail), Milliseconds: item.elapsed.Milliseconds()})
-	}
+	state.Activity = c.desktopActivity()
 	return state
 }

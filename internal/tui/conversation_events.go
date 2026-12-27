@@ -1,13 +1,15 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
-	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 	"strings"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/tui/anim"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/textclean"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 )
 
 func (m *conversationModel) setStatus(text string, isErr bool) {
@@ -119,6 +121,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 			m.setVoiceMode(anim.ModeHearing)
 			m.setStatus("Hearing you", false)
 		case "transcribing":
+			m.answerClock.transcribing = time.Now()
 			m.setVoiceMode(anim.ModeTranscribing)
 			m.setStatus("Transcribing", false)
 		}
@@ -131,6 +134,8 @@ func (m *conversationModel) handleEvent(e events.Event) {
 
 	case events.UserInput:
 		m.appendActivity("input", "final", 0)
+		m.activity[len(m.activity)-1].asked = askedLine(cmp.Or(e.TypedInput, e.Text))
+		m.answerClock.asked()
 		// Typed submits already echoed the bubble; voice transcripts still need
 		// one. Dedupe on exact text so a delayed cancel path cannot double-post.
 		if m.pendingUserEcho != "" && m.pendingUserEcho == e.Text {
@@ -188,6 +193,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		m.appendActivity("model", "first token", e.Elapsed)
 
 	case events.ResponseSpeakableStarted:
+		m.answerClock.answering = true
 		m.appendActivity("model", "first speakable", e.Elapsed)
 
 	case events.ThinkingDelta:
@@ -296,6 +302,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		m.contextKnown = false
 		m.contextBudget = events.ContinuityBudget{}
 		m.contextFill = 0
+		m.todo = events.TodoChanged{}
 		m.compactStage = ""
 		m.stopCapture()
 		m.retireAdmissionRetryNotices()
@@ -331,6 +338,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		} else if thought != "" {
 			m.appendAgentTurn(chatItem{name: m.agentName, think: thought})
 		}
+		m.keepTimes(e)
 		// Idle no-speech timeouts restart listening every ~listen_timeout
 		// seconds. Logging each one floods Activity without helping the user.
 		if e.Outcome == "timed_out" {
@@ -380,6 +388,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 		m.appendActivity("voice", "ready to speak", 0)
 
 	case events.TodoChanged:
+		m.todo = e
 		m.appendActivity("todo", todoSummary(e), 0)
 		m.appendNotice(dimStyle, todoChecklist(e))
 
@@ -415,6 +424,7 @@ func (m *conversationModel) handleEvent(e events.Event) {
 			m.jobToolFinished(e)
 			break
 		}
+		m.answerClock.used(e.ResultElapsed())
 		msg := "tool " + toolOutcomeLabel(e.OutcomeStatus())
 		if e.Name != "" {
 			msg = "tool " + e.Name + " " + toolOutcomeLabel(e.OutcomeStatus())

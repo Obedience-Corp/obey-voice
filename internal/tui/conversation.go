@@ -153,6 +153,8 @@ type conversationModel struct {
 	contextBudget events.ContinuityBudget
 	contextKnown  bool
 	contextFill   float64
+	answerClock   answerClock
+	todo          events.TodoChanged
 	compactStage  string
 
 	deps               conversationDeps
@@ -303,6 +305,7 @@ func newConversation(agentName string) conversationModel {
 
 type activityEntry struct {
 	at      time.Duration
+	asked   string // the question an entry begins, cut short
 	stage   string
 	detail  string
 	elapsed time.Duration
@@ -316,4 +319,5 @@ type plainChatTurn struct {
 	role        string // "user" or "assistant"
 	text        string
 	speaker     string // optional display label for multi-speaker user turns
+	times       *DesktopTimes
 }
