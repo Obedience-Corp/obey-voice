@@ -334,16 +334,16 @@ func hostModels(ctx context.Context) (host.ModelList, error) {
 				if m.Hosted {
 					size = 0
 				}
-				p.Models = append(p.Models, host.Model{Name: m.Name, Bytes: size})
+				p.Models = append(p.Models, host.Model{Name: m.Name, Bytes: size, Works: slices.ContainsFunc(info.WorkerModels, func(w string) bool { return listedModel(w) == listedModel(m.Name) })})
 			}
 		case info.Name == "obey" && pairsErr == nil:
 			for _, pair := range pairs.Pairs {
 				via, model := discovery.SplitObeyPair(pair, pairs.Providers)
-				p.Models = append(p.Models, host.Model{Name: model, ObeyProvider: via})
+				p.Models = append(p.Models, host.Model{Name: model, ObeyProvider: via, Works: via == settings.ObeyProvider})
 			}
 		default:
 			for _, m := range info.Models {
-				p.Models = append(p.Models, host.Model{Name: m})
+				p.Models = append(p.Models, host.Model{Name: m, Works: config.WorkerProviderAllowed(info.Name)})
 			}
 		}
 		if info.ModelsPending {
