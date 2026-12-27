@@ -265,6 +265,15 @@ A conversation takes a few seconds to open. Until the state has a `session_id` i
 at, and how far a download is. `voice_loading_since` is there while the voice is
 still loading behind an open conversation, whose answers are text until it is gone.
 
+The state also has what goes on beside the talk, each only while there is something
+to tell: `context` `{tokens, window, shorten_at, shortening?}`, how full the model's
+memory of the conversation is; `todo` `{persona, name, items: [{text, status}]}`, a
+persona's working list; and `stopwatches` `[{id, label, name, started_at}]`. An
+`activity` entry has the time it came `at`, and the one a question begins with has
+the question in `asked`. An answer among the `turns` has `times`, where its time went
+in milliseconds: `heard` for turning speech into text, `reading`, `thinking`, `tools`
+and `voice` until its `first` word, and `spoke` for how long it spoke.
+
 A persona (`internal/host/personas.go`) is `{id, display_name, active?, builtin?,
 hidden?, native?, brain: {provider, obey_provider?, model}, voice: {provider, voice},
 work, folder, uses}`. What is empty follows the settings of the computer, and `uses`
