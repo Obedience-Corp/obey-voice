@@ -239,10 +239,12 @@ turns that off: adding a device then takes an address and a code.
 | `POST /v1/personas` `{display_name, …}` | The new persona. It is not made the active one |
 | `PATCH /v1/personas/{id}` `{display_name?, instructions?, brain?, voice?, work?, folder?, hidden?}` | The persona. What is left out stays |
 | `DELETE /v1/personas/{id}` | `{}`. Its conversations stay |
-| `GET /v1/models` | `{providers: [{name, title, note?, models: [{name, obey_provider?, bytes?}]}]}` |
+| `GET /v1/models` | `{providers: [{name, title, note?, models: [{name, obey_provider?, bytes?, works?}]}]}`. `works`: workers can use it |
 | `GET /v1/voices` | `{providers: [{name, title, missing?, note?, voices: [{name, title, locale?, gender?, age?, kind?, description?}]}]}` |
 | `GET /v1/voices/sample?provider=P&voice=V` | A WAV file, or 202 while it is made: ask again |
 | `GET /v1/folders` | `{folders: [{name, path}], note?}` |
+| `GET /v1/settings` | `{settings: [{key, type, group, title, help, unit?, min?, max?, options?: [{value, title?, note?}], default, value, fixed?, personas?}], brain, voice, worker, tiers?}` |
+| `PATCH /v1/settings` `{set?: {key: value}, brain?, voice?, worker?}` | The settings. All of a change is made, or none. `null` is the default. Conversations that are open keep what they began with |
 
 All but the first two need the device's token and its grant. A refusal is
 `{code, error, command?}`.

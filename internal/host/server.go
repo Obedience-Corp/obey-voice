@@ -27,7 +27,7 @@ import (
 )
 
 // Options configures a Server. All of it is required, except List, On,
-// Requests, Meetings, Personas and Blocked.
+// Requests, Meetings, Personas, Settings and Blocked.
 type Options struct {
 	Credentials *netapi.Credentials
 	// Requests are the devices that ask to be added.
@@ -52,6 +52,8 @@ type Options struct {
 	Meetings *Meetings
 	// Personas is nil where devices do not change them.
 	Personas *Personas
+	// Settings is nil where devices do not change them.
+	Settings *Settings
 	// WorkDir checks a folder a device asked to work in.
 	WorkDir func(dir string) error
 	// Blocked is why nothing that reads the models can work now, or "". It is
@@ -200,6 +202,7 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	mux.HandleFunc("GET /v1/saved", s.allowed(s.saved))
 	s.meetings(mux)
 	s.personas(mux)
+	s.settings(mux)
 	server := &http.Server{
 		Handler:           s.limited(mux),
 		ReadHeaderTimeout: 10 * time.Second,

@@ -139,6 +139,7 @@ func startIn(t *testing.T, dir string) *running {
 		},
 		Meetings: standInMeetings(filepath.Join(dir, "recordings")),
 		Personas: standInPersonas(),
+		Settings: standInSettings(),
 		Blocked:  func() string { why, _ := r.blocked.Load().(string); return why },
 		On:       func(e Event) { r.events <- e },
 	})
