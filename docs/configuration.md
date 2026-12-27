@@ -86,8 +86,8 @@ when you select it.
 | `grok_model` | empty | `GROK_MODEL` | Model the Grok CLI is asked for. Empty uses the CLI's own default. |
 | `pi_model` | empty | `PI_MODEL` | Model the pi CLI is asked for. Empty uses the CLI's own default. |
 | `claude_model` | empty | `CLAUDE_MODEL` | Model the Claude CLI is asked for (`--model`), such as `sonnet`, `opus` or `haiku`. Empty uses the CLI's own default. A persona's brain model on Claude lands here. Settings → Model and the persona form list the models the installed `claude` CLI reports for its version, account and settings (it is asked without a prompt, so no model is called), plus this value when the CLI does not list it. Settings uses the list read when the app starts; the persona form asks again each time it opens. A CLI too old to list models, or one that does not answer within 3 seconds, offers only `default` and this value. |
-| `ollama_embedding_model` | `nomic-embed-text` | `OLLAMA_EMBEDDING_MODEL` | Ollama embedding model used to match each user prompt to relevant Agent Skills. Set empty to disable semantic routing and retain model-driven `read_skill` fallback. |
-| `skills_similarity_threshold` | `0.55` | `SKILLS_SIMILARITY_THRESHOLD` | Minimum cosine similarity for skill candidates; applicability is confirmed before activation. Tune when using an embedding model with a different score distribution. |
+| `ollama_embedding_model` | `builtin` | `OLLAMA_EMBEDDING_MODEL` | Model used to match each user prompt to relevant Agent Skills. `builtin` is a small one that runs inside Obey Voice; any other name is an embedding model on the Ollama server. Set empty to disable semantic routing and retain model-driven `read_skill` fallback. |
+| `skills_similarity_threshold` | `0` | `SKILLS_SIMILARITY_THRESHOLD` | Minimum cosine similarity for skill candidates; applicability is confirmed before activation. `0` uses the cutoff made for the model: 0.20 for `builtin`, 0.55 for one on the Ollama server. Tune when using an embedding model with a different score distribution. |
 | `ollama_host` | `http://localhost:11434` | `OLLAMA_HOST` | Ollama server URL |
 | `ollama_num_ctx` | `32768` | `OLLAMA_NUM_CTX` | Talk conversation window. 32k is a real session; 8k is the old lab cap. `0` uses the server model default, which silently truncates long prompts from the top (system prompt first). Larger windows are fitted to the model; see [context continuity](context-continuity.md#conversation-memory-and-compaction-display) |
 | `ollama_num_parallel` | `1` | `OLLAMA_NUM_PARALLEL` | How many requests the Ollama server runs at once for one model. Set it to the server's own `OLLAMA_NUM_PARALLEL`; Ollama runs GGUF models one request at a time unless that is set, and does not report the number to clients. When background jobs hold every slot of the model a live request needs, the live request cancels the newest job request and goes first; the job's request waits for live requests to finish and is sent again from the start, losing its partial generation and prompt cache. A job request that has already streamed output is never cancelled. Warmups never take a slot. |
@@ -698,7 +698,14 @@ guidance are editable system YAML documents named `skill-selection`,
 `fetch_url` to answer questions about current information. Routed conversations
 can send those questions to a worker.
 
-Pull the default embedding model once with `ollama pull nomic-embed-text`.
+The built-in model (all-MiniLM-L6-v2, Apache-2.0, 23 MB) needs no setup: it is
+downloaded in the background when a conversation with Ollama starts, or with
+`obey-voice models ensure`, and until then skills are not activated
+automatically. It runs on the processor and is not one of the models Ollama
+keeps loaded, of which there are three at most by default, so matching a skill
+never makes Ollama unload the model you talk with. To use an embedding model on
+the Ollama server instead, pull it and name it in `ollama_embedding_model`.
+
 If matching or confirmation is unavailable or invalid, automatic activation is
 skipped. The catalog and model-driven/explicit `read_skill` remain available,
 and the conversation continues.

@@ -64,6 +64,7 @@ const (
 	AssetKindTTS      AssetKind = "tts"
 	AssetKindSpeaker  AssetKind = "speaker"
 	AssetKindDecision AssetKind = "decision"
+	AssetKindSkills   AssetKind = "skills"
 )
 
 // AssetFile is one downloadable file belonging to an asset. Path is relative to
@@ -144,7 +145,7 @@ func (a Asset) Validate() error {
 		return fmt.Errorf("asset %q: missing provider", a.ID)
 	}
 	switch a.Kind {
-	case AssetKindVAD, AssetKindSTT, AssetKindTTS, AssetKindSpeaker, AssetKindDecision:
+	case AssetKindVAD, AssetKindSTT, AssetKindTTS, AssetKindSpeaker, AssetKindDecision, AssetKindSkills:
 	default:
 		return fmt.Errorf("asset %q: invalid kind %q", a.ID, a.Kind)
 	}
@@ -244,6 +245,10 @@ func ManifestFor(cfg *Config, req AssetRequest) (AssetManifest, error) {
 
 	if req.NeedTTS && cfg != nil && strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), "kokoro") {
 		m.Assets = append(m.Assets, KokoroTTSAsset())
+	}
+
+	if req.NeedSkills && BuiltinSkillMatching(cfg) {
+		m.Assets = append(m.Assets, SkillMatchingAsset())
 	}
 
 	// Speaker assets: meeting needs segmentation + embedding; live needs embedding only.
@@ -462,7 +467,9 @@ func ScopedAssetRequest(cfg *Config, scope AssetScope) AssetRequest {
 // DefaultAssetRequest returns the asset request the default setup/startup path
 // uses for cfg — the same provider selection EnsureModels applies.
 func DefaultAssetRequest(cfg *Config) AssetRequest {
-	return ScopedAssetRequest(cfg, AssetScope{STT: true, TTS: true, VAD: true, Speaker: true, Decision: true})
+	req := ScopedAssetRequest(cfg, AssetScope{STT: true, TTS: true, VAD: true, Speaker: true, Decision: true})
+	req.NeedSkills = BuiltinSkillMatching(cfg)
+	return req
 }
 
 // AssetStatus reports the on-disk installation state of one asset.

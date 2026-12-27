@@ -365,6 +365,7 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 		if err := config.EnsureRuntimeAssetsProgress(ctx, cfg, req, downloadsOnly(progress.Downloading)); err != nil {
 			return nil, fmt.Errorf("ensure runtime assets: %w", err)
 		}
+		fetchSkillMatching(ctx, cfg)
 		recordModelClaims(ctx)
 
 		bus := events.NewBus()

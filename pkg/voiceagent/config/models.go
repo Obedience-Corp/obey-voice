@@ -35,6 +35,7 @@ type AssetRequest struct {
 	NeedTTS      bool
 	NeedVAD      bool
 	NeedSpeaker  bool
+	NeedSkills   bool
 	// NeedVoiceCatalog fetches descriptive voice catalogs (voices.jsonl).
 	// With NeedTTS true, it also verifies/refreshes Phonon's named voices.
 	// With NeedTTS false, it fetches only metadata without contacting the runtime.

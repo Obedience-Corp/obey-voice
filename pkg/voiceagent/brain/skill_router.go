@@ -2,21 +2,26 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/ollama/ollama/api"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/sentence"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/skills"
 )
 
 const (
 	defaultSemanticSkillMinScore = 0.55
-	semanticSkillTopBand         = 0.06
-	semanticSkillMaxMatch        = 3
+	// The built-in model gives lower scores than Ollama's embedding models.
+	builtinSkillMinScore  = 0.20
+	semanticSkillTopBand  = 0.06
+	semanticSkillMaxMatch = 3
 )
 
 type skillEmbedder interface {
@@ -30,9 +35,12 @@ type semanticSkillRouter struct {
 	embedder  skillEmbedder
 	model     string
 	catalog   []skills.Skill
-	vectors   [][]float32
 	minScore  float64
 	keepAlive *api.Duration
+	load      func(context.Context) ([][]float32, error)
+
+	mu      sync.Mutex
+	vectors [][]float32
 }
 
 func newSemanticSkillRouter(ctx context.Context, embedder skillEmbedder, model string, minScore float64, catalog []skills.Skill, keepAlive *api.Duration) (*semanticSkillRouter, error) {
@@ -57,18 +65,33 @@ func buildSemanticSkillRouter(ctx context.Context, embedder skillEmbedder, model
 	if embedder == nil || model == "" || len(catalog) == 0 {
 		return nil, nil
 	}
-	vectors, err := embed(ctx, embedder, model, catalog, keepAlive)
-	if err != nil {
-		return nil, err
-	}
-	return &semanticSkillRouter{
+	r := &semanticSkillRouter{
 		embedder:  embedder,
 		model:     model,
 		catalog:   catalog,
-		vectors:   vectors,
-		minScore:  semanticSkillThreshold(minScore),
+		minScore:  semanticSkillThreshold(model, minScore),
 		keepAlive: keepAlive,
-	}, nil
+		load: func(ctx context.Context) ([][]float32, error) {
+			return embed(ctx, embedder, model, catalog, keepAlive)
+		},
+	}
+	// The built-in model may still be downloading; Match asks again.
+	if err := r.ready(ctx); err != nil && !errors.Is(err, sentence.ErrNotInstalled) {
+		return nil, err
+	}
+	return r, nil
+}
+
+// ready embeds the catalog once.
+func (r *semanticSkillRouter) ready(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.vectors != nil {
+		return nil
+	}
+	vectors, err := r.load(ctx)
+	r.vectors = vectors
+	return err
 }
 
 func embedSkillCatalog(ctx context.Context, embedder skillEmbedder, model string, catalog []skills.Skill, keepAlive *api.Duration) ([][]float32, error) {
@@ -91,8 +114,11 @@ func embedSkillCatalog(ctx context.Context, embedder skillEmbedder, model string
 	return resp.Embeddings, nil
 }
 
-func semanticSkillThreshold(value float64) float64 {
+func semanticSkillThreshold(model string, value float64) float64 {
 	if value <= 0 {
+		if strings.EqualFold(model, config.SkillMatchingBuiltin) {
+			return builtinSkillMinScore
+		}
 		return defaultSemanticSkillMinScore
 	}
 	return min(value, 1)
@@ -110,6 +136,11 @@ type scoredSkill struct {
 func (r *semanticSkillRouter) Match(ctx context.Context, prompt string) ([]skills.Skill, error) {
 	if r == nil || strings.TrimSpace(prompt) == "" {
 		return nil, nil
+	}
+	if err := r.ready(ctx); errors.Is(err, sentence.ErrNotInstalled) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
 	}
 	resp, err := r.embedder.Embed(ctx, &api.EmbedRequest{Model: r.model, Input: prompt, KeepAlive: r.keepAlive})
 	if err != nil {

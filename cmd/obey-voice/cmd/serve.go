@@ -266,6 +266,7 @@ func runServe(ctx context.Context, cfg *config.Config, state *serveRestartState)
 	if err := config.EnsureRuntimeAssets(ctx, cfg, req, serveModelProgress); err != nil {
 		return fmt.Errorf("ensure runtime assets: %w", err)
 	}
+	fetchSkillMatching(ctx, cfg)
 
 	bus := events.NewBus()
 	// The event mirror is human output, so it follows serveHumanOut: under
