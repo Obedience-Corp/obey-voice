@@ -33,6 +33,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/timers"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts"
+	ttsproviders "github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/providers"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/utterance"
 )
 
@@ -222,6 +223,11 @@ type Options struct {
 	// shutdown. Injected TTS (Options.TTS) is still the caller's to Adopt.
 	LiveTTS *LiveTTSManager
 
+	// LoadVoiceBehind lets New return while a voice that takes long to load is
+	// still loading. Replies are text until it is there: see
+	// pipeline.Pipeline.VoiceLoading. Off, New returns ready to speak.
+	LoadVoiceBehind bool
+
 	// Stage names the step New is about to take — loading a model, opening the
 	// microphone. **Nil discards them**, like Logf. A UI that makes the user
 	// wait through this function has nothing else to show them: model loads
@@ -384,8 +390,13 @@ func New(ctx context.Context, opts Options) (*Agent, func(), error) {
 		case opts.TTS != nil:
 			p.ReplaceTTS(opts.TTS, opts.TTSFallback)
 		default:
-			stage("Loading the voice")
-			ttsSet, err := NewTTSSet(cfg)
+			open := ttsproviders.NewProvider
+			if opts.LoadVoiceBehind && ttsproviders.LoadsBehind(cfg) {
+				open = ttsproviders.OpenProvider
+			} else {
+				stage("Loading the voice")
+			}
+			ttsSet, err := newTTSSet(cfg, open)
 			if err != nil {
 				cleanup()
 				return nil, nil, fmt.Errorf("init TTS: %w", err)

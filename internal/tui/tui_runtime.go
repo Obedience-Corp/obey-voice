@@ -272,6 +272,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 		voice:               msg.rt.Voice,
 		output:              msg.rt.Output,
 		setOutputMuted:      msg.rt.Pipeline.SetOutputMuted,
+		voiceLoading:        msg.rt.Pipeline.VoiceLoading,
 		sessionID:           msg.rt.SessionID,
 		inputDevice:         msg.rt.InputDevice,
 		outputDevice:        msg.rt.OutputDevice,
@@ -295,9 +296,12 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 	if msg.rt.SelectionSnapshot != nil {
 		a.conversation.applySelectionSnapshot(msg.rt.SelectionSnapshot())
 	}
+	if failed, ok := msg.rt.Pipeline.VoiceLoadFailure(); ok {
+		a.conversation.handleEvent(failed)
+	}
 	if msg.rt.debugError != nil {
 		a.conversation.commandError("Live debugger unavailable: " + msg.rt.debugError.Error())
 	}
 	a.installNameSummon(msg.rt)
-	return a, tea.Batch(cmd, a.startTalkHotkey())
+	return a, tea.Batch(cmd, a.startTalkHotkey(), a.conversation.voiceLoadTick())
 }

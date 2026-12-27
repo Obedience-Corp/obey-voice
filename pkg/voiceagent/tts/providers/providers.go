@@ -19,6 +19,24 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/qwen"
 )
 
+// LoadsBehind reports whether OpenProvider returns before cfg's voice is loaded.
+func LoadsBehind(cfg *config.Config) bool {
+	return strings.EqualFold(strings.TrimSpace(cfg.TTSProvider), config.Drama3ProviderName)
+}
+
+// OpenProvider is NewProvider for a conversation that can begin before it can
+// speak: a voice that takes long to load is loaded behind it.
+func OpenProvider(cfg *config.Config) (tts.Provider, func(), error) {
+	if !LoadsBehind(cfg) {
+		return NewProvider(cfg)
+	}
+	provider, cleanup, err := drama3.OpenChat(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return provider, cleanup, nil
+}
+
 // NewProvider constructs the configured TTS provider and its cleanup hook.
 func NewProvider(cfg *config.Config) (tts.Provider, func(), error) {
 	switch strings.TrimSpace(strings.ToLower(cfg.TTSProvider)) {

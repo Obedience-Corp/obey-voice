@@ -634,3 +634,12 @@ config directory. These tapes do not change `HOME`, read personal persona files,
 or acquire microphone/playback devices. The launcher notices use synthetic paths,
 meeting names and campaign receipts. Other legacy tapes still need an isolation
 and provenance review before use in public-release evidence.
+
+## voice-load.gif — typing while the voice loads
+
+A conversation with Drama 3 opens while the voice is still loading. The first
+answer is text, the header counts the seconds, and the second answer is spoken.
+The voice engine is a stand-in that takes 25 seconds to start, and the model is
+one too.
+
+![Typing while the voice loads](voice-load.gif)

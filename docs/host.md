@@ -260,6 +260,11 @@ each text message is one line of JSON, and the host does not read it. There can
 be several links to one conversation. Both ends have to be the same agentlink
 protocol version.
 
+A conversation takes a few seconds to open. Until the state has a `session_id` it has
+`starting` `{since, done?, step, percent?}`: the steps that are over, the one it is
+at, and how far a download is. `voice_loading_since` is there while the voice is
+still loading behind an open conversation, whose answers are text until it is gone.
+
 A persona (`internal/host/personas.go`) is `{id, display_name, active?, builtin?,
 hidden?, native?, brain: {provider, obey_provider?, model}, voice: {provider, voice},
 work, folder, uses}`. What is empty follows the settings of the computer, and `uses`

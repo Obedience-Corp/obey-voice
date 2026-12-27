@@ -98,12 +98,14 @@ type conversationDeps struct {
 	voice          bool // STT is configured; voice turns may run
 	output         bool // TTS/player are configured
 	setOutputMuted func(bool)
-	clipboard      clipboardBackend
-	sessionID      string
-	inputDevice    string
-	outputDevice   string
-	liveSpeaker    LiveSpeakerController
-	speakerNames   *speaker.NameMap
+	// voiceLoading reports since when the voice has been loading, if it is.
+	voiceLoading func() (since time.Time, ok bool)
+	clipboard    clipboardBackend
+	sessionID    string
+	inputDevice  string
+	outputDevice string
+	liveSpeaker  LiveSpeakerController
+	speakerNames *speaker.NameMap
 	// mentionPaths supplies the @path root and campaign shortcuts the
 	// composer completes against.
 	mentionPaths func() (root string, shortcuts map[string]string)

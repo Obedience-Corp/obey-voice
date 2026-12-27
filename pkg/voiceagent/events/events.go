@@ -744,6 +744,12 @@ type TodoItem struct {
 
 func (e TodoChanged) eventType() string { return "todo_changed" }
 
+// VoiceReady reports that a voice which loaded behind the conversation can
+// speak now.
+type VoiceReady struct{}
+
+func (e VoiceReady) eventType() string { return "voice_ready" }
+
 // ToolCallStarted signals the brain is invoking a tool (Ollama function call).
 // Name is the tool id (list_files, read_file, write_file, run_command, read_skill).
 // Summary is a short, non-sensitive arg preview for status UI.

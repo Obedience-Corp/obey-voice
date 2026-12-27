@@ -796,6 +796,8 @@ func buildPipeline(ctx context.Context, cfg *config.Config, bus *events.Bus, tex
 		Silent:   silent,
 		LiveTTS:  liveTTS,
 		Stage:    stage,
+
+		LoadVoiceBehind: true,
 		// The terminal app installs name summon per session, after it knows
 		// whether persona selection owns addressing, and runs without the
 		// gate (saying so) where the library would refuse to start.

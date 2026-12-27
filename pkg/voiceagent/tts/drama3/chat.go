@@ -119,7 +119,7 @@ func (p *Provider) YieldsToChatModel() bool { return p.yields }
 // ReplyGapLimit is far above the pause between sentences on a free GPU. An
 // engine partly on the CPU is always slow, so it has no limit.
 func (p *Provider) ReplyGapLimit() time.Duration {
-	if p.offloaded {
+	if p.loaded() && p.offloaded {
 		return 0
 	}
 	return 10 * time.Second
@@ -149,7 +149,7 @@ func (p *Provider) Capabilities() tts.ProviderCapabilities {
 		Modes:                []tts.VoiceModeCapability{{ID: tts.VoiceModeStatic, Voices: p.ListVoices("", "")}},
 		SampleRates:          []int{sampleRate},
 		SupportsPreview:      true,
-		SupportsStreaming:    p.live && !p.offloaded,
+		SupportsStreaming:    p.live && !(p.loaded() && p.offloaded),
 		SupportsCancellation: true,
 		SupportsVocalTags:    true,
 	}
@@ -159,7 +159,10 @@ func (p *Provider) Capabilities() tts.ProviderCapabilities {
 func (p *Provider) Status() tts.ProviderStatus {
 	ready := p.Available()
 	detail := fmt.Sprintf("voice %s", p.voice)
-	if !ready {
+	switch {
+	case !p.loaded():
+		detail = "the voice is still loading"
+	case !ready:
 		detail = "the engine is not running"
 	}
 	return tts.ProviderStatus{Provider: config.Drama3ProviderName, Available: ready, ModelReady: ready, Detail: detail}

@@ -36,6 +36,9 @@ type Provider struct {
 	// turn waits for the engine to be free.
 	turn  func(ctx context.Context, live bool) (context.Context, func(), error)
 	close func()
+	// load is set while the engine starts behind the conversation. What it
+	// fills in above and below is only read once it is over.
+	load *load
 	// live providers speak in a conversation, others make narration.
 	live bool
 	// offloaded engines make speech slower than it plays.
@@ -60,16 +63,22 @@ func join(ctx context.Context, cfg *config.Config) (*Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	server, err := audiocpp.JoinDrama3(ctx, modelsDir)
-	if err != nil {
-		return nil, fail(tts.ProviderErrorUnavailable, err)
+	p := &Provider{modelsDir: modelsDir, voice: voice}
+	if err := p.connect(ctx); err != nil {
+		return nil, err
 	}
-	return &Provider{
-		modelsDir: modelsDir, voice: voice,
-		base: audiocpp.BaseURL, client: server.Client,
-		explain: server.Explain, running: server.Running, turn: server.Turn,
-		close: server.Close, offloaded: server.Offloaded,
-	}, nil
+	return p, nil
+}
+
+func (p *Provider) connect(ctx context.Context) error {
+	server, err := audiocpp.JoinDrama3(ctx, p.modelsDir)
+	if err != nil {
+		return fail(tts.ProviderErrorUnavailable, err)
+	}
+	p.base, p.client = audiocpp.BaseURL, server.Client
+	p.explain, p.running, p.turn = server.Explain, server.Running, server.Turn
+	p.close, p.offloaded = server.Close, server.Offloaded
+	return nil
 }
 
 func configuredVoice(cfg *config.Config) (modelsDir, voice string, err error) {
@@ -83,7 +92,7 @@ func configuredVoice(cfg *config.Config) (modelsDir, voice string, err error) {
 }
 
 // Available reports whether the engine is still running.
-func (p *Provider) Available() bool { return p.running() }
+func (p *Provider) Available() bool { return p.loaded() && p.running() }
 
 // ListVoices returns the registered voices.
 func (p *Provider) ListVoices(locale, _ string) []tts.Voice {
@@ -127,6 +136,9 @@ type voiceRef struct {
 func (p *Provider) SynthesizeRequest(ctx context.Context, req tts.SynthesisRequest) (tts.SynthesisResult, error) {
 	if req.Speed != 0 && req.Speed != 1 {
 		return tts.SynthesisResult{}, fail(tts.ProviderErrorInput, errors.New("speech speed is not supported"))
+	}
+	if err := p.wait(ctx); err != nil {
+		return tts.SynthesisResult{}, err
 	}
 	name := p.voice
 	if v := strings.TrimSpace(req.Voice); v != "" {
