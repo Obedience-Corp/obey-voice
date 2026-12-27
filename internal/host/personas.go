@@ -121,6 +121,8 @@ type Model struct {
 	Name         string `json:"name"`
 	ObeyProvider string `json:"obey_provider,omitempty"`
 	Bytes        int64  `json:"bytes,omitzero"`
+	// Works: workers can use it.
+	Works bool `json:"works,omitzero"`
 }
 
 // VoiceList is the voices that can be chosen, by speech engine.
