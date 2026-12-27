@@ -16,6 +16,7 @@ func TestEventTypeExposesWireNames(t *testing.T) {
 		{TimerFired{}, "timer_fired"},
 		{TimersChanged{}, "timers_changed"},
 		{TodoChanged{}, "todo_changed"},
+		{VoiceReady{}, "voice_ready"},
 		{ResponseReady{}, "response_ready"},
 		{TurnMetrics{}, "turn_metrics"},
 		{SpeechDiagnostic{}, "speech_diagnostic"},

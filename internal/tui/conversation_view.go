@@ -305,7 +305,9 @@ func (m conversationModel) View() string {
 	if badge := m.brainBadgeLabel(); badge != "" {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
-	if badge := ttsBadgeLabel(m.cfg); badge != "" && !m.typingOnly {
+	if since, ok := m.voiceLoading(); ok {
+		left += "  " + statusStyle.Render("loading the voice "+formatElapsed(time.Since(since))+" · replies are text")
+	} else if badge := ttsBadgeLabel(m.cfg); badge != "" && !m.typingOnly {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
 	left += "  " + m.renderTabs()

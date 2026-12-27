@@ -34,7 +34,11 @@ type TTSSet struct {
 }
 
 func NewTTSSet(cfg *config.Config) (*TTSSet, error) {
-	primary, primaryCleanup, err := ttsproviders.NewProvider(cfg)
+	return newTTSSet(cfg, ttsproviders.NewProvider)
+}
+
+func newTTSSet(cfg *config.Config, open func(*config.Config) (tts.Provider, func(), error)) (*TTSSet, error) {
+	primary, primaryCleanup, err := open(cfg)
 	if err != nil {
 		if set, ok := speechPlaceFallbackSet(cfg, err); ok {
 			return set, nil

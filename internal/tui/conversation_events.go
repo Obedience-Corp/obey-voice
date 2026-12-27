@@ -376,6 +376,9 @@ func (m *conversationModel) handleEvent(e events.Event) {
 	case events.TimersChanged:
 		m.timersChanged(e)
 
+	case events.VoiceReady:
+		m.appendActivity("voice", "ready to speak", 0)
+
 	case events.TodoChanged:
 		m.appendActivity("todo", todoSummary(e), 0)
 		m.appendNotice(dimStyle, todoChecklist(e))

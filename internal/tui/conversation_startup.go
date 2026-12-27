@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,6 +124,14 @@ func (s startupState) elapsed() time.Duration {
 		return 0
 	}
 	return time.Since(s.since).Truncate(time.Second)
+}
+
+// desktop is the same screen for a device, which draws its own clock.
+func (s startupState) desktop() *DesktopStarting {
+	if !s.active {
+		return nil
+	}
+	return &DesktopStarting{Since: s.since, Done: slices.Clone(s.done), Step: s.stage.Label, Percent: s.stage.Pct}
 }
 
 func formatElapsed(d time.Duration) string {

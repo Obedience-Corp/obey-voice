@@ -456,6 +456,9 @@ func (p *Pipeline) ReplaceTTS(primary, fallback tts.Provider) {
 		go build()
 	}
 	p.RecoverCompletionOutput()
+	if _, over, ok := tts.StillLoading(primary); ok {
+		go p.finishVoiceLoad(primary, over)
+	}
 }
 
 // HasTTS reports whether a primary voice provider is configured.

@@ -74,7 +74,21 @@ type DesktopEnrollment struct {
 	Seconds    float64 `json:"seconds"`
 	Processing bool    `json:"processing"`
 }
+
+// DesktopStarting is a conversation being opened: Step is what is being waited
+// on now, Done the steps before it, and Percent is above zero for a download.
+type DesktopStarting struct {
+	Since   time.Time `json:"since"`
+	Done    []string  `json:"done,omitempty"`
+	Step    string    `json:"step"`
+	Percent float64   `json:"percent,omitempty"`
+}
 type DesktopState struct {
+	Starting *DesktopStarting `json:"starting,omitempty"`
+	// VoiceLoadingSince is set while the voice loads behind the conversation:
+	// replies are text until it is gone.
+	VoiceLoadingSince *time.Time `json:"voice_loading_since,omitempty"`
+
 	OutputStatus         *audio.OutputStatus            `json:"output_status,omitempty"`
 	OutputCapture        *audio.DiagnosticCaptureStatus `json:"output_capture,omitempty"`
 	OutputActionBusy     bool                           `json:"output_action_busy"`
@@ -439,7 +453,7 @@ func (m desktopModel) state() DesktopState {
 		if stage := c.startup.stage.Text(); c.startup.active && stage != "" {
 			status = stage
 		}
-		return DesktopState{Name: c.agentName, Status: ansi.Strip(status), Error: c.statusErr, Busy: true}
+		return DesktopState{Name: c.agentName, Status: ansi.Strip(status), Error: c.statusErr, Busy: true, Starting: c.startup.desktop()}
 	}
 	status, statusErr := c.status, c.statusErr
 	if warning := c.providerWarning(); warning != "" {
@@ -449,6 +463,9 @@ func (m desktopModel) state() DesktopState {
 		VoiceAvailable: rt.Voice, TalkButton: rt.Voice, OutputAvailable: rt.Output, Muted: c.outputMuted || !rt.Output, Busy: c.turnState != turnIdle, Recording: c.recordMode(), Thinking: c.streamingThink,
 		Response: c.streamingAgent, InputLevel: c.inputLevel, OutputLevel: c.outputLevel, Workers: rt.Pipeline.Workers(), WorkersEnabled: rt.Pipeline.WorkersEnabled()}
 	m.outputState(&state)
+	if since, ok := rt.Pipeline.VoiceLoading(); ok {
+		state.VoiceLoadingSince = &since
+	}
 	if rt.SessionCfg != nil && rt.SessionCfg.GroupParticipationEnabled && rt.Participation != nil {
 		settings := rt.Participation()
 		state.Participation = &settings

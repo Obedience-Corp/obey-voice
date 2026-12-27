@@ -177,7 +177,7 @@ obey-voice render article.md --out out/article.wav
 
 Text, Markdown, HTML, and article URLs work with `render` too. Digital PDFs require Poppler's `pdftotext`. Batch narration uses TTS without a microphone or a conversation brain. For supported languages and a working CLI example, see [Choose an audiobook narrator](docs/narration.md#choose-an-audiobook-narrator). For section pauses, Calibre setup, and the prompt-controlled narration pipeline, see [Narration and audiobooks](docs/narration.md).
 
-**A more expressive voice.** Drama 3 can laugh, sigh and whisper, and can speak in a voice copied from a short recording of yours. It is an optional 24.6 GB download for Apple Silicon Macs and x86_64 Linux, and needs about 29 GB of free memory to run at full speed. [Set up Drama 3](docs/narration.md#expressive-speech-with-drama-3).
+**A more expressive voice.** Drama 3 can laugh, sigh and whisper, and can speak in a voice copied from a short recording of yours. It is an optional 24.6 GB download for Apple Silicon Macs and x86_64 Linux, and needs about 29 GB of free memory to run at full speed. The first conversation loads it, which can take a minute: you can type meanwhile, and replies are text until it is there. [Set up Drama 3](docs/narration.md#expressive-speech-with-drama-3).
 
 ```bash
 obey-voice models ensure --drama-3

@@ -248,6 +248,35 @@ func ReplyGapLimitOf(p Provider) time.Duration {
 // the model stops writing.
 type ChatModelYielder interface{ YieldsToChatModel() bool }
 
+// BackgroundLoader is optionally implemented by providers that can be handed
+// over before their model is loaded. Such a provider is not Available until
+// the load is over.
+type BackgroundLoader interface {
+	// Loading reports when the load began and a channel that closes when it
+	// ends, or a nil channel when there was nothing to wait for.
+	Loading() (since time.Time, over <-chan struct{})
+	// LoadError is why the load failed, once it is over.
+	LoadError() error
+}
+
+// StillLoading reports when p's load began, if it is still going on.
+func StillLoading(p Provider) (since time.Time, over <-chan struct{}, ok bool) {
+	l, is := p.(BackgroundLoader)
+	if !is {
+		return time.Time{}, nil, false
+	}
+	since, over = l.Loading()
+	if over == nil {
+		return time.Time{}, nil, false
+	}
+	select {
+	case <-over:
+		return time.Time{}, nil, false
+	default:
+		return since, over, true
+	}
+}
+
 // YieldsToChatModel reports whether p's speech waits for the chat model.
 func YieldsToChatModel(p Provider) bool {
 	y, ok := p.(ChatModelYielder)

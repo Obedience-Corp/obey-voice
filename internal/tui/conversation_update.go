@@ -82,6 +82,9 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 		}
 		return m, voiceTickCmd()
 
+	case voiceLoadTickMsg:
+		return m, m.voiceLoadTick()
+
 	case demoVoiceAnimStartedMsg, demoThinkStartedMsg, demoWorkCueStartedMsg:
 		return m, m.ensureVoiceTick()
 
