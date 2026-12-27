@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -85,7 +86,13 @@ func installCheckout(ctx context.Context, cfg buildutil.BuildConfig) error {
 		return fmt.Errorf("build checkout: %w", err)
 	}
 	entry, err := installPayload(ctx, destination, target, version, func(stage string) error {
-		return runCommand(ctx, "bash", "scripts/stage-"+strings.Split(target, "-")[0]+"-native.sh", "bin/obey-voice", stage)
+		if err := runCommand(ctx, "bash", "scripts/stage-"+strings.Split(target, "-")[0]+"-native.sh", "bin/obey-voice", stage); err != nil {
+			return err
+		}
+		if runtime.GOOS == "darwin" {
+			signAsOne(ctx, filepath.Join(stage, "obey-voice"))
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -103,6 +110,54 @@ func installCheckout(ctx context.Context, cfg buildutil.BuildConfig) error {
 		fmt.Printf("Binary installed; voice setup is incomplete: %v\nResolve the model/runtime error above, then run: obey-voice models ensure\n", err)
 	}
 	return nil
+}
+
+// signAsOne signs the program with this Mac's own certificate, if it has one.
+// macOS keeps what a person allowed for a path and a signature. Without a
+// certificate each build has a signature of its own, and is asked about again.
+func signAsOne(ctx context.Context, program string) {
+	const again = "macOS will ask again for access to your files, microphone and network after each install."
+	identity := os.Getenv("OBEY_VOICE_SIGN_IDENTITY")
+	if identity == "" {
+		listed, err := commandOutput(ctx, "security", "find-identity", "-v", "-p", "codesigning")
+		if err != nil {
+			fmt.Printf("Could not look for a signing certificate: %v\n%s\n", err, again)
+			return
+		}
+		identity = signingIdentity(listed)
+	}
+	if identity == "" {
+		fmt.Println("No signing certificate on this Mac. " + again)
+		return
+	}
+	// The keychain can ask for a password that nobody is there to type.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	signed := program + ".signed"
+	defer os.Remove(signed)
+	err := runCommand(ctx, "cp", program, signed)
+	if err == nil {
+		err = runCommand(ctx, "codesign", "--force", "--identifier", "obey-voice", "--sign", identity, signed)
+	}
+	if err == nil {
+		err = os.Rename(signed, program)
+	}
+	if err != nil {
+		fmt.Printf("Could not sign with this Mac's certificate: %v\n%s\n", err, again)
+	}
+}
+
+// signingIdentity is the fingerprint of the first certificate that `security
+// find-identity` lists and that keeps its name when it is renewed.
+func signingIdentity(listed string) string {
+	for _, kind := range []string{`"Developer ID Application: `, `"Apple Development: `} {
+		for line := range strings.Lines(listed) {
+			if fields := strings.Fields(line); len(fields) > 2 && strings.Contains(line, kind) {
+				return fields[1]
+			}
+		}
+	}
+	return ""
 }
 
 // installPayload stages directly into the destination filesystem. Unlike a
@@ -150,9 +205,12 @@ func installPayload(ctx context.Context, destination, target, version string, st
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	// Prepare both symlinks before activation so creation failures cannot
-	// replace a working command. Rename replaces links, never their targets.
-	executable := filepath.Join(payload, "obey-voice")
+	// The payload always ends up in the same folder: macOS keeps what a person
+	// allowed by path. Prepare both symlinks before activation so creation
+	// failures cannot replace a working command. Rename replaces links, never
+	// their targets.
+	current := filepath.Join(store, "current")
+	executable := filepath.Join(current, filepath.Base(payload), "obey-voice")
 	link := filepath.Join(staging, "entry")
 	aliasLink := filepath.Join(staging, "alias")
 	if err := os.Symlink(executable, link); err != nil {
@@ -161,12 +219,29 @@ func installPayload(ctx context.Context, destination, target, version string, st
 	if err := os.Symlink(entry, aliasLink); err != nil {
 		return "", err
 	}
-	if err := os.Rename(link, entry); err != nil {
+	replaced := staging + ".replaced"
+	if err := os.Rename(current, replaced); err != nil && !os.IsNotExist(err) {
 		return "", err
+	}
+	restore := func(err error) (string, error) {
+		if _, statErr := os.Lstat(replaced); statErr != nil {
+			return "", err
+		}
+		return "", errors.Join(err, os.Rename(replaced, current))
+	}
+	if err := os.Rename(staging, current); err != nil {
+		return restore(err)
+	}
+	link, aliasLink = filepath.Join(current, "entry"), filepath.Join(current, "alias")
+	if err := os.Rename(link, entry); err != nil {
+		return restore(errors.Join(err, os.RemoveAll(current)))
 	}
 	activated = true
 	if err := os.Rename(aliasLink, alias); err != nil {
 		return "", fmt.Errorf("installed %s but could not update compatibility alias: %w", entry, err)
+	}
+	if err := os.RemoveAll(replaced); err != nil {
+		fmt.Fprintf(os.Stderr, "Could not remove previous dev payload %s: %v\n", replaced, err)
 	}
 	// Only retire this installer's previous payload, never a release or
 	// Homebrew link target (or the command that was just installed).

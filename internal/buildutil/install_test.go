@@ -87,9 +87,17 @@ func TestReinstallRetiresOnlyOwnedPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old, err := os.Stat(first)
+	if err != nil {
+		t.Fatal(err)
+	}
 	install()
-	if _, err := os.Stat(first); !os.IsNotExist(err) {
-		t.Fatalf("old payload still exists: %v", err)
+	second, err := filepath.EvalSymlinks(entry)
+	if err != nil || second != first {
+		t.Fatalf("installed at %s and then at %s: %v", first, second, err)
+	}
+	if now, err := os.Stat(second); err != nil || os.SameFile(old, now) {
+		t.Fatalf("the program was not replaced: %v", err)
 	}
 	data, err := os.ReadFile(release)
 	if err != nil || string(data) != "release stays unchanged" {
@@ -174,6 +182,46 @@ func TestNativeInstallPlatform(t *testing.T) {
 		got, err := nativePlatform(tc.os, tc.arch)
 		if got != tc.want || (err != nil) != (tc.want == "") {
 			t.Fatalf("%+v: %s %v", tc, got, err)
+		}
+	}
+}
+
+func TestReinstallRetiresAPayloadInAFolderOfItsOwn(t *testing.T) {
+	dest := t.TempDir()
+	old := filepath.Join(dest, ".obey-voice-dev", "install-123")
+	program := filepath.Join(old, "obey-voice-linux-amd64", "obey-voice")
+	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(program, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(program, filepath.Join(dest, "obey-voice")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installPayload(t.Context(), dest, "linux-amd64", fixtureVersion, stageFixture(t, "")); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dest, ".obey-voice-dev"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "current" {
+		t.Fatalf("payloads: %v %v", entries, err)
+	}
+}
+
+func TestSigningIdentity(t *testing.T) {
+	const (
+		development = `  1) AAAA "Apple Development: someone@example.com (TEAM)"` + "\n"
+		release     = `  2) BBBB "Developer ID Application: Example (TEAM)"` + "\n"
+		other       = `  3) CCCC "Self made"` + "\n"
+	)
+	for listed, want := range map[string]string{
+		"     0 valid identities found\n": "",
+		other:                             "",
+		other + development:               "AAAA",
+		development + release:             "BBBB",
+	} {
+		if got := signingIdentity(listed); got != want {
+			t.Errorf("from %q: %q, want %q", listed, got, want)
 		}
 	}
 }

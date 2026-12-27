@@ -112,6 +112,9 @@ const (
 	// CodeDisconnected: a person at the host disconnected this device. The
 	// conversation waits, and Return goes back to it.
 	CodeDisconnected = "disconnected"
+	// CodeWaitsForAccess: that computer's system has not let the program read
+	// its models yet. Someone there has to allow it.
+	CodeWaitsForAccess = "waits_for_access"
 
 	// Of a request to be added. CodeNotOpen: nobody there has the screen open
 	// that shows it.

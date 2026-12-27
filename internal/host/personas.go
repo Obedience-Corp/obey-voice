@@ -236,6 +236,10 @@ func (s *Server) personas(mux *http.ServeMux) {
 		answer(w, all, err)
 	}))
 	mux.HandleFunc("GET /v1/voices", s.allowed(func(w http.ResponseWriter, r *http.Request, _ Device) {
+		if err := s.blocked(); err != nil {
+			answer(w, nil, err)
+			return
+		}
 		all, err := do.Voices(r.Context())
 		answer(w, all, err)
 	}))
@@ -254,7 +258,11 @@ func (s *Server) sample(w http.ResponseWriter, r *http.Request, _ Device) {
 		refuse(w, &Refusal{Status: http.StatusBadRequest, Message: "malformed request"})
 		return
 	}
-	wav, err := s.samples.get(r.Context(), want)
+	err := s.blocked()
+	var wav []byte
+	if err == nil {
+		wav, err = s.samples.get(r.Context(), want)
+	}
 	switch refusal, refused := errors.AsType[*Refusal](err); {
 	case errors.Is(err, errMaking):
 		reply(w, http.StatusAccepted, struct{}{})
