@@ -34,6 +34,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/localsocket"
 	"github.com/Obedience-Corp/obey-voice/internal/netapi"
 	"github.com/Obedience-Corp/obey-voice/internal/service"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // Status is everything a screen about the host shows.
@@ -149,7 +150,7 @@ func Dir(configDir string) string { return filepath.Join(configDir, "host") }
 func New(configDir, command, program string) *Host {
 	h := &Host{dir: Dir(configDir), command: command, program: program}
 	job := &service.Job{
-		Label: label(configDir), Description: "Obey Voice, for this user's other devices",
+		Label: label(configDir), Description: config.CurrentProduct().Name + ", for this user's other devices",
 		Executable: program, Args: []string{"host", "--background"},
 		// A login service gets neither: the first finds the programs that
 		// conversations use, and the second their settings.
@@ -211,6 +212,16 @@ func ComputerName() string {
 		name = "computer"
 	}
 	return name
+}
+
+// DefaultName is what devices call the host until it is given a name. A product
+// goes by its own: the computer's is that of the Obey Voice host beside it, and
+// a device with both could not tell them apart.
+func DefaultName() string {
+	if !config.IsObeyVoice() {
+		return config.CurrentProduct().Name
+	}
+	return ComputerName()
 }
 
 // Settings are the ones kept.
@@ -285,7 +296,7 @@ func (h *Host) Status(ctx context.Context) (Status, error) {
 	if !s.On {
 		s.Name = settings.Name
 		if s.Name == "" {
-			s.Name = ComputerName()
+			s.Name = DefaultName()
 		}
 		s.Problem = h.problem(s.AtLogin, settings.Program)
 	}
@@ -727,7 +738,7 @@ func (h *Host) OnPort(port int) error {
 // UnheardNote is why devices do not find a host that announces itself.
 func UnheardNote(goos string) string {
 	if goos == "darwin" {
-		return "Devices cannot find this computer yet. If macOS asks whether obey-voice may find devices on your local network, choose Allow. It is also in System Settings > Privacy & Security > Local Network. An address and code work without it."
+		return "Devices cannot find this computer yet. If macOS asks whether " + config.CurrentProduct().Command + " may find devices on your local network, choose Allow. It is also in System Settings > Privacy & Security > Local Network. An address and code work without it."
 	}
 	return "Devices cannot find this computer: something, such as a firewall, keeps it from being announced on the local network. An address and code work without it."
 }

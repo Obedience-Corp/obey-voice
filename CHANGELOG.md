@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Products built on Obey Voice**
+
+- A product can let your other devices connect, with its own `host` command. Devices see it by its name, beside Obey Voice on the same computer.
+- A product that is not waiting for its name no longer goes on listening after its window closes.
+
 **Fixed**
 
 - With an Ollama model, a persona that gets stuck on one sentence is asked again in two more cases: after it used a tool, such as making a picture, and when it only puts a greeting like "Hey Lance," in front.

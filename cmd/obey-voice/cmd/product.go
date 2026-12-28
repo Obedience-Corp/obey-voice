@@ -3,6 +3,9 @@ package cmd
 import (
 	"fmt"
 	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
@@ -29,6 +32,11 @@ func applyProduct() {
 		// Cobra adds completion itself at Execute unless told not to.
 		rootCmd.CompletionOptions.DisableDefaultCmd = !slices.Contains(running.Commands, "completion")
 	}
+	for _, command := range rootCmd.Commands() {
+		if command.Name() == "host" {
+			nameHelpAfter(running, command)
+		}
+	}
 	rootCmd.Use = running.Command
 	rootCmd.Short = running.Tagline
 	rootCmd.Long = running.Name
@@ -36,6 +44,16 @@ func applyProduct() {
 		rootCmd.Long = running.Name + " — " + running.Tagline
 	} else {
 		rootCmd.Short = running.Name
+	}
+}
+
+// nameHelpAfter puts the product's name and command in the help of command and
+// of everything under it, where Obey Voice's are written.
+func nameHelpAfter(running config.Product, command *cobra.Command) {
+	theirs := strings.NewReplacer(config.AppName, running.Name, config.AppSlug, running.Command)
+	command.Short, command.Long = theirs.Replace(command.Short), theirs.Replace(command.Long)
+	for _, under := range command.Commands() {
+		nameHelpAfter(running, under)
 	}
 }
 

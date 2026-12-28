@@ -22,9 +22,6 @@ import (
 func HostControl() (*hostctl.Host, error) { return hostControl() }
 
 func hostControl() (*hostctl.Host, error) {
-	if !config.IsObeyVoice() {
-		return nil, errors.New("host is for Obey Voice itself")
-	}
 	command := config.CurrentProduct().Command
 	program, err := hostctl.Program(command)
 	if err != nil {
@@ -233,7 +230,7 @@ func describeHost(cmd *cobra.Command, s hostctl.Status) {
 			fmt.Fprintf(out, "It runs in a terminal, and ends with it.\n")
 		}
 		if s.Updated {
-			fmt.Fprintln(out, "Obey Voice was updated since. The new version takes over once no conversation is open and no code is waiting.")
+			fmt.Fprintln(out, config.CurrentProduct().Name+" was updated since. The new version takes over once no conversation is open and no code is waiting.")
 		}
 	default:
 		fmt.Fprintf(out, "Off. `%s host on` lets your devices connect.\n", program)

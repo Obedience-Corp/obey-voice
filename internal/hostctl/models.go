@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // macOS asks a person before a program reads some folders, a removable drive
@@ -79,15 +81,16 @@ func (p *Process) Blocked() string {
 
 func modelsProblem(system string, refused bool) string {
 	const settings = "System Settings, Privacy & Security, Files and Folders"
+	name := config.CurrentProduct().Name
 	switch {
 	case system != "darwin" && refused:
-		return "Obey Voice may not read its models folder, so conversations from your devices can fail. Check the folder's permissions."
+		return name + " may not read its models folder, so conversations from your devices can fail. Check the folder's permissions."
 	case system != "darwin":
-		return "Obey Voice is still waiting to read its models folder. Until it can, conversations from your devices wait too."
+		return name + " is still waiting to read its models folder. Until it can, conversations from your devices wait too."
 	case refused:
-		return "macOS does not let Obey Voice read its models folder, so conversations from your devices can fail. Allow it in " + settings + ", then turn this off and on."
+		return "macOS does not let " + name + " read its models folder, so conversations from your devices can fail. Allow it in " + settings + ", then turn this off and on."
 	default:
-		return "Obey Voice is still waiting to read its models folder. If macOS is asking about access to files, choose Allow. You can also allow it in " + settings + "."
+		return name + " is still waiting to read its models folder. If macOS is asking about access to files, choose Allow. You can also allow it in " + settings + "."
 	}
 }
 

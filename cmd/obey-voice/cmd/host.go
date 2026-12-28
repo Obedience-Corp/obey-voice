@@ -152,7 +152,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 	defer cancel(nil)
 	var server *host.Server
 	requests := host.NewRequests()
-	name := cmp.Or(strings.TrimSpace(flags.name), hostctl.ComputerName())
+	name := cmp.Or(strings.TrimSpace(flags.name), hostctl.DefaultName())
 	process := &hostctl.Process{
 		Credentials: creds, Name: name, Command: command, Program: program, Version: cmp.Or(releaseVersion, "development"), Background: flags.background,
 		Conversations: func() []host.Conversation { return server.Conversations() },
@@ -216,7 +216,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		}
 		return program, err
 	}
-	fmt.Fprintf(out, "\n  %s\n", titleStyle.Render("Obey Voice host: "+name))
+	fmt.Fprintf(out, "\n  %s\n", titleStyle.Render(config.CurrentProduct().Name+" host: "+name))
 	if !flags.background {
 		go say.codes(ctx)
 	}
@@ -244,7 +244,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 			cancel(errUpdated)
 		case !flags.background && !told:
 			told = true
-			say.line("Obey Voice was updated. Start this again to use the new version.")
+			say.line(config.CurrentProduct().Name + " was updated. Start this again to use the new version.")
 		}
 	})
 	err = server.Serve(ctx, listeners...)
@@ -252,7 +252,7 @@ func runHost(ctx context.Context, out io.Writer, flags hostFlags) (program strin
 		return program, errUnheard
 	}
 	if errors.Is(context.Cause(ctx), errUpdated) {
-		say.line("Restarting: Obey Voice was updated.")
+		say.line("Restarting: " + config.CurrentProduct().Name + " was updated.")
 		return program, errUpdated
 	}
 	say.line("Stopped. Every conversation was ended and saved.")
@@ -418,7 +418,7 @@ func (p *hostPlace) follow(ctx context.Context, port int) {
 			p.server.Swap(p.listener, next[0])
 		}
 		if err := p.take(next[0]); err != nil {
-			fmt.Fprintln(os.Stderr, "obey-voice: not advertised on the local network:", err)
+			fmt.Fprintln(os.Stderr, config.CurrentProduct().Command+": not advertised on the local network:", err)
 		}
 	}
 }
@@ -549,7 +549,7 @@ func newHostDevicesCmd() *cobra.Command {
 		}
 		out := cmd.OutOrStdout()
 		if len(devices) == 0 {
-			fmt.Fprintln(out, "No paired devices. `obey-voice host code` prints the command that pairs one.")
+			fmt.Fprintf(out, "No paired devices. `%s host code` prints the command that pairs one.\n", config.CurrentProduct().Command)
 			return nil
 		}
 		netapi.SortDevices(devices)

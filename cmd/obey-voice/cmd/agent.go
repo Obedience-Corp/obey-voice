@@ -157,12 +157,19 @@ var agentStartWait = 15 * time.Second
 // agent first when none is running. opened is false when this is Obey Voice,
 // or a system with no agent socket yet, and the chat opens its own
 // conversation as it always has.
-func openWindowOnAgent(ctx context.Context, out io.Writer) (opened bool, err error) {
+//
+// An assistant that is not waiting for its name (named is false) is not started
+// either. It answers whatever it hears, so one left running after its window
+// closed would go on answering the room.
+func openWindowOnAgent(ctx context.Context, named bool, out io.Writer) (opened bool, err error) {
 	running := config.CurrentProduct()
 	if config.IsObeyVoice() || !agentlink.Supported() {
 		return false, nil
 	}
 	if !agentlink.Running(running.Slug) {
+		if !named {
+			return false, nil
+		}
 		if err := startAgent(ctx); err != nil {
 			return true, fmt.Errorf("start %s: %w", running.Name, err)
 		}
