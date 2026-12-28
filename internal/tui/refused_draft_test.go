@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/testmedia"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
@@ -63,16 +65,53 @@ func (c *textOnlyChat) typeText(text string) {
 	c.deliver(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
 }
 
-// produced runs cmd and returns the message of type T it led to.
+// produced runs cmd, and the commands a batch holds side by side, and returns
+// the first message of type T. One that starts a program has time to finish on
+// a busy computer. The others then get two seconds, as in flattenCmd: only one
+// that blocks for good is left behind.
 func produced[T any](t *testing.T, cmd tea.Cmd) T {
 	t.Helper()
-	for _, msg := range flattenCmd(cmd) {
-		if v, ok := msg.(T); ok {
-			return v
+	found, ended := make(chan T, 1), make(chan struct{})
+	var running sync.WaitGroup
+	var run func(tea.Cmd)
+	run = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
 		}
+		running.Go(func() {
+			switch msg := cmd().(type) {
+			case T:
+				select {
+				case found <- msg:
+				default:
+				}
+			case tea.BatchMsg:
+				for _, c := range msg {
+					run(c)
+				}
+			}
+		})
 	}
+	run(cmd)
+	go func() { running.Wait(); close(ended) }()
 	var none T
-	t.Fatalf("the command produced no %T", none)
+	select {
+	case v := <-found:
+		select {
+		case <-ended:
+		case <-time.After(2 * time.Second):
+		}
+		return v
+	case <-ended:
+		select {
+		case v := <-found:
+			return v
+		default:
+			t.Fatalf("the command produced no %T", none)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the command produced no %T in 30 seconds", none)
+	}
 	return none
 }
 

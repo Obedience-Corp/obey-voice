@@ -13,6 +13,22 @@ func pauseTestScope() work.WorkScope {
 	return work.WorkScope{SessionID: "s", RuntimeEpoch: "r", ConversationEpoch: "c"}
 }
 
+// awaitPending returns once a request made on another goroutine is waiting for
+// the loop. The loop answers only a request that is already there: one that
+// comes a moment later would wait for the next frame, and here there is none.
+func awaitPending(t *testing.T, p *pauseController) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		p.mu.Lock()
+		waiting := p.pending != nil
+		p.mu.Unlock()
+		if waiting {
+			return
+		}
+	}
+	t.Fatal("the pause request never arrived")
+}
+
 func TestPauseDeniesActiveAndFinalizingSpeech(t *testing.T) {
 	for name, state := range map[string]func(*pauseController){
 		"speaking":   func(p *pauseController) { p.boundary(true, false, false) },
@@ -22,10 +38,10 @@ func TestPauseDeniesActiveAndFinalizingSpeech(t *testing.T) {
 			p := newPauseController("test")
 			resultDone := make(chan PauseResult, 1)
 			go func() {
-				result, _ := p.request(context.Background(), pauseTestScope(), name)
+				result, _ := p.request(t.Context(), pauseTestScope(), name)
 				resultDone <- result
 			}()
-			time.Sleep(time.Millisecond)
+			awaitPending(t, p)
 			state(p)
 			result := <-resultDone
 			if result.Decision == PauseAcknowledged {
@@ -45,7 +61,7 @@ func TestPauseHasOnePendingClaimantAndResumeAfterRelease(t *testing.T) {
 		result, _ := p.request(context.Background(), scope, "first")
 		firstDone <- result
 	}()
-	time.Sleep(time.Millisecond)
+	awaitPending(t, p)
 	if _, err := p.request(context.Background(), scope, "second"); err == nil {
 		t.Fatal("second claimant unexpectedly accepted")
 	}
@@ -69,7 +85,7 @@ func TestPendingPauseResolvesWhenControllerStops(t *testing.T) {
 		_, err := p.request(context.Background(), pauseTestScope(), "pending")
 		done <- err
 	}()
-	time.Sleep(time.Millisecond)
+	awaitPending(t, p)
 	p.stop()
 	select {
 	case err := <-done:
@@ -90,7 +106,7 @@ func TestStopRevokesPermitAndRejectsNewPause(t *testing.T) {
 		result, _ := p.request(context.Background(), scope, "active")
 		done <- result
 	}()
-	time.Sleep(time.Millisecond)
+	awaitPending(t, p)
 	_, _, _ = p.boundary(false, false, false)
 	result := <-done
 	if !result.Token.Permit.Valid() {

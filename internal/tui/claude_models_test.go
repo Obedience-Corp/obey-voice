@@ -160,16 +160,7 @@ func TestClaudeModelsAreReadOnFirstSettingsOpen(t *testing.T) {
 	if !strings.Contains(row.detail, "reading the model list") || !slices.Equal(row.options, []string{"default"}) {
 		t.Fatalf("loading Model row = %+v", row)
 	}
-	var loaded tea.Msg
-	for _, msg := range flattenCmd(cmd) {
-		if m, ok := msg.(providerModelsMsg); ok {
-			loaded = m
-		}
-	}
-	if loaded == nil {
-		t.Fatal("opening Settings did not start a Claude model read")
-	}
-	model, _ := app.Update(loaded)
+	model, _ := app.Update(produced[providerModelsMsg](t, cmd))
 	app = model.(App)
 	want := []string{"default", "sonnet", "opus", "haiku", "sonnet[1m]"}
 	if row := app.settings.modelRows()[0]; !slices.Equal(row.options, want) || row.detail != "" {

@@ -142,6 +142,10 @@ func TestWorkerFailureReachesThePersonasNextTurn(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("speech = %q", h.tts.Calls())
 		case <-time.After(5 * time.Millisecond):
+			// The job may have failed while "I'll work on that" was still
+			// playing. It is then said at the next idle point: the end of the
+			// turn, which this harness does not run.
+			h.a.AfterTurn()
 		}
 	}
 	for _, spoken := range h.tts.Calls() {
