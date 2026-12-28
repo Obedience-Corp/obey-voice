@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/internal/discovery"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
@@ -61,5 +62,6 @@ func useRealDiscovery(t *testing.T) {
 	t.Helper()
 	stub := discoverProviders
 	discoverProviders = discovery.DiscoverProvidersStartup
+	discovery.SetProbeTimeoutForTest(t, 20*time.Second)
 	t.Cleanup(func() { discoverProviders = stub })
 }

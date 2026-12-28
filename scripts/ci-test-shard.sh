@@ -9,6 +9,9 @@ tui=$module/internal/tui
 brain=$module/pkg/voiceagent/brain
 audio=$module/pkg/voiceagent/audio # and the packages under it
 run=(go test -race -timeout 20m)
+# The slowest package of "rest" takes three minutes. A test there that hangs is
+# stopped, and named, well before the others' limit.
+rest=(go test -race -timeout 8m)
 
 # half PACKAGE REMAINDER: every second test by name, starting from the first or second.
 half() {
@@ -30,7 +33,7 @@ case "${1:-}" in
             grep -qxF "$named" <<<"$packages" || { echo "$named is gone; update $0" >&2; exit 1; }
         done
         # shellcheck disable=SC2046 # one argument per package
-        "${run[@]}" $(grep -vE "^($tui|$brain|$audio(/.*)?)\$" <<<"$packages")
+        "${rest[@]}" $(grep -vE "^($tui|$brain|$audio(/.*)?)\$" <<<"$packages")
         ;;
     *) echo "usage: $0 tui-1|tui-2|brain|audio|rest" >&2; exit 2 ;;
 esac

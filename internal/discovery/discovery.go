@@ -45,6 +45,14 @@ var probeTimeout = defaultProbeTimeout
 
 const defaultProbeTimeout = 3 * time.Second
 
+// SetProbeTimeoutForTest changes how long a probe may take until the test ends.
+// A stand-in CLI can need longer than the default on a busy computer.
+func SetProbeTimeoutForTest(t interface{ Cleanup(func()) }, limit time.Duration) {
+	was := probeTimeout
+	probeTimeout = limit
+	t.Cleanup(func() { probeTimeout = was })
+}
+
 // DiscoverProviders probes the system for available brain providers.
 func DiscoverProviders(cfg *config.Config) []ProviderInfo {
 	return DiscoverProvidersContext(context.Background(), cfg)
