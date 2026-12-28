@@ -107,7 +107,7 @@ var rootCmd = &cobra.Command{
 		// input off, D3). Non-TTY, --no-tui, and --no-voice without --text
 		// keep the plain stdout loop (scripts / demos without mic).
 		if useConversationTUI() {
-			if attached, err := openWindowOnAgent(cmd.Context(), cmd.OutOrStdout()); attached {
+			if attached, err := openWindowOnAgent(cmd.Context(), cfg.NameSummonEnabled, cmd.OutOrStdout()); attached {
 				return err
 			}
 			if config.CurrentProduct().ChatOnly {

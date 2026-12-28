@@ -131,7 +131,10 @@ connected.
   Security**, **Files and Folders**.
 - **After an update** the host restarts into the new version by itself, once no
   conversation is open and no code is waiting to be used.
-- **One host at a time** for each user. A second says that there is one.
+- **One host at a time** for each user. A second says that there is one. A
+  [product](configuration.md#tools-a-product-ships) built on Obey Voice has one
+  of its own beside it, with its own port, devices and conversations. Devices
+  see it by the product's name.
 - **A port in use** is said at once, with another that is free.
 - What it prints is in `host/host.log` under the
   [config directory](configuration.md) on macOS, and in `journalctl --user` on

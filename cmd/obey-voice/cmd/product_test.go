@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
+	"github.com/Obedience-Corp/obey-voice/internal/hostctl"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
@@ -34,6 +35,12 @@ func restoreRoot(t *testing.T) {
 		rootCmd.Use, rootCmd.Short, rootCmd.Long = use, short, long
 		rootCmd.CompletionOptions.DisableDefaultCmd = completion
 		rootCmd.RemoveCommand(rootCmd.Commands()...)
+		// The host's help was written for the product, so it is made again.
+		for i, command := range commands {
+			if command.Name() == "host" {
+				commands[i] = newHostCmd()
+			}
+		}
 		rootCmd.AddCommand(commands...)
 	})
 }
@@ -213,5 +220,42 @@ func TestStartupNamesOnlyModelsItDownloads(t *testing.T) {
 	report(config.AssetProgress{Asset: "missing.onnx", Phase: "done", Pct: 100})
 	if want := []string{"missing.onnx 0", "missing.onnx 40", "missing.onnx 100"}; !slices.Equal(got, want) {
 		t.Fatalf("reported %v, want %v", got, want)
+	}
+}
+
+// A product can be used from other devices too. What it says there is its own:
+// its command, its name, and that name on the devices, where Obey Voice on the
+// same computer has the computer's.
+func TestAProductLetsDevicesConnectAsItself(t *testing.T) {
+	restoreRoot(t)
+	computer := hostctl.DefaultName()
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora", Command: "nora", Commands: []string{"host"}})
+	applyProduct()
+	control, err := hostControl()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := control.Settings(); err != nil {
+		t.Error(err)
+	}
+	if got := hostctl.DefaultName(); got != "Nora" || got == computer {
+		t.Errorf("devices see %q, and Obey Voice beside it as %q", got, computer)
+	}
+	host, _, err := rootCmd.Find([]string{"host"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(host.Long, "nora host on ") || strings.Contains(host.Long+host.Short, "bey-voice") || strings.Contains(host.Long+host.Short, "Obey Voice") {
+		t.Errorf("the help of host:\n%s\n%s", host.Short, host.Long)
+	}
+}
+
+// One that answers whatever it hears is not left listening after its window
+// closes: the chat has a conversation of its own, and it ends with the window.
+func TestAnAssistantWithNoWakeNameIsNotLeftRunning(t *testing.T) {
+	config.SetProductForTest(t, config.Product{Name: "Nora", Slug: "nora-with-no-wake-name"})
+	var out strings.Builder
+	if opened, err := openWindowOnAgent(t.Context(), false, &out); opened || err != nil || out.Len() > 0 {
+		t.Errorf("opened %v, %v, and said %q", opened, err, &out)
 	}
 }
