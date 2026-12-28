@@ -30,7 +30,7 @@ func (o *OllamaBrain) previousReplyForRepetition(opts StreamOptions) string {
 		if m.Role != "assistant" || len(m.ToolCalls) > 0 {
 			continue
 		}
-		text := ollama.NormalizeReplyPrefix(m.Content)
+		text := ollama.ReplyCore(m.Content)
 		if strings.HasPrefix(text, "[incomplete response]") || utf8.RuneCountInString(text) < repetitionMinRunes {
 			return ""
 		}
@@ -70,7 +70,7 @@ func (o *OllamaBrain) previousReplyToDifferentMessage(opts StreamOptions) string
 		if m.Role != "assistant" || len(m.ToolCalls) > 0 {
 			continue
 		}
-		text := ollama.NormalizeReplyPrefix(m.Content)
+		text := ollama.ReplyCore(m.Content)
 		if strings.HasPrefix(text, "[incomplete response]") || utf8.RuneCountInString(text) < shortRepetitionMinRunes {
 			return ""
 		}
@@ -114,7 +114,7 @@ func (o *OllamaBrain) repliesGivenMoreThanOnce(opts StreamOptions) []string {
 		if m.Role != "assistant" || len(m.ToolCalls) > 0 {
 			continue
 		}
-		text := ollama.NormalizeReplyPrefix(m.Content)
+		text := ollama.ReplyCore(m.Content)
 		if utf8.RuneCountInString(text) < shortRepetitionMinRunes || strings.HasPrefix(text, "[incomplete response]") {
 			continue
 		}
@@ -138,7 +138,7 @@ func (o *OllamaBrain) repliesGivenMoreThanOnce(opts StreamOptions) []string {
 func (o *OllamaBrain) lastReplyText() string {
 	for i := len(o.history) - 1; i >= 0; i-- {
 		if m := o.history[i]; m.Role == "assistant" && len(m.ToolCalls) == 0 {
-			return ollama.NormalizeReplyPrefix(m.Content)
+			return ollama.ReplyCore(m.Content)
 		}
 	}
 	return ""
@@ -199,17 +199,18 @@ func shortRepetitionIntent(latest string, wasLast bool) string {
 }
 
 // withoutRepeatedReply drops the copies of reply the assistant has already
-// given from one request. A model that has said a sentence several times
-// running copies the run, not the instruction that follows it: with six copies
-// in view, the retry returned the same sentence again. History itself is not
-// changed.
+// given from one request, with or without a greeting in front. A model that has
+// said a sentence several times running copies the run, not the instruction that
+// follows it: with six copies in view, the retry returned the same sentence
+// again. History itself is not changed.
 //
 // A long answer given once stays: it is what the conversation is about, and
 // one copy has not kept a retry from succeeding. A short one goes even then,
-// as does any answer already given more than once.
+// as does any answer already given more than once, and then also where
+// something follows it, such as a picture.
 func withoutRepeatedReply(messages []api.Message, reply string, short bool) []api.Message {
 	same := func(m api.Message) bool {
-		return m.Role == "assistant" && len(m.ToolCalls) == 0 && ollama.NormalizeReplyPrefix(m.Content) == reply
+		return m.Role == "assistant" && len(m.ToolCalls) == 0 && ollama.ReplyCore(m.Content) == reply
 	}
 	copies := 0
 	for _, m := range messages {
@@ -222,7 +223,8 @@ func withoutRepeatedReply(messages []api.Message, reply string, short bool) []ap
 	}
 	kept := make([]api.Message, 0, len(messages))
 	for _, m := range messages {
-		if !same(m) {
+		opens := short && m.Role == "assistant" && len(m.ToolCalls) == 0 && strings.HasPrefix(ollama.ReplyCore(m.Content), reply)
+		if !same(m) && !opens {
 			kept = append(kept, m)
 		}
 	}
