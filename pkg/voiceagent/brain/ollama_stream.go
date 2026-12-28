@@ -396,7 +396,7 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 					done <- StreamResult{Err: fmt.Errorf("group reply repeated a prior answer"), Recovered: true}
 					return
 				}
-				if repetitionRetry {
+				if repetitionRetry && !hadTools {
 					done <- StreamResult{Err: fmt.Errorf("response repeated after one retry"), Recovered: ctx.Err() == nil}
 					return
 				}
@@ -406,10 +406,12 @@ func (o *OllamaBrain) ThinkStream(ctx context.Context, input string, opts Stream
 				// else — a short one, or one already given more than once — is not.
 				repeatedReply = output.RepeatedReply()
 				repeatedShort = shortPrior || repeatedReply != priorReply
-				if repeatedShort && (len(toolCalls) > 0 || hadTools) {
-					// A retry cannot call tools, so retrying here would drop
-					// the work. A familiar line beside a tool call, or closing
-					// a turn that used one, is left alone.
+				if repetitionRetry || (repeatedShort && (len(toolCalls) > 0 || (hadTools && !slices.Contains(stuckReplies, repeatedReply)))) {
+					// A retry cannot call tools, so retrying beside a call would
+					// drop the work. After the calls have run nothing is lost,
+					// but a familiar line may fairly close such a turn: only one
+					// already given more than once is retried. When that retry
+					// repeats it too, it is said, and the work is still reported.
 					decision = "uncertain"
 				} else if repeatedShort {
 					decision = shortRepetitionIntent(latestMessage, repeatedReply == lastReply)

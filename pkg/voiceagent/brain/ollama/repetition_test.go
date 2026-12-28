@@ -45,3 +45,42 @@ func TestRestatementSkip(t *testing.T) {
 		t.Error("tagged restatement of the same reply must skip")
 	}
 }
+
+func TestReplyCoreDropsAGreeting(t *testing.T) {
+	for in, want := range map[string]string{
+		"Hey Lance,  the pond\nis deep.":  "the pond is deep.",
+		"Hello there! The pond is deep.":  "The pond is deep.",
+		"hi — the pond is deep.":          "the pond is deep.",
+		"Hey Lance.":                      "",
+		"Hidden ponds, mostly.":           "Hidden ponds, mostly.",
+		"Hey that pond is deep, careful.": "Hey that pond is deep, careful.",
+		"The pond, hey, is deep.":         "The pond, hey, is deep.",
+	} {
+		if got := ReplyCore(in); got != want {
+			t.Errorf("ReplyCore(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestReplyPrefixGateGreeting(t *testing.T) {
+	const pond = "The pond by the garden path is deep."
+	for _, size := range []int{1, 5, 1024} {
+		send := func(reply string) (string, *replyPrefixGate) {
+			g := &replyPrefixGate{prior: pond}
+			var sent strings.Builder
+			for offset := 0; offset < len(reply); offset += size {
+				sent.WriteString(g.feed(reply[offset:min(offset+size, len(reply))]))
+			}
+			return sent.String(), g
+		}
+		if sent, g := send("Hey Lance, " + pond); sent != "" || !g.repeat || g.matched != pond {
+			t.Errorf("size=%d: sent %q, repeat %v, matched %q", size, sent, g.repeat, g.matched)
+		}
+		// A greeting with something new after it streams whole.
+		for _, fresh := range []string{"Hey Lance, a bench would fit there.", "Hey you over by the gate", "Heron ponds are shallow."} {
+			if sent, g := send(fresh); sent != fresh || g.repeat {
+				t.Errorf("size=%d: sent %q of %q, repeat %v", size, sent, fresh, g.repeat)
+			}
+		}
+	}
+}

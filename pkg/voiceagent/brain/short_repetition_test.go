@@ -46,15 +46,21 @@ func shortRepetitionBrain(t *testing.T, history []Turn, replies ...string) (*Oll
 	t.Cleanup(server.Close)
 	host, _ := url.Parse(server.URL)
 	o := &OllamaBrain{client: api.NewClient(host, server.Client()), model: "fixture", cfg: &config.Config{ActivePersona: "nora", AgentName: "Nora", MaxHistory: 40, OllamaNumCtx: 8192}}
+	if err := o.ImportHistory(byNora(history)); err != nil {
+		t.Fatal(err)
+	}
+	return o, &requests
+}
+
+// byNora marks the answers as the persona's own. Another persona's are never
+// candidates.
+func byNora(history []Turn) []Turn {
 	for i := range history {
 		if history[i].Role == "assistant" {
 			history[i].PersonaID, history[i].PersonaDisplayName = "nora", "Nora"
 		}
 	}
-	if err := o.ImportHistory(history); err != nil {
-		t.Fatal(err)
-	}
-	return o, &requests
+	return history
 }
 
 func said(pairs ...string) []Turn {
@@ -91,6 +97,9 @@ func TestShortReplyRepeatedToADifferentMessageIsRetried(t *testing.T) {
 	}{
 		{"different message", said("You can't hear me?", stuckReply), "Well no, it is loaded. It is working now.", []string{stuckReply, fresh}, fresh, false},
 		{"replay and new tail", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{stuckReply + " Give it a moment.", fresh}, fresh, false},
+		{"greeting in front", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{"Hey Lance, " + stuckReply, fresh}, fresh, false},
+		{"greeting only before", said("You can't hear me?", "Hi there! "+stuckReply), "It is working now, I promise you.", []string{stuckReply, fresh}, fresh, false},
+		{"greeting and a fresh answer", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{"Hey Lance, " + fresh}, "Hey Lance, " + fresh, false},
 		{"retry repeats too", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{stuckReply, stuckReply}, "", true},
 		{"fresh answer", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{fresh}, fresh, false},
 		{"shared opening", said("You can't hear me?", stuckReply), "It is working now, I promise you.", []string{stuckReply[:40] + " that changed just now."}, stuckReply[:40] + " that changed just now.", false},
@@ -183,8 +192,72 @@ func TestShortRepetitionCandidates(t *testing.T) {
 	}
 }
 
-// A retry cannot call tools, so a familiar line that comes with a tool call,
-// or closes a turn that used one, is not retried: the work would be lost.
+// A line already given more than once is a loop, also when it closes a turn
+// that used a tool. The tool has run, so asking again loses nothing: it does not
+// run twice, and a retry that repeats the line too still reports the work.
+func TestStuckReplyAfterAToolIsRetriedWithoutLosingTheWork(t *testing.T) {
+	fresh := "Done, the note is in the garden folder."
+	for _, tc := range []struct{ name, first, retry, want string }{
+		{"fresh retry", stuckReply, fresh, fresh},
+		{"greeting in front", "Hey Lance, " + stuckReply, fresh, fresh},
+		{"retry repeats too", stuckReply, stuckReply, stuckReply},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []api.ChatRequest
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req api.ChatRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+					return
+				}
+				requests = append(requests, req)
+				msg := api.Message{Role: "assistant"}
+				switch len(requests) {
+				case 1:
+					msg.ToolCalls = []api.ToolCall{{Function: api.ToolCallFunction{Name: "run_command", Arguments: mustArgs(map[string]any{"command": "true"})}}}
+				case 2:
+					msg.Content = tc.first
+				case 3:
+					msg.Content = tc.retry
+				default:
+					t.Error("unexpected request")
+				}
+				_ = json.NewEncoder(w).Encode(api.ChatResponse{Message: msg, Done: true, DoneReason: "stop"})
+			}))
+			t.Cleanup(server.Close)
+			host, _ := url.Parse(server.URL)
+			o := &OllamaBrain{client: api.NewClient(host, server.Client()), model: "fixture", cfg: &config.Config{ActivePersona: "nora", AgentName: "Nora", MaxHistory: 40, OllamaNumCtx: 8192}}
+			if err := o.ImportHistory(byNora(said("One?", stuckReply, "Two?", stuckReply, "Three?", stuckReply+"\n\n![A pond](</tmp/pond.png>)"))); err != nil {
+				t.Fatal(err)
+			}
+			started := 0
+			stream, err := o.ThinkStream(t.Context(), "Save a note about the garden.", StreamOptions{ToolsEnabled: true, OnToolStart: func(ToolCall) { started++ }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _ := drainStream(t, stream)
+			result := <-stream.Done
+			if result.Err != nil || got != tc.want || started != 1 || len(requests) != 3 {
+				t.Fatalf("tools=%d requests=%d spoken=%q result=%+v", started, len(requests), got, result)
+			}
+			retry := requests[2]
+			if len(retry.Tools) != 0 || copiesIn(retry, stuckReply) != 0 {
+				t.Fatalf("retry offers %d tools and shows the line %d times", len(retry.Tools), copiesIn(retry, stuckReply))
+			}
+			ran := false
+			for _, m := range retry.Messages {
+				ran = ran || m.Role == "tool"
+			}
+			if !ran {
+				t.Fatal("the retry does not see what the tool did")
+			}
+		})
+	}
+}
+
+// A retry cannot call tools, so a familiar line that comes with a tool call is
+// not retried: the work would be lost. One given only once may also fairly
+// close a turn that used a tool.
 func TestShortRepeatedReplyBesideAToolCallIsLeftAlone(t *testing.T) {
 	closing := "I'll keep digging for the Habitat path, and tell you what I find."
 	for _, shape := range []string{"with the call", "after the call"} {
@@ -209,7 +282,7 @@ func TestShortRepeatedReplyBesideAToolCallIsLeftAlone(t *testing.T) {
 			t.Cleanup(server.Close)
 			host, _ := url.Parse(server.URL)
 			o := &OllamaBrain{client: api.NewClient(host, server.Client()), model: "fixture", cfg: &config.Config{ActivePersona: "nora", AgentName: "Nora", MaxHistory: 40, OllamaNumCtx: 8192}}
-			if err := o.ImportHistory(said("Where is Habitat?", closing)); err != nil {
+			if err := o.ImportHistory(byNora(said("Where is Habitat?", closing))); err != nil {
 				t.Fatal(err)
 			}
 			started := 0

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Fixed**
+
+- With an Ollama model, a persona that gets stuck on one sentence is asked again in two more cases: after it used a tool, such as making a picture, and when it only puts a greeting like "Hey Lance," in front.
+
 ## v0.8.1
 
 **First conversation**
