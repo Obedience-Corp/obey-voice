@@ -121,8 +121,11 @@ obey-voice persona edit <id> --tts-provider drama-3 --voice narrator
 The persona is told which cues it can perform, so it can laugh, sigh, whisper or
 sing when you ask. The cues stay visible in the chat text.
 
-The model loads when the conversation starts and keeps about 25 GB of memory
-until it ends. Every Obey Voice process on the computer shares one loaded copy:
+The model loads when the conversation starts, which can take a minute or two.
+You can type or talk meanwhile: answers appear as text, and the last one is
+spoken when the voice is ready. It keeps about 25 GB of memory, and stays loaded
+for five minutes after the conversation ends so that the next one can speak at
+once. `obey-voice config set drama3_keep_minutes 0` frees it immediately. Every Obey Voice process on the computer shares one loaded copy:
 a render or a second conversation joins the one already running, and the last to
 finish frees the memory. Conversations go first. A render waits until they have
 been quiet for two seconds, and one interrupted in the middle of a sentence

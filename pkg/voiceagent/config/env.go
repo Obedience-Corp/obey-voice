@@ -17,6 +17,7 @@ var envBindings = map[string]string{
 	"tts_voice":                   "TTS_VOICE",
 	"audio8_voice":                "AUDIO8_VOICE",
 	"drama3_voice":                "DRAMA3_VOICE",
+	"drama3_keep_minutes":         "DRAMA3_KEEP_MINUTES",
 	"openai_speech_url":           "OPENAI_SPEECH_URL",
 	"openai_speech_multilingual":  "OPENAI_SPEECH_MULTILINGUAL",
 	"openai_speech_model":         "OPENAI_SPEECH_MODEL",

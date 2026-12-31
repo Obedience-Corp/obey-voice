@@ -20,7 +20,7 @@ const sampleRate = 44100
 
 // NewChat is New for a conversation, whose speech goes ahead of narration.
 func NewChat(cfg *config.Config) (*Provider, func(), error) {
-	p, err := join(context.Background(), cfg)
+	p, err := join(context.Background(), cfg, config.Drama3Keep(cfg))
 	if err != nil {
 		return nil, nil, err
 	}

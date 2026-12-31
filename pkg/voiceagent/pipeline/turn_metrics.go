@@ -45,32 +45,34 @@ type turnMetrics struct {
 	originalInput      string
 	historyAtAdmission int
 	routedSpeech       *[]string
-	route              RouteDecision
-	response           events.ResponseEnvelope
-	ordinary           *ordinaryCompletion
-	delivery           *completionPlayback
-	recording          *transcriptRecording
-	start              time.Time
-	sttFinal           time.Time
-	acousticName       string // current finalized voice input only; never reused across turns
-	acousticNameBy     time.Duration
-	speaker            string // live speaker label of this voice input; typed input has none
-	firstModelChunk    time.Time
-	modelComplete      time.Time
-	modelRequest       time.Time
-	modelOutcome       string
-	firstSegment       time.Time
-	firstAudioReady    time.Time
-	playbackStart      time.Time
-	playbackComplete   time.Time
-	firstToken         time.Time
-	firstThink         time.Time
-	firstSpeakable     time.Time
-	firstAdmit         time.Time
-	synthFirstFrame    time.Time
-	ttfa               time.Time
-	audibleSink        string
-	sinkAtArm          string
+	// late is what this turn would have said had its voice been loaded.
+	late             []string
+	route            RouteDecision
+	response         events.ResponseEnvelope
+	ordinary         *ordinaryCompletion
+	delivery         *completionPlayback
+	recording        *transcriptRecording
+	start            time.Time
+	sttFinal         time.Time
+	acousticName     string // current finalized voice input only; never reused across turns
+	acousticNameBy   time.Duration
+	speaker          string // live speaker label of this voice input; typed input has none
+	firstModelChunk  time.Time
+	modelComplete    time.Time
+	modelRequest     time.Time
+	modelOutcome     string
+	firstSegment     time.Time
+	firstAudioReady  time.Time
+	playbackStart    time.Time
+	playbackComplete time.Time
+	firstToken       time.Time
+	firstThink       time.Time
+	firstSpeakable   time.Time
+	firstAdmit       time.Time
+	synthFirstFrame  time.Time
+	ttfa             time.Time
+	audibleSink      string
+	sinkAtArm        string
 	// routedNote is saved with the routed reply as its host note, for the
 	// model only; it is never spoken or shown.
 	routedNote string

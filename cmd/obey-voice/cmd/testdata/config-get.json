@@ -214,6 +214,10 @@
       "value": 300,
       "source": "default"
     },
+    "drama3_keep_minutes": {
+      "value": 5,
+      "source": "default"
+    },
     "drama3_voice": {
       "value": "",
       "source": "default"

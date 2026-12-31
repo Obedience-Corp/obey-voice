@@ -34,6 +34,7 @@ type Config struct {
 	TTSVoice            string `mapstructure:"tts_voice"`
 	Audio8Voice         string `mapstructure:"audio8_voice"`
 	Drama3Voice         string `mapstructure:"drama3_voice"`
+	Drama3KeepMinutes   int    `mapstructure:"drama3_keep_minutes"`
 	// OpenAI-compatible speech client (Phonon via Ollama by default); see openaispeech.go.
 	OpenAISpeechMultilingual bool   `mapstructure:"openai_speech_multilingual"`
 	OpenAISpeechURL          string `mapstructure:"openai_speech_url"`

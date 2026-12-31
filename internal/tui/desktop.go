@@ -92,7 +92,7 @@ type DesktopStarting struct {
 type DesktopState struct {
 	Starting *DesktopStarting `json:"starting,omitempty"`
 	// VoiceLoadingSince is set while the voice loads behind the conversation:
-	// replies are text until it is gone.
+	// replies are text until it is gone, and the last is spoken then.
 	VoiceLoadingSince *time.Time `json:"voice_loading_since,omitempty"`
 
 	OutputStatus         *audio.OutputStatus            `json:"output_status,omitempty"`

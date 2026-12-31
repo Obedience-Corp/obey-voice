@@ -269,7 +269,8 @@ protocol version.
 A conversation takes a few seconds to open. Until the state has a `session_id` it has
 `starting` `{since, done?, step, percent?}`: the steps that are over, the one it is
 at, and how far a download is. `voice_loading_since` is there while the voice is
-still loading behind an open conversation, whose answers are text until it is gone.
+still loading behind an open conversation, whose answers are text until it is gone;
+the last of them is spoken then.
 
 The state also has what goes on beside the talk, each only while there is something
 to tell: `context` `{tokens, window, shorten_at, shortening?}`, how full the model's

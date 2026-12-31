@@ -80,8 +80,10 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	if isContinuation {
 		input = continuation.admission.Request
 	} else if due, ok := duePromptFrom(ctx); ok && !background && !isRetry {
+		p.dropLateReplies()
 		p.emitResponse(metrics, events.UserInput{Text: due.Prompt, Scheduled: due.shownAs})
 	} else if !background && !isRetry {
+		p.dropLateReplies()
 		p.emitResponse(metrics, events.UserInput{Text: input})
 	}
 	original := input
@@ -309,6 +311,8 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 	defer cancelSpeech()
 	if !metrics.speechStopped() && !p.OutputMuted() && p.Player != nil && p.ttsReady() {
 		speakable = speakableFromResponse(p.gateForSpeech(written, metrics), responseMentionName(ctx))
+	} else if metrics.delivery == nil && !metrics.speechStopped() && p.voiceLate(ctx) {
+		p.speakWhenLoaded(ctx, metrics, speakableFromResponse(p.gateForSpeech(written, metrics), responseMentionName(ctx)))
 	}
 	if speakable != "" {
 		var speech speechPriority

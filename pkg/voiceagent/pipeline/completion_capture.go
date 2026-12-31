@@ -21,6 +21,9 @@ func (p *Pipeline) PauseForCompletion(ctx context.Context) (bool, error) {
 	if c == nil || !p.BackgroundPending() || p.HasCapturedInput() {
 		return false, nil
 	}
+	if p.LateReplyWaiting() {
+		return false, nil // the listening turn ends by itself for it
+	}
 	p.captureMu.Lock()
 	session, generation := p.captureSession, p.captureGeneration
 	p.captureMu.Unlock()

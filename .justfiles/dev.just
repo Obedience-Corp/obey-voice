@@ -52,6 +52,15 @@ demo-esc-stop: build
     just _optimize-demo-gif demos/esc-stop.gif
     ls -lh demos/esc-stop.gif
 
+# A reply spoken once its voice has loaded, and a second conversation that has it at once.
+demo-voice-stays-loaded: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/voice-stays-loaded.tape
+    just _optimize-demo-gif demos/voice-stays-loaded.gif
+    ls -lh demos/voice-stays-loaded.gif
+
 # Ctrl+L stops and starts listening in the real TUI, with a microphone that is a script.
 demo-mic-key: build
     #!/usr/bin/env bash

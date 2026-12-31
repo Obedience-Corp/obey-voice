@@ -206,6 +206,9 @@ type Pipeline struct {
 	TimerSound bool
 	promptMu   sync.Mutex
 	duePrompts []duePrompt
+	// lateReplies are finished answers waiting for their voice to load.
+	lateMu      sync.Mutex
+	lateReplies []lateReply
 	// MeetingRecording is the setting that lets a request in the
 	// conversation start a meeting recording. CanRecordMeeting says whether
 	// the device the user is at can make one now; nil is one that cannot.
@@ -406,6 +409,9 @@ func (p *Pipeline) currentSpeakerID() string {
 // pipeline. Muting immediately stops any audio already in flight.
 func (p *Pipeline) SetOutputMuted(muted bool) {
 	p.outputMuted.Store(muted)
+	if muted {
+		p.dropLateReplies()
+	}
 	p.outputChanged(muted)
 }
 
