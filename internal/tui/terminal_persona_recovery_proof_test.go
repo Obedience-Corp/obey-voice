@@ -307,7 +307,7 @@ func TestTerminalPersonaRecoveryProof(t *testing.T) {
 	}
 
 	// Help and completion are both exercised through the actual composer.
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceEnds, "initial pause"); got != 1 {
 		t.Fatalf("initial voice end = %d, want 1", got)
 	}
@@ -326,21 +326,21 @@ func TestTerminalPersonaRecoveryProof(t *testing.T) {
 	if !strings.Contains(help.view, "/personas") || !strings.Contains(help.view, "/vim") {
 		t.Fatalf("help output missing registered commands:\n%s", help.view)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceStarts, "help resume"); got != 2 {
 		t.Fatalf("help resumed voice call = %d, want 2", got)
 	}
 
 	// Vim is driven by terminal keys: enter insert mode, type, return to normal,
 	// undo, then use a slash command from NORMAL mode.
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	awaitPauseProof(t, runner.voiceEnds, "help pause")
 	sendTerminalEnter(program, "/vim on")
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceStarts, "vim resume"); got != 3 {
 		t.Fatalf("vim resumed voice call = %d, want 3", got)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	awaitPauseProof(t, runner.voiceEnds, "vim pause")
 	program.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	sendTerminalText(program, "draft")

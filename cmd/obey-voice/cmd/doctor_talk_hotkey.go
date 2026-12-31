@@ -101,7 +101,7 @@ func probedTalkHotkeyDiag(ctx context.Context, combo talkhotkey.Combo, label str
 			Name:        "talk-hotkey",
 			Severity:    config.SeverityWarn,
 			Detail:      fmt.Sprintf("talk hotkey %s could not be probed: %v", label, err),
-			Remediation: "the conversation falls back to Ctrl+G; rebuild with cgo on macOS, or set talk_hotkey_enabled: false",
+			Remediation: "the conversation falls back to Ctrl+L; rebuild with cgo on macOS, or set talk_hotkey_enabled: false",
 		}
 	case ev.Kind == talkhotkey.KindRegistered:
 		return config.Diagnostic{
@@ -121,7 +121,7 @@ func probedTalkHotkeyDiag(ctx context.Context, combo talkhotkey.Combo, label str
 			Name:        "talk-hotkey",
 			Severity:    config.SeverityWarn,
 			Detail:      "talk hotkey " + label + " failed to register: " + ev.Detail,
-			Remediation: "set talk_hotkey to a different combo, or talk_hotkey_enabled: false to use Ctrl+G only",
+			Remediation: "set talk_hotkey to a different combo, or talk_hotkey_enabled: false to use Ctrl+L only",
 		}
 	}
 }

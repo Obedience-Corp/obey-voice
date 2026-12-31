@@ -211,7 +211,7 @@ func (h *pauseTerminalHarness) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			h.paused <- stripANSI(h.model.View())
 		}
 	case tea.KeyMsg:
-		if msg.String() == "ctrl+g" && h.model.voiceEnabled {
+		if msg.String() == "ctrl+l" && h.model.voiceEnabled {
 			h.resumed <- stripANSI(h.model.View())
 		}
 	case personaSelectionRequestMsg:
@@ -287,8 +287,8 @@ func awaitPauseProof[T any](t *testing.T, ch <-chan T, label string) T {
 }
 
 // TestPersonaPauseResumeTerminalProof runs the owning Bubble Tea control path:
-// pause Ctrl+G, in-chat persona selection through the real Selector, resume
-// Ctrl+G, then typed input after the listening cancellation has joined.
+// pause Ctrl+L, in-chat persona selection through the real Selector, resume
+// Ctrl+L, then typed input after the listening cancellation has joined.
 func TestPersonaPauseResumeTerminalProof(t *testing.T) {
 	root := t.TempDir()
 	profiles := []persona.Profile{pauseProofProfile("samantha", "Samantha"), pauseProofProfile("santa", "Santa")}
@@ -388,7 +388,7 @@ func TestPersonaPauseResumeTerminalProof(t *testing.T) {
 	if got := awaitPauseProof(t, runner.voiceStarts, "initial listening"); got != 1 {
 		t.Fatalf("initial voice call = %d, want 1", got)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	awaitPauseProof(t, runner.voiceEnds, "paused listening cancellation")
 	pausedView := awaitPauseProof(t, h.paused, "paused terminal state")
 	if !strings.Contains(pausedView, "mic off") {
@@ -403,7 +403,7 @@ func TestPersonaPauseResumeTerminalProof(t *testing.T) {
 	if !strings.Contains(selectedView, "Santa") {
 		t.Fatalf("Santa selection was not rendered:\n%s", selectedView)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceStarts, "resumed listening"); got != 2 {
 		t.Fatalf("resumed voice call = %d, want 2", got)
 	}
@@ -411,7 +411,7 @@ func TestPersonaPauseResumeTerminalProof(t *testing.T) {
 	if !strings.Contains(resumedView, "mic on") || !strings.Contains(resumedView, "Santa") {
 		t.Fatalf("resume view missing mic on:\n%s", resumedView)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceEnds, "Santa pause listening cancellation"); got != 2 {
 		t.Fatalf("Santa pause voice call = %d, want 2", got)
 	}
@@ -423,7 +423,7 @@ func TestPersonaPauseResumeTerminalProof(t *testing.T) {
 	if selectionPaused.PersonaID != selectionAfter.PersonaID || selectionPaused.Revision != selectionAfter.Revision || selectionPaused.SessionID != selectionAfter.SessionID || selectionPaused.ConversationEpoch != selectionAfter.ConversationEpoch {
 		t.Fatalf("selection changed during Santa pause: before=%+v after=%+v", selectionAfter, selectionPaused)
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlG})
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if got := awaitPauseProof(t, runner.voiceStarts, "Santa resumed listening"); got != 3 {
 		t.Fatalf("Santa resumed voice call = %d, want 3", got)
 	}

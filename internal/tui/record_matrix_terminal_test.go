@@ -225,7 +225,7 @@ func (m matrixTerminal) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			commands = append(commands, conv.capturePollCmd())
 		}
 		if !m.active && conv.turnState == turnIdle && !conv.voiceEnabled {
-			next, cmd := m.app.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+			next, cmd := m.app.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 			m.app = next.(App)
 			return m, tea.Batch(append(commands, cmd)...)
 		}

@@ -380,7 +380,7 @@ func (m *personasModel) cycleStackModel(delta int) {
 // (custom) typing hint is scoped to the row that owns it, never left behind.
 func (m personasModel) formRowHelp() string {
 	if isAudioRow(m.formRow) {
-		return "Native audio · ←/→ changes choices · type model/origin/voice · ctrl+g checks setup quietly"
+		return "Native audio · ←/→ changes choices · type model/origin/voice · ctrl+l checks setup quietly"
 	}
 	switch m.formRow {
 	case formRowName:

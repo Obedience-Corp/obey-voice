@@ -4,7 +4,7 @@ Persona creation/editing accepts `--audio-mode standard|native`, `--audio-provid
 
 `obey-voice persona check-audio samantha --json` checks the saved native draft without activating capture or changing settings. The same audio flags can check unsaved changes. Quiet chat/speech output goes to a software drain. Conversation/off skips ASR; Standard controls require it. Protocol readiness and general quality qualification are separate fields. Setup does not install models or promise accurate answers. A failed check can be corrected and retried.
 
-The desktop persona form exposes these choices and a cancellable quiet check; field changes, closing/replacing the form and engine loss retire stale checks. Standard audible preview is unavailable while the native form is selected. Native list cards identify experimental mode and disable Standard voice preview. The terminal form includes matching rows; `ctrl+g` runs/cancels setup. Any other form key, leaving the screen or shutdown cancels its check, and stale completion cannot replace current status.
+The desktop persona form exposes these choices and a cancellable quiet check; field changes, closing/replacing the form and engine loss retire stale checks. Standard audible preview is unavailable while the native form is selected. Native list cards identify experimental mode and disable Standard voice preview. The terminal form includes matching rows; `ctrl+l` runs/cancels setup. Any other form key, leaving the screen or shutdown cancels its check, and stale completion cannot replace current status.
 
 Native drafts currently require `--no-activate` when created. Actual native-aware product startup/selector/restart adoption follows separately; these controls do not claim activation acceptance.
 

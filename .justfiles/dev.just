@@ -52,6 +52,14 @@ demo-esc-stop: build
     just _optimize-demo-gif demos/esc-stop.gif
     ls -lh demos/esc-stop.gif
 
+# Ctrl+L stops and starts listening in the real TUI, with a microphone that is a script.
+demo-mic-key: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/mic-key.tape
+    just _optimize-demo-gif demos/mic-key.gif
+
 # Record a meeting from a chat and come back to it, with a scripted recorder.
 demo-meeting-from-chat: build
     #!/usr/bin/env bash

@@ -41,7 +41,7 @@ class Provider(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
         self.begin()
         try:
-            if request.get('options', {}).get('num_predict') == 1:
+            if (request.get('options') or {}).get('num_predict') == 1:
                 self.reply({'message': {'role': 'assistant', 'content': 'Ready.'}, 'done': True})
             elif request.get('stream') is False:
                 # The real /compact path calls ThinkFull and reseeds the summary.

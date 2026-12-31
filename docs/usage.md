@@ -360,7 +360,7 @@ session is saved before the menu opens; choose **Continue** to resume it or
 | `Ctrl+R` | Start or stop Talk recording (`/record talk` / `/record off`). Lab is `/record lab`. Vim mode keeps Ctrl+R as redo. |
 | `Ctrl+Y` | Copy the last assistant reply to the clipboard |
 | `Ctrl+C` (empty composer, after a reply) | Copy the last assistant reply; press again within ~1.5s to quit (`/quit` also exits) |
-| `Ctrl+G` | Pause/resume voice input (capture may stay armed; listening stops) |
+| `Ctrl+L` | Start or stop listening: pause/resume voice input (capture may stay armed). `Ctrl+G`, the older key, still works where no other app takes it |
 | `⌃Space` (macOS) / `Ctrl+Alt+Space` (Windows), any app focused | Talk key: hold to talk and release to send, by default. Rebind it in Settings → Tools. On Linux, bind your own shortcut to `obey-voice talk` — see below |
 | `Ctrl+O` | Mute/unmute spoken responses (also stops current playback) |
 | `Home` / `End` | Jump to the start/end of the focused feed (on Chat, only when the composer is empty) |
@@ -373,7 +373,7 @@ session is saved before the menu opens; choose **Continue** to resume it or
 ### Talk key
 
 The conversation gives you one system-wide way to speak to it from whatever app
-is focused, instead of finding the terminal for `Ctrl+G`. Only the key is held
+is focused, instead of finding the terminal for `Ctrl+L`. Only the key is held
 outside the conversation; the microphone stays where it is, in the pipeline.
 
 | Mode (`talk_hotkey_mode`) | Press | Release |
@@ -390,7 +390,7 @@ turn with the key, a tap that comes after the recogniser sent your words but
 before the reply shows any text, tool call or speech counts as your send tap.
 It stops nothing.
 
-The key never changes the mute. While the mic is paused with `Ctrl+G`, a press
+The key never changes the mute. While the mic is paused with `Ctrl+L`, a press
 is one bounded turn: the mic opens for that press, the release sends, and the
 session is still paused afterwards. When the mic is already listening, the
 press adopts the open turn and the release commits it without waiting for the
@@ -419,7 +419,7 @@ reports the same. Give the TUI another combo (`talk_hotkey: ctrl+alt+space`,
 or Settings → Tools) to use both at once, or move the app's key in its own
 Settings → Hotkey. Raycast and Spotlight also default to a modifier plus
 space; if a press does two things, that is why. When registration itself fails,
-the conversation says so in its header and `Ctrl+G` keeps working.
+the conversation says so in its header and `Ctrl+L` keeps working.
 
 #### Windows
 
@@ -507,7 +507,7 @@ way of picking one such as "switch to Jarvis", addresses the conversation and
 speech that names nobody is dropped.
 
 The talk key always bypasses the gate: pressing it *is* addressing the agent, so
-a held key answers whatever you say, name or no name. `Ctrl+G` mute keeps the
+a held key answers whatever you say, name or no name. `Ctrl+L` mute keeps the
 gate deaf — nothing is listening, so there is nothing to summon — and the agent
 does not listen for its name while it is speaking. Talking over a reply is
 barge-in, which has its own rules.

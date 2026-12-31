@@ -410,7 +410,7 @@
       "allows_empty": false,
       "group": "voice",
       "title": "Talk hotkey",
-      "help": "Lets a system-wide key start and end a spoken turn from any app. macOS and Windows register the combo themselves; elsewhere bind your shortcut tool to `obey-voice talk`. Ctrl+G stays the mute.",
+      "help": "Lets a system-wide key start and end a spoken turn from any app. macOS and Windows register the combo themselves; elsewhere bind your shortcut tool to `obey-voice talk`. Ctrl+L stays the mute.",
       "restart_required": true,
       "restart_verified": false,
       "persona_overridable": false,

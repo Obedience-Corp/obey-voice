@@ -381,7 +381,7 @@ impl VoiceApp {
                 self.action("talk_up", "", false);
             }
             ui.label(
-                RichText::new("Enter sends · Shift+Enter adds a line · Ctrl+G pauses mic")
+                RichText::new("Enter sends · Shift+Enter adds a line · Ctrl+L pauses mic")
                     .small()
                     .color(muted(ui)),
             );

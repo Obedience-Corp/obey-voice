@@ -409,7 +409,7 @@ func (m conversationModel) View() string {
 	// Help goes after the chips so truncation drops help first.
 	footerHelp, compactHelp, minimalHelp := m.footerHelpTiers()
 	if m.typingOnly {
-		silent := strings.NewReplacer("^G mic  ^O audio  ", "", "^G  ^O  ", "")
+		silent := strings.NewReplacer("^L listen  ^O audio  ", "", "^L  ^O  ", "")
 		footerHelp, compactHelp, minimalHelp = silent.Replace(footerHelp), silent.Replace(compactHelp), silent.Replace(minimalHelp)
 	}
 	footerText := footerLeft

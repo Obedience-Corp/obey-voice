@@ -35,7 +35,7 @@ type talkControlClosedMsg struct{ lifetime context.Context }
 // ready. Two paths, and both are optional: the control endpoint any shortcut
 // tool can drive, and — where the OS lets a process claim a key — the native
 // helper. A failure on either reports why in the conversation instead of
-// failing the session: Ctrl+G still works.
+// failing the session: Ctrl+L still works.
 func (a *App) startTalkHotkey() tea.Cmd {
 	// A key held on the computer this runs on is not held by the person, who
 	// is at another one.
@@ -207,7 +207,7 @@ func (m *conversationModel) attachTalkControl(address string, combo talkhotkey.C
 // talkUnavailable records why there is no talk key this session.
 func (m *conversationModel) talkUnavailable(reason string) {
 	m.appendActivity("talk key", "unavailable", 0)
-	m.emit(events.Info{Message: "Talk hotkey unavailable: " + reason + ". Ctrl+G still toggles the mic."})
+	m.emit(events.Info{Message: "Talk hotkey unavailable: " + reason + ". Ctrl+L still toggles the mic."})
 }
 
 // talkHint is the footer fragment for a registered key, empty otherwise.
@@ -239,7 +239,7 @@ func (m *conversationModel) handleTalkHotkey(ev talkhotkey.Event) tea.Cmd {
 		} else {
 			m.setStatus("Talk hotkey failed: "+ev.Detail, true)
 		}
-		m.emit(events.Info{Message: "Talk hotkey " + m.talk.combo.Display() + " unavailable: " + ev.Detail + " Ctrl+G still toggles the mic."})
+		m.emit(events.Info{Message: "Talk hotkey " + m.talk.combo.Display() + " unavailable: " + ev.Detail + " Ctrl+L still toggles the mic."})
 		return nil
 	case talkhotkey.KindDown:
 		return m.applyTalkAction(m.talk.driver.Down())

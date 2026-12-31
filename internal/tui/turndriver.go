@@ -211,7 +211,7 @@ func (m *conversationModel) emit(e events.Event) {
 	}
 }
 
-// toggleInputMuted flips voice-input pause for Ctrl+G. Absolute /mute and
+// toggleInputMuted flips voice-input pause for Ctrl+L. Absolute /mute and
 // /unmute use setInputMuted so repeated commands do not invert state.
 func (m *conversationModel) toggleInputMuted() tea.Cmd {
 	return m.setInputMuted(m.voiceEnabled)

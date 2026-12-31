@@ -32,7 +32,7 @@ and **Remove echo** are on that screen.
   does not listen while it speaks, and says so once. Esc stops a reply
   either way.
 - **The talk key** that works from any app is held on the computer the
-  conversation runs on, so it is off. Ctrl+G in the window works.
+  conversation runs on, so it is off. Ctrl+L in the window works.
 - **Adding a voice** by recording a sample records at the computer the
   conversation runs on, so it is refused.
 

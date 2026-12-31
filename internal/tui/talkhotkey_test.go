@@ -35,11 +35,11 @@ func talkConversation(t *testing.T, runner *fakeTurnRunner, mode talkhotkey.Mode
 	return m, &ends
 }
 
-// mutedIdle pauses voice input with Ctrl+G and drains the cancel that muting
+// mutedIdle pauses voice input with Ctrl+L and drains the cancel that muting
 // an open mic starts, leaving the model muted and idle.
 func mutedIdle(t *testing.T, m conversationModel) conversationModel {
 	t.Helper()
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if m.turnState == turnVoiceCanceling {
 		m, _ = m.Update(voiceTurnDoneMsg{})
 	}
@@ -256,7 +256,7 @@ func TestTalkRegistrationAndConflictAreVisible(t *testing.T) {
 	}
 }
 
-// Without a microphone the key reports the same thing Ctrl+G does.
+// Without a microphone the key reports the same thing Ctrl+L does.
 func TestTalkWithoutMicrophoneIsRefused(t *testing.T) {
 	m := sizedConversation(t, 80, 24)
 	m.startConversation(conversationDeps{runner: &fakeTurnRunner{}, bus: events.NewBus(), voice: false, ctx: t.Context()})

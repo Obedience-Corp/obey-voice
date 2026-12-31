@@ -50,10 +50,10 @@ func TestFooterKeepsChipsAndShortcutsInEveryMode(t *testing.T) {
 		minimal string
 	}
 	modes := map[string]mode{
-		"non-vim": {editing: "enter send  ^J newline", compact: "·  ^G mic", minimal: "^G  ^O  ^T  ^K"},
-		"INSERT":  {vim: true, mode: vimInsert, editing: "esc normal  enter send  ^J newline  tab complete", compact: "esc normal  enter send", minimal: "esc normal  ^G  ^O"},
-		"NORMAL":  {vim: true, mode: vimNormal, editing: "i/a insert  0/$/w/b move", compact: "i/a insert  hjkl move", minimal: "i insert  ^G  ^O"},
-		"VISUAL":  {vim: true, mode: vimVisual, editing: "hjkl move  y yank  d delete  c change", compact: "hjkl move  y yank", minimal: "esc normal  ^G  ^O"},
+		"non-vim": {editing: "enter send  ^J newline", compact: "·  ^L listen", minimal: "^L  ^O  ^T  ^K"},
+		"INSERT":  {vim: true, mode: vimInsert, editing: "esc normal  enter send  ^J newline  tab complete", compact: "esc normal  enter send", minimal: "esc normal  ^L  ^O"},
+		"NORMAL":  {vim: true, mode: vimNormal, editing: "i/a insert  0/$/w/b move", compact: "i/a insert  hjkl move", minimal: "i insert  ^L  ^O"},
+		"VISUAL":  {vim: true, mode: vimVisual, editing: "hjkl move  y yank  d delete  c change", compact: "hjkl move  y yank", minimal: "esc normal  ^L  ^O"},
 	}
 	for name, tc := range modes {
 		t.Run(name, func(t *testing.T) {
@@ -65,12 +65,12 @@ func TestFooterKeepsChipsAndShortcutsInEveryMode(t *testing.T) {
 
 			m, full := at(240)
 			assertFooterChips(t, m, full)
-			for _, want := range []string{tc.editing, "^G mic  ^O audio  ^T switch  ^K think", "wheel/PgUp/PgDn scroll"} {
+			for _, want := range []string{tc.editing, "^L listen  ^O audio  ^T switch  ^K think", "wheel/PgUp/PgDn scroll"} {
 				if !strings.Contains(full, want) {
 					t.Fatalf("full footer lacks %q:\n%q", want, full)
 				}
 			}
-			if strings.Index(full, "think") > strings.Index(full, "^G mic") {
+			if strings.Index(full, "think") > strings.Index(full, "^L listen") {
 				t.Fatalf("help sits before the chips:\n%q", full)
 			}
 			if got := strings.Contains(full, "^R rec"); got == tc.vim {
@@ -122,8 +122,8 @@ func TestFooterTruncatesHelpBeforeChips(t *testing.T) {
 func TestFooterNonVimStringsUnchanged(t *testing.T) {
 	m := newConversation("Samantha")
 	full, compact, minimal := m.footerHelpTiers()
-	if full != "enter send  ^J newline  ^G mic  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll" ||
-		compact != "·  ^G mic  ^O audio  ^T switch  ^K think  ^R rec" || minimal != "^G  ^O  ^T  ^K" {
+	if full != "enter send  ^J newline  ^L listen  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll" ||
+		compact != "·  ^L listen  ^O audio  ^T switch  ^K think  ^R rec" || minimal != "^L  ^O  ^T  ^K" {
 		t.Fatalf("non-vim help changed: %q / %q / %q", full, compact, minimal)
 	}
 }
