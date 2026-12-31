@@ -76,12 +76,14 @@ func (a App) onWindowSize(msg tea.WindowSizeMsg) (App, tea.Cmd) {
 	a.pickBook, _ = a.pickBook.Update(msg)
 	a.library, _ = a.library.Update(msg)
 	a.remote, _ = a.remote.Update(msg)
-	a.host, _ = a.host.Update(msg)
+	if a.screen != screenHost {
+		a.host, _ = a.host.Update(msg)
+	}
 	a.connect, _ = a.connect.Update(msg)
 	a.personas, _ = a.personas.Update(msg)
 	a.cantStart, _ = a.cantStart.Update(msg)
 	// The active screen gets the resize from delegate. A second update here
-	// would record the new size and drop its picture sync.
+	// would record the new size and drop its picture sync. So with the host's.
 	if a.screen != screenWorkers {
 		a.workers, _ = a.workers.Update(msg)
 	}
@@ -99,6 +101,9 @@ func (a App) onSwitchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 	var release tea.Cmd
 	if a.screen == screenWorkers && screen(msg) != screenWorkers {
 		release = a.workers.releaseGraphics()
+	}
+	if a.screen == screenHost && screen(msg) != screenHost {
+		release = a.host.releaseGraphics()
 	}
 	model, cmd := a.switchScreen(msg)
 	return model, tea.Batch(release, cmd)
@@ -274,6 +279,7 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 	case screenHost:
 		a.host = newHostScreen(a.runCtx, a.devices.Host)
 		a.host.clipboard = a.clipboard
+		a.host.adoptGraphics(a.conversation.graphics)
 		a.host.width, a.host.height = a.width, a.height
 		if prev == screenRemote {
 			a.host.at = hostRowPhone

@@ -39,6 +39,8 @@ type hostModel struct {
 	request       *host.Request
 	asked         time.Time // when it was first shown
 	answered      string    // the ID of the last one answered here
+	graphics      *mediaGraphics
+	media         mediaState // the picture of the code to scan
 }
 
 type (
@@ -75,7 +77,7 @@ func newHostScreen(ctx context.Context, control HostControl) hostModel {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	m := hostModel{control: control, at: hostRowOn, open: make(map[string]bool)}
+	m := hostModel{control: control, at: hostRowOn, open: make(map[string]bool), media: mediaState{token: new(int)}}
 	m.ctx, m.stop = context.WithCancel(ctx)
 	m.updates = control.Watch(m.ctx)
 	go control.Attend(m.ctx)
@@ -119,7 +121,16 @@ func (m *hostModel) askCode(fresh bool) tea.Cmd {
 }
 
 func (m hostModel) Update(msg tea.Msg) (hostModel, tea.Cmd) {
+	m, cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.syncScan())
+}
+
+func (m hostModel) update(msg tea.Msg) (hostModel, tea.Cmd) {
 	switch msg := msg.(type) {
+	case mediaPlaced:
+		if msg.token == m.media.token {
+			m.media.placed = msg.placed
+		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case hostUpdateMsg:
@@ -379,18 +390,20 @@ func (m hostModel) codeRows() []setupRow {
 		if m.asking {
 			return append(rows, setupText("Making a code…"))
 		}
-		return append(rows, setupRow{key: hostRowAdd, label: "Show an address and code", hint: "For one device, once."})
+		return append(rows, setupRow{key: hostRowAdd, label: "Show a code to scan or type", hint: "For one device, once."})
 	}
 	fresh := setupRow{key: hostRowCode, label: "New code", hint: "The one shown stops working."}
 	if code.Expired() {
 		return append(rows, setupRow{label: "The code has expired.", mark: warningStyle, indent: 1}, fresh)
 	}
-	return append(rows,
-		setupText("On it, open Obey Voice and choose Connect to another computer."),
+	rows = append(rows,
+		setupText("On a computer, choose Connect to another computer and type these. An Obey Voice app with a camera can scan the QR code instead."),
 		setupRow{label: "Address", value: code.Address, mark: normalStyle, indent: 1},
 		setupRow{label: "Code", value: code.Code, mark: normalStyle, indent: 1},
-		setupText("Works once, until "+strings.ToLower(code.Expires.Local().Format("3:04 PM"))+"."),
-		setupRow{key: hostRowCopy, label: "Copy address and code", hint: "One line, to paste as the address there. In a terminal it is the command to run."},
+		setupText("Works once, until "+strings.ToLower(code.Expires.Local().Format("3:04 PM"))+"."))
+	rows = append(rows, m.scanRows(*code)...)
+	return append(rows,
+		setupRow{key: hostRowCopy, label: "Copy address and code, as one line to paste there"},
 		fresh)
 }
 

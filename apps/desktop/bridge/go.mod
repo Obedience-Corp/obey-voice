@@ -4,6 +4,7 @@ go 1.26.1
 
 require (
 	github.com/Obedience-Corp/obey-voice v0.0.0
+	github.com/charmbracelet/bubbletea v1.3.10
 	golang.org/x/sys v0.47.0
 )
 
@@ -24,7 +25,6 @@ require (
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cenkalti/backoff v2.2.1+incompatible // indirect
 	github.com/charmbracelet/bubbles v1.0.0 // indirect
-	github.com/charmbracelet/bubbletea v1.3.10 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
 	github.com/charmbracelet/fang v1.0.0 // indirect
 	github.com/charmbracelet/huh v1.0.0 // indirect
@@ -101,4 +101,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.58.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
 )

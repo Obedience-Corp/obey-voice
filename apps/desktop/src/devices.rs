@@ -46,6 +46,8 @@ pub struct Code {
     pub address: String,
     pub expires: i64,
     pub command: String,
+    /// The QR code: '1' for a dark square and '0' for a light one, with the margin.
+    pub squares: Vec<String>,
 }
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]

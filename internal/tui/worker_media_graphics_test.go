@@ -325,7 +325,7 @@ func TestGraphicsSharedBoxIsSentOnceAndHeldWhileWanted(t *testing.T) {
 	g, out := testGraphics(2, 4)
 	store := chatmedia.DefaultStore()
 	box := g.box(ref, 96, 24)
-	want := []mediaWant{{box, ref}}
+	want := []mediaWant{{box: box, ref: ref}}
 	placed, _ := g.sync(mediaOwnerConversation, g.nextSync(), want, store)
 	id := placed[box]
 	again, _ := g.sync(mediaOwnerWorkers, g.nextSync(), want, store)
@@ -372,7 +372,7 @@ func TestGraphicsOrderingIsPerOwner(t *testing.T) {
 	store := chatmedia.DefaultStore()
 	box := g.box(ref, 96, 24)
 	older, workerSeq, newer := g.nextSync(), g.nextSync(), g.nextSync()
-	placed, ok := g.sync(mediaOwnerConversation, newer, []mediaWant{{box, ref}}, store)
+	placed, ok := g.sync(mediaOwnerConversation, newer, []mediaWant{{box: box, ref: ref}}, store)
 	if !ok || placed[box] == 0 {
 		t.Fatal("newer request was not applied")
 	}
@@ -380,7 +380,7 @@ func TestGraphicsOrderingIsPerOwner(t *testing.T) {
 		t.Fatal("an older request for the same owner undid a newer one")
 	}
 	small := g.box(ref, 20, 10)
-	got, ok := g.sync(mediaOwnerWorkers, workerSeq, []mediaWant{{small, ref}}, store)
+	got, ok := g.sync(mediaOwnerWorkers, workerSeq, []mediaWant{{box: small, ref: ref}}, store)
 	if !ok || got[small] == 0 || g.sent[box] != placed[box] || deleted(out.String(), placed[box]) {
 		t.Fatalf("another owner's request was dropped or disturbed the first: %v", got)
 	}

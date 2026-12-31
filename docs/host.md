@@ -45,8 +45,11 @@ use the local network: choose **Allow** (later: **System Settings**, **Privacy &
 Security**, **Local Network**). Until then the host's screen says that devices
 cannot find it, and it is found within half a minute of being allowed. An address
 and code work meanwhile.
-There is always the other way: **Use an address and code instead** on the first
-computer shows both, with **Copy address and code** for one line to paste.
+There is always the other way: **Use a code to scan or type instead** on the first
+computer shows a QR code, for an Obey Voice app with a camera, and under it the
+same address and code to type, with **Copy address and code** for one line to
+paste. The QR code is drawn as a picture in a terminal that shows pictures, and
+with block characters in any other.
 **Not listed? Use an address and code** on the other takes them. A device added
 with a code then has to be allowed.
 

@@ -33,7 +33,7 @@ func TestHostScreenSaysWhatToDoBeforeAnyCode(t *testing.T) {
 	m, f := hostScreen(t)
 	m = told(m, nearby())
 	f.want(t)
-	wantText(t, m.View(), "choose Connect to another computer", "It runs in the background. Closing this app does not stop it.", "Use an address and code instead")
+	wantText(t, m.View(), "choose Connect to another computer", "It runs in the background. Closing this app does not stop it.", "Use a code to scan or type instead")
 	if strings.Contains(m.View(), "Copy address") {
 		t.Error("a code is shown")
 	}
@@ -48,7 +48,7 @@ func TestHostScreenSaysWhyDevicesDoNotFindIt(t *testing.T) {
 	s := on()
 	s.NearbyProblem = hostctl.UnheardNote("darwin")
 	m = told(m, s)
-	wantText(t, m.View(), "Devices cannot find this computer yet", "Local Network", "Show an address and code")
+	wantText(t, m.View(), "Devices cannot find this computer yet", "Local Network", "Show a code to scan or type")
 	if strings.Contains(m.View(), "by itself") {
 		t.Error("it still says that devices find it")
 	}

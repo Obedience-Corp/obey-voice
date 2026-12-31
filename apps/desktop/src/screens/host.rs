@@ -176,7 +176,7 @@ impl VoiceApp {
 
     pub(super) fn host_code_shown(&mut self, ui: &mut egui::Ui, status: &HostStatus) {
         if !self.hosting.adding {
-            if ui.button("Show an address and code").clicked() {
+            if ui.button("Show a code to scan or type").clicked() {
                 self.host_code(false);
             }
             return;
@@ -194,7 +194,16 @@ impl VoiceApp {
         let left = code.expires - now();
         say(
             ui,
-            "On the other computer, open Obey Voice, choose Connect to another computer, then Not listed? Use an address and code, and enter:",
+            "An Obey Voice app with a camera can scan this one: choose Scan a code there.",
+        );
+        if left > 0 {
+            ui.add_space(6.);
+            super::adding::squares(ui, &code.squares);
+            ui.add_space(6.);
+        }
+        say(
+            ui,
+            "On a computer, choose Connect to another computer, then Not listed? Use an address and code, and enter:",
         );
         for (name, value) in [("Address", &code.address), ("Code", &code.code)] {
             ui.horizontal_wrapped(|ui| {
