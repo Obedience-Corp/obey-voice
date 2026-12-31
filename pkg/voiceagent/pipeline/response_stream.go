@@ -456,7 +456,12 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 			return
 		}
 
-		if interrupted || speechCtx.Err() != nil || p.OutputMuted() || p.Player == nil || !p.ttsReady() {
+		if interrupted || speechCtx.Err() != nil || p.OutputMuted() || p.Player == nil || !p.ttsReady() || metrics.late != nil {
+			// Once a sentence came too early for the voice, the rest of the
+			// reply waits with it, so it is spoken in order.
+			if !interrupted && speechCtx.Err() == nil && metrics.delivery == nil && (metrics.late != nil || p.voiceLate(ctx)) {
+				metrics.late = append(metrics.late, voiceText)
+			}
 			if metrics.delivery != nil && strings.TrimSpace(text) != "" {
 				metrics.delivery.skipped = true
 			}

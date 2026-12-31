@@ -118,6 +118,9 @@ func (p *Pipeline) speakStandalone(ctx context.Context, turn *turnConductor, met
 	}
 	primary, _ := p.responseTTS(ctx)
 	if sentence == "" || !p.canSpeak(primary) {
+		if turn != nil && metrics != nil && p.voiceLate(ctx) {
+			p.speakWhenLoaded(ctx, metrics, sentence)
+		}
 		return nil
 	}
 	var speech speechPriority

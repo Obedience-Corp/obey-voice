@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audiocpp"
 )
@@ -13,6 +14,11 @@ const Drama3ProviderName = "drama-3"
 
 // Drama3VoicesSubdir is where registered Drama 3 voices live under models_dir.
 const Drama3VoicesSubdir = "drama-3-voices"
+
+// Drama3Keep is how long Drama 3 stays loaded after a conversation.
+func Drama3Keep(cfg *Config) time.Duration {
+	return time.Duration(max(0, cfg.Drama3KeepMinutes)) * time.Minute
+}
 
 // Drama3VoicesDir is the registered-voice store under modelsDir.
 func Drama3VoicesDir(modelsDir string) string { return filepath.Join(modelsDir, Drama3VoicesSubdir) }

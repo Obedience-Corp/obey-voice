@@ -57,7 +57,16 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		os.Exit(3)
 	}
-	http.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "{}") })
+	loaded := time.Now()
+	if os.Getenv("FAKE_AUDIOCPP") == "slow" {
+		loaded = loaded.Add(time.Second)
+	}
+	http.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+		if time.Now().Before(loaded) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		fmt.Fprint(w, "{}")
+	})
 	http.HandleFunc("/die", func(http.ResponseWriter, *http.Request) {
 		fmt.Fprintln(os.Stderr, "ggml_metal: out of memory")
 		os.Exit(1)
@@ -66,7 +75,7 @@ func TestMain(m *testing.M) {
 }
 
 func join(ctx context.Context, o Options) (*Server, error) {
-	return Join(ctx, o.Binary, o.Model, func(context.Context) (Options, error) { return o, nil })
+	return Join(ctx, o.Binary, o.Model, 0, func(context.Context) (Options, error) { return o, nil })
 }
 
 func gone(t *testing.T, dir string) {
@@ -237,7 +246,7 @@ func another(t *testing.T, o Options) (dir string, kill func()) {
 func TestProcessesShareOneEngineUntilTheLastLeaves(t *testing.T) {
 	o := fake(t, "serve")
 	dir, kill := another(t, o)
-	s, err := Join(t.Context(), o.Binary, o.Model, func(context.Context) (Options, error) {
+	s, err := Join(t.Context(), o.Binary, o.Model, 0, func(context.Context) (Options, error) {
 		return Options{}, errors.New("a second engine was started")
 	})
 	if err != nil {
@@ -263,13 +272,53 @@ func TestProcessesShareOneEngineUntilTheLastLeaves(t *testing.T) {
 	}
 }
 
+func TestAKeptEngineWaitsForTheNextUser(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode string
+		leave      time.Duration // how long the first user stays
+	}{{"after a conversation", "serve", time.Minute}, {"while it loads", "slow", 300 * time.Millisecond}} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := fake(t, tc.mode)
+			start := func(ctx context.Context, keep time.Duration) (*Server, bool, error) {
+				started := false
+				s, err := Join(ctx, o.Binary, o.Model, keep, func(context.Context) (Options, error) {
+					started = true
+					return o, nil
+				})
+				return s, started, err
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), tc.leave)
+			defer cancel()
+			first, _, err := start(ctx, 3*time.Second)
+			if err == nil {
+				first.Close()
+			} else if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal(err)
+			}
+			time.Sleep(200 * time.Millisecond)
+			next, started, err := start(t.Context(), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if started || !next.healthy(t.Context()) {
+				t.Errorf("started another engine: %v", started)
+			}
+			next.Close()
+			if time.Sleep(200 * time.Millisecond); ended(filepath.Join(next.dir, usersFile)) {
+				t.Error("the engine left before its time")
+			}
+			gone(t, next.dir)
+		})
+	}
+}
+
 func TestStartingTogetherLoadsOneEngine(t *testing.T) {
 	o := fake(t, "serve")
 	var started atomic.Int32
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			s, err := Join(t.Context(), o.Binary, o.Model, func(context.Context) (Options, error) {
+			s, err := Join(t.Context(), o.Binary, o.Model, 0, func(context.Context) (Options, error) {
 				started.Add(1)
 				return o, nil
 			})

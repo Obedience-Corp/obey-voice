@@ -16,8 +16,12 @@ func (p *Pipeline) BackgroundCaptureReady() bool {
 	if p.WorkCoordinator() == nil || !p.HasCaptureProvider() || p.externalCompletionCapture != nil {
 		return true
 	}
+	late := p.LateReplyWaiting()
 	p.captureMu.Lock()
 	defer p.captureMu.Unlock()
+	if late && p.captureSession == nil {
+		return true
+	}
 	return p.captureYielded && p.captureToken.Permit.Valid()
 }
 

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audio"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/audiocpp"
@@ -28,6 +29,7 @@ const maxResponseBytes = 512 << 20
 type Provider struct {
 	modelsDir string
 	voice     string
+	keep      time.Duration // how long the engine outlasts the conversation
 	seed      int64
 	base      string
 	client    *http.Client
@@ -50,7 +52,7 @@ type Provider struct {
 // The voice comes first so a wrong name is reported before 25 GB are read. ctx
 // bounds startup.
 func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func(), error) {
-	p, err := join(ctx, cfg)
+	p, err := join(ctx, cfg, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -58,12 +60,12 @@ func New(ctx context.Context, cfg *config.Config, seed int64) (*Provider, func()
 	return p, p.close, nil
 }
 
-func join(ctx context.Context, cfg *config.Config) (*Provider, error) {
+func join(ctx context.Context, cfg *config.Config, keep time.Duration) (*Provider, error) {
 	modelsDir, voice, err := configuredVoice(cfg)
 	if err != nil {
 		return nil, err
 	}
-	p := &Provider{modelsDir: modelsDir, voice: voice}
+	p := &Provider{modelsDir: modelsDir, voice: voice, keep: keep}
 	if err := p.connect(ctx); err != nil {
 		return nil, err
 	}
@@ -71,7 +73,7 @@ func join(ctx context.Context, cfg *config.Config) (*Provider, error) {
 }
 
 func (p *Provider) connect(ctx context.Context) error {
-	server, err := audiocpp.JoinDrama3(ctx, p.modelsDir)
+	server, err := audiocpp.JoinDrama3(ctx, p.modelsDir, p.keep)
 	if err != nil {
 		return fail(tts.ProviderErrorUnavailable, err)
 	}

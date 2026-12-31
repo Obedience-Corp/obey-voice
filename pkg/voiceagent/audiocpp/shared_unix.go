@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -40,8 +42,9 @@ type current struct {
 
 // Join connects to the engine already running this model for any Obey Voice
 // process, or starts it. options is only called to start one: a loaded engine
-// has already taken the memory it checks for.
-func Join(ctx context.Context, binary, model string, options func(context.Context) (Options, error)) (*Server, error) {
+// has already taken the memory it checks for. keep is how long the engine stays
+// loaded after Close, so that the next user does not wait for it again.
+func Join(ctx context.Context, binary, model string, keep time.Duration, options func(context.Context) (Options, error)) (*Server, error) {
 	state, err := stateDir(binary, model)
 	if err != nil {
 		return nil, fmt.Errorf("start audio.cpp: %w", err)
@@ -51,7 +54,7 @@ func Join(ctx context.Context, binary, model string, options func(context.Contex
 		return nil, fmt.Errorf("start audio.cpp: %w", err)
 	}
 	defer unlock()
-	if s := joinRunning(ctx, state); s != nil {
+	if s := joinRunning(ctx, state, keep); s != nil {
 		return s, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -61,7 +64,7 @@ func Join(ctx context.Context, binary, model string, options func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	s, err := launch(ctx, o)
+	s, err := launch(o)
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +77,14 @@ func Join(ctx context.Context, binary, model string, options func(context.Contex
 		s.Close()
 		return nil, fmt.Errorf("start audio.cpp: %w", err)
 	}
+	s.keep = keep
+	if err := s.awaitReady(ctx); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
-func joinRunning(ctx context.Context, state string) *Server {
+func joinRunning(ctx context.Context, state string, keep time.Duration) *Server {
 	raw, err := os.ReadFile(filepath.Join(state, "current"))
 	if err != nil {
 		return nil
@@ -91,10 +98,13 @@ func joinRunning(ctx context.Context, state string) *Server {
 	if err == nil {
 		if admitted(ctx, users, c.Dir) {
 			s := newServer(c.Dir, users)
-			s.state, s.Offloaded = state, c.Offloaded
-			return s
+			s.state, s.keep, s.Offloaded = state, keep, c.Offloaded
+			if s.awaitReady(ctx) == nil {
+				return s
+			}
+		} else {
+			users.Close()
 		}
-		users.Close()
 	}
 	// Let a stopping engine give its memory back before another one loads.
 	for deadline := time.Now().Add(10 * time.Second); ctx.Err() == nil && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
@@ -130,6 +140,17 @@ func openUsers(fifo string) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(fd), fifo), nil
+}
+
+// hold keeps users open for a while in a process of its own, so that it
+// outlives this one and the terminal it runs in.
+func hold(users *os.File, keep time.Duration) {
+	cmd := exec.Command("sleep", strconv.FormatFloat(keep.Seconds(), 'f', -1, 64))
+	cmd.Dir, cmd.Stdout = "/", users
+	cmd.SysProcAttr = &unix.SysProcAttr{Setsid: true}
+	if cmd.Start() == nil {
+		go func() { _ = cmd.Wait() }()
+	}
 }
 
 // ended reports whether the engine behind fifo is gone: opening a FIFO nobody

@@ -68,6 +68,11 @@ func voiceKeys() []KeySpec {
 			PersonaOverridable: true,
 		},
 		{
+			Key: "drama3_keep_minutes", Type: TypeInt, Default: 5, Unit: "minutes", Min: num(0),
+			Group: GroupVoice, Title: "Keep Drama 3 loaded",
+			Help: "How long Drama 3 stays in memory after a conversation, so the next one can speak at once. It holds about 25 GB meanwhile. 0 frees it as soon as the conversation ends.",
+		},
+		{
 			Key: "openai_speech_url", Type: TypeString, Default: DefaultOpenAISpeechURL,
 			Group: GroupVoice, Title: "Speech API address",
 			Help: "The OpenAI-compatible /v1 base the openai-speech engine talks to. Ollama serving Phonon is http://localhost:11434/v1.",

@@ -27,12 +27,12 @@ func OpenChat(cfg *config.Config) (*Provider, func(), error) {
 	if missing := config.Drama3Missing(modelsDir); missing != "" {
 		return nil, nil, fail(tts.ProviderErrorUnavailable, fmt.Errorf("the Drama 3 %s is not installed: run `obey-voice models ensure --drama-3`", missing))
 	}
-	p := &Provider{modelsDir: modelsDir, voice: voice, live: true, yields: chatModelIsHere(cfg)}
+	p := &Provider{modelsDir: modelsDir, voice: voice, keep: config.Drama3Keep(cfg), live: true, yields: chatModelIsHere(cfg)}
 	return p, p.loadBehind(p.connect), nil
 }
 
 // loadBehind runs connect in the background. The function it returns ends the
-// provider, stopping the load if it is still going.
+// provider, and the wait for a load still going.
 func (p *Provider) loadBehind(connect func(context.Context) error) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.load = &load{since: time.Now(), over: make(chan struct{})}

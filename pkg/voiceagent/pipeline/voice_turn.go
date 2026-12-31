@@ -148,6 +148,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 	}
 	if !isContinuation {
 		p.discardInputRetry()
+		p.dropLateReplies()
 		p.emitResponse(metrics, events.UserInput{Text: text, Speaker: speakerID, Utterance: metrics.input.Clone()})
 	}
 	original := text
@@ -392,6 +393,9 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		p.OnTurn()
 	}
 	p.startRequestedMeeting(metrics, interrupted || ctx.Err() != nil)
+	if !interrupted && !metrics.speechStopped() {
+		p.speakWhenLoaded(ctx, metrics, speakableFromResponse(strings.Join(metrics.late, " "), responseMentionName(ctx)))
+	}
 	metrics.captionEligible = !interrupted && !metrics.degraded && ctx.Err() == nil
 
 	return original, nil
@@ -430,10 +434,18 @@ func (p *Pipeline) transcribeTurn(ctx context.Context, metrics *turnMetrics, tur
 		p.finishCaptureSession(session, generation, yielded)
 	}()
 
+	voiceLoaded, stopWatching := p.watchLateReply()
+	defer stopWatching()
+	hearing := false
 	for {
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
+		case <-voiceLoaded:
+			// Nobody is talking, so the answer that waited for its voice goes first.
+			if !hearing && p.LateReplyWaiting() && !p.HasCapturedInput() {
+				return "", nil
+			}
 		case event, ok := <-session.Events():
 			if !ok {
 				return "", nil
@@ -454,6 +466,7 @@ func (p *Pipeline) transcribeTurn(ctx context.Context, metrics *turnMetrics, tur
 			te := stt.ToTyped(event)
 			switch te.Kind {
 			case stt.KindPhase:
+				hearing = te.Phase == "hearing" || te.Phase == "transcribing"
 				if p.Native != nil && te.Phase == "hearing" {
 					if err := p.prepareNativeForeground(ctx); err != nil {
 						return "", err

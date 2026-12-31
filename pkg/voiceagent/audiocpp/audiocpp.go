@@ -49,7 +49,7 @@ exec 3<&-
 wait "$server"
 code=$?
 kill "$watcher" 2>/dev/null
-rm -f s users in.*
+rm -f s users ready in.*
 rmdir "$PWD" 2>/dev/null
 exit "$code"`
 
@@ -139,10 +139,10 @@ func drama3Placement(d Device) ([]string, error) {
 }
 
 // JoinDrama3 connects to the Drama 3 engine every Obey Voice process shares,
-// starting it for the first one.
-func JoinDrama3(ctx context.Context, modelsDir string) (*Server, error) {
+// starting it for the first one. keep is how long it stays loaded after Close.
+func JoinDrama3(ctx context.Context, modelsDir string, keep time.Duration) (*Server, error) {
 	binary, model := drama3Paths(modelsDir)
-	return Join(ctx, binary, model, func(ctx context.Context) (Options, error) {
+	return Join(ctx, binary, model, keep, func(ctx context.Context) (Options, error) {
 		return Drama3Options(ctx, modelsDir)
 	})
 }
@@ -160,6 +160,7 @@ type Server struct {
 	Offloaded bool
 
 	dir, state string
+	keep       time.Duration
 	users      *os.File // holding it keeps the engine alive
 	left       chan struct{}
 	leave      func()
@@ -175,6 +176,13 @@ func newServer(dir string, users *os.File) *Server {
 	s.leave = sync.OnceFunc(func() {
 		close(s.left)
 		s.Client.CloseIdleConnections()
+		select {
+		case <-s.done:
+		default:
+			if s.keep > 0 {
+				hold(s.users, s.keep)
+			}
+		}
 		s.users.Close()
 	})
 	s.Client = &http.Client{Transport: &http.Transport{
@@ -199,10 +207,8 @@ func newServer(dir string, users *os.File) *Server {
 	return s
 }
 
-// launch starts the server and waits until the model is loaded. There is no
-// time limit: loading 25 GB from a slow disk is slow, not stuck. ctx cancels
-// the wait.
-func launch(ctx context.Context, o Options) (*Server, error) {
+// launch starts the server, which then loads the model.
+func launch(o Options) (*Server, error) {
 	dir, err := socketDir()
 	if err != nil {
 		return nil, err
@@ -247,19 +253,35 @@ func launch(ctx context.Context, o Options) (*Server, error) {
 
 	s := newServer(dir, users)
 	s.Offloaded = o.Offloaded
+	return s, nil
+}
+
+// awaitReady waits until the model is loaded, and leaves the engine if that
+// does not happen. There is no time limit: loading 25 GB from a slow disk is
+// slow, not stuck. The first to see it loaded leaves a file saying so, because
+// an engine that is speaking may be slow to answer.
+func (s *Server) awaitReady(ctx context.Context) error {
+	ready := filepath.Join(s.dir, "ready")
+	if _, err := os.Stat(ready); err == nil {
+		return nil
+	}
 	for !s.healthy(ctx) {
 		select {
 		case <-ctx.Done():
 			s.Close()
-			return nil, fmt.Errorf("start audio.cpp: %w", ctx.Err())
+			return fmt.Errorf("start audio.cpp: %w", ctx.Err())
 		case <-s.done:
 			err := s.exitError()
 			s.Close()
-			return nil, err
+			return err
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	return s, nil
+	if err := os.WriteFile(ready, nil, 0o600); err != nil {
+		s.Close()
+		return fmt.Errorf("start audio.cpp: %w", err)
+	}
+	return nil
 }
 
 func (s *Server) healthy(ctx context.Context) bool {
@@ -316,7 +338,8 @@ func (s *Server) logTail() string {
 	return strings.TrimSpace(string(raw))
 }
 
-// Close leaves the engine. The last user out ends it and frees its memory.
+// Close leaves the engine, even while it loads. Once the last user is out and
+// the time it was asked to stay is over, it ends and frees its memory.
 func (s *Server) Close() {
 	s.leave()
 	select {

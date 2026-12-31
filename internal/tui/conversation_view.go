@@ -306,7 +306,7 @@ func (m conversationModel) View() string {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
 	if since, ok := m.voiceLoading(); ok {
-		left += "  " + statusStyle.Render("loading the voice "+formatElapsed(time.Since(since))+" · replies are text")
+		left += "  " + statusStyle.Render("loading the voice "+formatElapsed(time.Since(since))+" · it speaks when ready")
 	} else if badge := ttsBadgeLabel(m.cfg); badge != "" && !m.typingOnly {
 		left += "  " + chipMutedStyle.Render(badge)
 	}
