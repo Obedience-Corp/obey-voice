@@ -29,6 +29,8 @@ type hostStatus struct {
 type hostCode struct {
 	hostctl.Code
 	Expires int64 `json:"expires"`
+	// Squares is the QR code: see hostctl.Code.Squares.
+	Squares []string `json:"squares"`
 }
 
 type hostDevice struct {
@@ -43,7 +45,7 @@ func viewHost(u hostctl.Update) hostStatus {
 		s.Error = u.Err.Error()
 	}
 	if c := u.Status.Code; c != nil {
-		s.Code = &hostCode{*c, c.Expires.Unix()}
+		s.Code = &hostCode{*c, c.Expires.Unix(), c.Squares()}
 	}
 	for _, d := range u.Status.Devices {
 		s.Devices = append(s.Devices, hostDevice{d, d.Paired.Unix(), d.LastSeen.Unix()})

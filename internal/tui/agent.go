@@ -375,6 +375,7 @@ func (m *desktopModel) windowPictures(window AttachMsg) {
 	m.app.conversation.adoptGraphics(graphics)
 	m.app.workers.media.placed = nil
 	m.app.workers.adoptGraphics(graphics)
+	m.app.host.adoptGraphics(graphics)
 }
 
 // writerFunc sends what is written to a window. A copy: the caller's buffer

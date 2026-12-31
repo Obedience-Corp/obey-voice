@@ -28,6 +28,35 @@ fn large(ui: &mut egui::Ui, digits: &str) {
     ui.add_space(6.);
 }
 
+/// Black on white in any theme, which is what a camera reads.
+pub(super) fn squares(ui: &mut egui::Ui, rows: &[String]) {
+    let Some(across) = rows.first().map(String::len).filter(|n| *n > 0) else {
+        return;
+    };
+    // Whole pixels, so that no line shows between two squares.
+    let scale = ui.ctx().pixels_per_point();
+    let side = (6. * scale).round() / scale;
+    let size = side * egui::vec2(across as f32, rows.len() as f32);
+    let (rect, answer) = ui.allocate_exact_size(size, egui::Sense::hover());
+    answer.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "QR code with the address and code")
+    });
+    let paint = ui.painter();
+    let corner = (rect.min * scale).round() / scale;
+    paint.rect_filled(
+        egui::Rect::from_min_size(corner, size),
+        0.,
+        egui::Color32::WHITE,
+    );
+    for (y, row) in rows.iter().enumerate() {
+        for (x, _) in row.bytes().enumerate().filter(|(_, b)| *b == b'1') {
+            let at = corner + side * egui::vec2(x as f32, y as f32);
+            let square = egui::Rect::from_min_size(at, egui::Vec2::splat(side));
+            paint.rect_filled(square, 0., egui::Color32::BLACK);
+        }
+    }
+}
+
 impl VoiceApp {
     pub(super) fn host_request(&mut self, ui: &mut egui::Ui, request: &Request) {
         ui.label(
@@ -81,7 +110,7 @@ impl VoiceApp {
             ui.separator();
             self.host_code_shown(ui, status);
         } else if ui
-            .button("Use an address and code instead")
+            .button("Use a code to scan or type instead")
             .on_hover_text(
                 "For a device on another network, or one that does not find this computer.",
             )

@@ -77,5 +77,5 @@ func (m hostModel) addRows() []setupRow {
 	if m.byCode {
 		return append(rows, m.codeRows()...)
 	}
-	return append(rows, setupRow{key: hostRowByCode, label: "Use an address and code instead", hint: "For a device on another network, or one that does not find this computer."})
+	return append(rows, setupRow{key: hostRowByCode, label: "Use a code to scan or type instead", hint: "For a device on another network, or one that does not find this computer."})
 }

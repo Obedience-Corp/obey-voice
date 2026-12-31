@@ -46,6 +46,7 @@ type mediaOwner int
 const (
 	mediaOwnerConversation mediaOwner = iota
 	mediaOwnerWorkers
+	mediaOwnerHost
 	mediaOwners
 )
 
@@ -58,6 +59,8 @@ type mediaBox struct {
 type mediaWant struct {
 	box mediaBox
 	ref chatmedia.Ref
+	// img is a picture that is in no file, drawn for the box already.
+	img image.Image
 }
 
 // mediaPlacement is a picture and the cells it is drawn in.
@@ -174,14 +177,18 @@ func (g *mediaGraphics) sync(owner mediaOwner, seq uint64, want []mediaWant, sto
 		// Zero records a failure, so the image stays on half-blocks instead
 		// of being decoded again on every event.
 		g.sent[w.box] = 0
-		img, err := loadStill(store, w.ref)
-		if err != nil {
-			continue
+		img := w.img
+		if img == nil {
+			still, err := loadStill(store, w.ref)
+			if err != nil {
+				continue
+			}
+			img = chatmedia.Thumbnail(still, w.box.cols*cw, w.box.rows*ch)
 		}
 		id := g.next
 		g.next = g.next%(1<<24-1) + 1
 		var one bytes.Buffer
-		err = kitty.EncodeGraphics(&one, chatmedia.Thumbnail(img, w.box.cols*cw, w.box.rows*ch), &kitty.Options{
+		err := kitty.EncodeGraphics(&one, img, &kitty.Options{
 			Action: kitty.TransmitAndPut, Transmission: kitty.Direct, Format: kitty.PNG, Chunk: true, Quite: 2,
 			ID: id, VirtualPlacement: true, Columns: w.box.cols, Rows: w.box.rows,
 		})
@@ -347,8 +354,12 @@ func (g *mediaGraphics) syncCommand(owner mediaOwner, media *mediaState, places 
 			continue
 		}
 		seen[box] = true
-		want = append(want, mediaWant{box, p.ref})
+		want = append(want, mediaWant{box: box, ref: p.ref})
 	}
+	return g.syncWants(owner, media, want)
+}
+
+func (g *mediaGraphics) syncWants(owner mediaOwner, media *mediaState, want []mediaWant) tea.Cmd {
 	keys := make([]string, 0, len(want))
 	for _, w := range want {
 		keys = append(keys, fmt.Sprintf("%s/%d/%d", w.box.id, w.box.cols, w.box.rows))

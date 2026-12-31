@@ -22,7 +22,7 @@ fn a_request_comes_first_and_is_not_answered_by_accident() {
     let text = shown(&mut b);
     for part in [
         "choose Connect to another computer. It finds Studio by itself",
-        "Use an address and code instead",
+        "Use a code to scan or type instead",
         "It runs in the background. Closing this app does not stop it.",
         "Disconnect\n",
         "Stop allowing\n",
