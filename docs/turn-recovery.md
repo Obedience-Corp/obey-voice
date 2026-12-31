@@ -171,6 +171,21 @@ fallback that allowed interruptions without a fresh speaker match. These records
 contain no audio, transcript, model output or tool output.
 They describe the detector's evidence, not a verified acoustic source.
 
+The voice match cannot tell you from a persona that sounds like you. So with
+`enrolled_only`, once a voice interruption passes that match, the newest 4 s of
+microphone audio heard since the reply began is recognized and compared with
+the words the reply has spoken. If they are the reply's own words, it keeps
+talking and the check repeats while speech continues, at most every 0.4 s. Two
+new words together stop it at once; a single new word must be heard in two
+checks, since one misheard word is common. This works from the words alone, so
+it covers any persona voice, including ones added later. It needs a recognizer
+that can decode a finite span (Parakeet, Whisper and transcribe.cpp; not
+`sherpa` streaming); without one, or if recognition fails or takes over 1.5 s,
+the voice match decides alone. One short word spoken over a loud reply may not
+be recognized: repeat it, or use the talk key. `barge_in_decision` records
+`word_gate` (`new_words`, `timeout` or `error`), and `barge_in_echo_held` counts
+the checks that kept a reply talking. `anyone` is not checked this way.
+
 A voice transcript may start with the persona's own words: the persona's
 sentences that played in the last 60 s are compared with it, without case or
 punctuation, with number words up to twenty and the tens matched to digits
@@ -181,8 +196,8 @@ word for word in that speech (one misheard word between matches is allowed).
 
 - When echo audio can be in the buffer (after a voice interruption, near-miss
   pause speech, or speech that stopped a handoff), the echo is removed. Two or
-  more words after it are admitted as your words; otherwise the transcript is
-  dropped.
+  more words after it are admitted as your words, or one when the word check
+  above confirmed the interruption; otherwise the transcript is dropped.
 - On an ordinary listen after the reply finished, a read-back such as "delete
   the feature branch" is admitted. The transcript is dropped only when it is
   entirely echo, has at least eight matched words, and covers at least two

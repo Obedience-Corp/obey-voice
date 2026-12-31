@@ -193,6 +193,7 @@ func (p *Pipeline) awaitHandoff(ctx context.Context, state *completionState, vis
 		cancelWatch = cancel
 		ctrl.armDelay = 0
 		ctrl.tailGuard = 0
+		ctrl.words = nil // no reply is playing
 		var armAt atomic.Int64
 		now := time.Now()
 		armAt.Store(now.UnixNano() - int64(time.Nanosecond))

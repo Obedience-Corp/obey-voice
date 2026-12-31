@@ -129,7 +129,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 				select {
 				case req := <-bargeIn:
 					req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
-					p.markEchoRisk(echoRiskBargeIn)
+					p.markEchoRisk(req.echoRisk())
 					traceInterrupt(req, metrics.response)
 					if captureOwner != nil {
 						captureOwner.retain = true
@@ -156,7 +156,7 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		metrics.interrupted = true
 		req.Diagnostic.KeptMS = p.retainInterruptedCapture(req, metrics.sincePlaybackStart(req.At), captureOwner != nil).Milliseconds()
 		metrics.markBargeIn(req.At)
-		p.markEchoRisk(echoRiskBargeIn)
+		p.markEchoRisk(req.echoRisk())
 		turn.to(TurnInterrupted)
 		if metrics.delivery != nil {
 			if c := p.WorkCoordinator(); c != nil {

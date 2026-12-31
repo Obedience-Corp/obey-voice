@@ -25,6 +25,9 @@ type interruptDiagnostic struct {
 	// in ms after the reply's playback started (negative: before it). Only
 	// set when a verdict was consulted (enrolled_only).
 	VerdictWindowMS *int64 `json:"verdict_window_after_playback_ms,omitempty"`
+	// WordGate is how the reply's own words settled it: new_words, or
+	// timeout/error when recognition could not. Empty when not consulted.
+	WordGate string `json:"word_gate,omitempty"`
 }
 
 // speakerGate is one speaker-policy decision. windowStart and windowMS
