@@ -278,6 +278,7 @@ func (p *Pipeline) runTurnOnce(ctx context.Context) (string, error) {
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		RecordMeeting:     !nativeConversation && !isContinuation && admission.Discussion == nil && p.recordsMeetings(),
+		AudioPlayer:       p.turnAudio(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
 		Todos:             p.turnTodos(metrics, !nativeConversation && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),

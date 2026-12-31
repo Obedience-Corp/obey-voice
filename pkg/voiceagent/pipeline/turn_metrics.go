@@ -79,6 +79,8 @@ type turnMetrics struct {
 	controlTurn   *controlTurn
 	jobControl    *brain.JobControl
 	recordMeeting *brain.RecordMeeting
+	// audioFiles are what the turn's play_audio calls asked to play.
+	audioFiles audioQueue
 	// controlSpoken marks a job control's preamble already spoken as it
 	// streamed.
 	controlSpoken bool

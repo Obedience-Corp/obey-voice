@@ -85,6 +85,8 @@ type toolSession struct {
 	// recordMeeting offers record_meeting. The stream loop handles a call
 	// made alone; one made with others is only answered here.
 	recordMeeting bool
+	// audio runs play_audio; nil where the tool is not offered.
+	audio AudioPlayer
 	// custom is the tools a product or a user added; nil where none are
 	// offered.
 	custom *CustomTools
@@ -286,6 +288,10 @@ func (s *toolSession) execute(ctx context.Context, workDir string, call api.Tool
 			return "error: this device cannot record a meeting now"
 		}
 		return recordMeetingLater
+	case playAudioToolName:
+		text, end := s.runPlayAudio(ctx, workDir, toolCallArg(call, "path"))
+		observed = end.outcome(call, text)
+		return text
 	case todoToolName:
 		if s.todos == nil {
 			observed = failedToolOutcome(started.Summary, "todo is not available in this turn")

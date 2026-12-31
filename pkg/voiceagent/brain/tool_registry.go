@@ -101,6 +101,7 @@ func init() {
 		jobControlToolName:    {kind: KindOther, conversation: true},
 		timerToolName:         {kind: KindOther, conversation: true},
 		recordMeetingToolName: {kind: KindOther, summary: text("title"), conversation: true},
+		playAudioToolName:     {kind: KindRead, summary: text("path"), conversation: true},
 		backgroundWorkTool:    {kind: KindOther, conversation: true},
 		"agent_delegate":      {kind: KindTask},
 		"agent_cancel":        {kind: KindTask},
@@ -132,6 +133,9 @@ func builtinToolsFor(s *toolSession) api.Tools {
 	}
 	if s.recordMeeting && s.routerPolicy != RouterToolsRouteOnly {
 		tools = append(tools, recordMeetingTool())
+	}
+	if s.audio != nil && s.routerPolicy != RouterToolsRouteOnly {
+		tools = append(tools, playAudioTool())
 	}
 	if s.delegation != nil && !(s.routerPolicy == RouterToolsRouteOnly && s.workerTiers != nil) {
 		for _, tool := range delegationTools() {

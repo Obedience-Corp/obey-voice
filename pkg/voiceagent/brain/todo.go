@@ -105,13 +105,15 @@ func todoItemArg(raw any) (string, bool) {
 	return "", false
 }
 
-// withoutTodoCalls is the calls of a round other than todo, timer and
-// record_meeting, which the host carries out itself, and so never decide a
-// hand-off.
+// withoutTodoCalls is the calls of a round other than todo, timer,
+// record_meeting and play_audio, which the host carries out itself, and so
+// never decide a hand-off.
 func withoutTodoCalls(calls []api.ToolCall) []api.ToolCall {
 	out := make([]api.ToolCall, 0, len(calls))
 	for _, call := range calls {
-		if name := strings.TrimSpace(call.Function.Name); name != todoToolName && name != timerToolName && name != recordMeetingToolName {
+		switch strings.TrimSpace(call.Function.Name) {
+		case todoToolName, timerToolName, recordMeetingToolName, playAudioToolName:
+		default:
 			out = append(out, call)
 		}
 	}

@@ -586,7 +586,26 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 
 	var imageTextDone <-chan struct{}
 	moveRequests, offered := metrics.moveRequests, metrics.withdrawMove != nil
-	for sentences != nil || pending > 0 || modelDone != nil || imageTextDone != nil {
+	// Files the turn asked to play follow its last words, one at a time, under
+	// the same interruption and stop as the speech.
+	files := make(chan fileEvent, 2)
+	filePlaying := false
+	nextFile := func() bool {
+		if filePlaying || interrupted || speechCtx.Err() != nil || p.OutputMuted() {
+			return filePlaying
+		}
+		file := metrics.audioFiles.next()
+		if file == nil {
+			return false
+		}
+		filePlaying = true
+		speech.hold(p)
+		turn.to(TurnSpeaking)
+		metrics.addSpeechInFlight(1)
+		go p.playFile(speechCtx, loopDone, file, files)
+		return true
+	}
+	for sentences != nil || pending > 0 || modelDone != nil || imageTextDone != nil || nextFile() {
 		// Pause sentence intake while the playback queue is full so the loop
 		// always returns to select and can drain playbackEvents. Blocking here
 		// to acquire a slot would deadlock the turn once the queue fills.
@@ -645,6 +664,15 @@ func (p *Pipeline) streamResponse(ctx context.Context, cancelTurn context.Cancel
 		case req := <-bargeIn:
 			if err := interrupt(req); err != nil {
 				return strings.TrimSpace(fullResponse.String()), interrupted, err
+			}
+
+		case event := <-files:
+			if event.started {
+				ctrl.notePlaybackStart(event.at)
+			}
+			if p.applyFileEvent(event, metrics, &armAt) {
+				metrics.addSpeechInFlight(-1)
+				filePlaying = false
 			}
 
 		case _, ok := <-tokenTick:
