@@ -81,6 +81,10 @@ type StreamOptions struct {
 	// The Ollama provider then offers record_meeting on a direct turn, and a
 	// call ends the turn with Route RecordMeetingRoute.
 	RecordMeeting bool
+	// AudioPlayer plays a file to the person this turn answers, nil where the
+	// host has no sound for them. The Ollama provider then offers play_audio
+	// on a direct turn.
+	AudioPlayer AudioPlayer
 	// WorkerFacts are the host's record of existing jobs, supplied so a reply
 	// can speak about them truthfully. They contain no provider data.
 	WorkerFacts []WorkerFact

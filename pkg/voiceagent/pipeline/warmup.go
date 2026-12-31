@@ -45,6 +45,7 @@ func (p *Pipeline) warmup(ctx context.Context) {
 			Timers:            p.keepsTimers(),
 			Todos:             p.todoList(nil),
 			RecordMeeting:     p.recordsMeetings(),
+			AudioPlayer:       p.turnAudio(nil, true),
 		}
 		go b.WarmupTurn(ctx, opts)
 	case brain.Warmer:

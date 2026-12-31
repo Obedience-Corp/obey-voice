@@ -1314,6 +1314,25 @@ another provider. Neither the phrases nor the tool do anything where no
 recorder can open: `--no-tui`, the background agent, and a terminal connected
 to another computer.
 
+### Playing an audio file (`play_audio`)
+
+A speaking Ollama persona on the direct router can play an audio file to you.
+Ask to hear one, or ask for something that makes one. The sound comes out of
+the device you are talking on, so a file on your computer is heard on your
+phone or iPad when that is where the conversation is.
+
+- **When:** after the reply has been spoken. Several files play in order.
+- **Stopping:** talk over it, where voice barge-in works, or stop it as you
+  would a reply. The files after it do not play.
+- **Formats:** a 16-bit WAV always works. MP3, M4A, FLAC and others work when
+  `ffmpeg` is installed on the computer the conversation runs on. Stereo is
+  played as mono.
+- **With sound off,** nothing plays and the persona says where the file is.
+
+There is no setting: the tool comes with the persona's other tools
+(`voice_tools_enabled`). It is not offered under the routed policies, to a
+worker, in a group discussion, or to a persona on another provider.
+
 ### Custom agent (`custom_agent`)
 
 `custom_agent: true` runs an Ollama persona as a voice agent you define, for a

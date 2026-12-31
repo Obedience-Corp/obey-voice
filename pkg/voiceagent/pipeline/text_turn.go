@@ -213,6 +213,7 @@ func (p *Pipeline) runTextTurn(ctx context.Context, input string, background boo
 		Timers:            timers,
 		TimerKeeper:       p.turnTimers(metrics, timers),
 		RecordMeeting:     !isRetry && !background && !isContinuation && admission.Discussion == nil && !scheduled && p.recordsMeetings(),
+		AudioPlayer:       p.turnAudio(metrics, !background && !isContinuation && admission.Discussion == nil),
 		Todos:             p.turnTodos(metrics, !background && !isContinuation && admission.Discussion == nil),
 		OnToolStart:       p.toolStartHookTracked(&repair.toolsFired, ctx),
 		OnToolEnd:         p.toolEndHook(ctx),
