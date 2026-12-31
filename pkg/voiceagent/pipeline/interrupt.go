@@ -195,6 +195,9 @@ type interruptController struct {
 	// Set, it gates a trip through allowsInterrupt (D7).
 	speakerVerdict func() SpeakerVerdict
 	verdictMaxAge  time.Duration
+	// words confirms an admitted interruption against the reply's own words.
+	// Nil admits on the speaker verdict alone.
+	words *replyWords
 	// playbackStart is the turn's first playback start (monotonic), nil until
 	// then; speaker verdicts must come from windows that began after it.
 	playbackStart atomic.Pointer[time.Time]
@@ -226,6 +229,7 @@ func (p *Pipeline) newInterruptController() *interruptController {
 		bufferSize:     bargeInBufferSize,
 		speakerVerdict: p.BargeInSpeakerVerdict,
 		verdictMaxAge:  p.bargeInSpeakerVerdictMaxAge(),
+		words:          p.replyWordCheck(),
 	}
 }
 
@@ -308,6 +312,26 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 		// Samples since the last speech frame: a run that restarts within
 		// bargeInOnsetGapTolerance keeps the earlier onset (a gap between words).
 		sinceSpeech := 0
+		send := func(req interruptRequest, wordGate string) {
+			req.Diagnostic.WordGate = wordGate
+			select {
+			case out <- req:
+			default:
+			}
+		}
+		check := newWordCheck(c.words)
+		var checked <-chan heardWords
+		if check != nil {
+			checked = check.results
+			defer check.trace()
+		}
+		// Reports an interruption when the reply ends while its words are
+		// still being checked, and never leaves a recognition running.
+		defer func() {
+			if gate := check.close(); gate != "" {
+				send(*check.candidate, gate)
+			}
+		}()
 		emit := func(duringArm bool, frame audio.Frame) bool {
 			decision := c.speakerDecision()
 			if !decision.allowed {
@@ -319,15 +343,20 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			source.PreRollRoom = preRollRoom
 			source.VerdictWindowStart = decision.windowStart
 			source.CallbackSpans = slices.Clone(frame.CaptureSpans)
-			select {
-			case out <- interruptRequest{Reason: "barge_in", At: time.Now(), Source: source, Diagnostic: interruptDiagnostic{
+			req := interruptRequest{Reason: "barge_in", At: time.Now(), Source: source, Diagnostic: interruptDiagnostic{
 				SpeakerGate: decision.gate, DuringArm: duringArm, NeuralChunks: consecutiveSpeech,
 				Audible: audibility.Audible(), StartupQualified: startupQualified,
 				NearEndDuringArm: nearEndDuringArm, Playing: c.playback.IsPlaying(),
 				VerdictWindowMS: decision.windowMS,
-			}}:
-			default:
+			}}
+			if check != nil {
+				if check.due() {
+					check.candidate = &req
+					check.start(ctx, &c.playbackStart)
+				}
+				return false
 			}
+			send(req, "")
 			return true
 		}
 		for {
@@ -339,12 +368,29 @@ func (c *interruptController) watchWithDone(ctx context.Context, armAt *atomic.I
 			case frame, ok = <-frames:
 			case samples, received := <-chunks:
 				frame.Samples, ok = samples, received
+			case heard := <-checked:
+				if gate := check.finish(heard); gate != "" {
+					send(*check.candidate, gate)
+					return
+				}
+				continue
 			}
 			if !ok {
 				return
 			}
 			samples := frame.Samples
 			source.observe(frame, hasFrames)
+			if check != nil {
+				check.hear(samples, &c.playbackStart)
+				if check.overdue() {
+					send(*check.candidate, wordGateTimeout)
+					return
+				}
+				// A new word is confirmed even if its speaker has gone quiet.
+				if len(check.previous) > 0 && check.due() {
+					check.start(ctx, &c.playbackStart)
+				}
+			}
 			if onsetSamples > 0 {
 				// Frames this subscription dropped are still in the ring.
 				onsetSamples += len(samples) + int(frame.CaptureGap.SubscriptionDroppedSamples)

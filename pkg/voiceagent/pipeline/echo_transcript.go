@@ -46,6 +46,9 @@ const (
 	echoRiskNone uint32 = iota
 	echoRiskKept
 	echoRiskBargeIn
+	// echoRiskNewWords: the interruption was confirmed to hold words the
+	// reply did not say, so even one word after the echo is the user's.
+	echoRiskNewWords
 )
 
 type spokenLine struct {
@@ -273,11 +276,15 @@ func (p *Pipeline) filterEchoTranscript(text string, now time.Time, risk uint32)
 		return text
 	}
 	remaining := len(words) - span
+	minRemainder := echoMinRemainder
+	if risk == echoRiskNewWords {
+		minRemainder = 1
+	}
 	var kept string
 	switch {
-	case risk != echoRiskNone && remaining >= echoMinRemainder:
+	case risk != echoRiskNone && remaining >= minRemainder:
 		kept = strings.Join(strings.Fields(text)[words[span].field:], " ")
-	case risk != echoRiskNone && remaining < echoMinRemainder:
+	case risk != echoRiskNone && remaining < minRemainder:
 		kept = ""
 	case remaining == 0 && matched >= echoFreshMinWords && share >= echoSentenceShare:
 		kept = ""

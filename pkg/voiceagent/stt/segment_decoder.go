@@ -51,6 +51,20 @@ var (
 	_ SegmentDecoder = (*TranscribeCPPSTT)(nil)
 )
 
+// FiniteDecoder returns the decoder behind a live provider, so a caller can
+// recognize a short span with the model already in memory. The text is the
+// recognizer's own, without corrections.
+func FiniteDecoder(p Provider) (SegmentDecoder, bool) {
+	if corrected, ok := p.(*correctedProvider); ok {
+		p = corrected.Provider
+	}
+	if p == nil || !p.Available() {
+		return nil, false
+	}
+	decoder, ok := p.(SegmentDecoder)
+	return decoder, ok
+}
+
 // NewSegmentDecoder builds the configured provider as a segment decoder,
 // together with what it resolved to and a cleanup to run when the caller is
 // done. It selects with the same normalization as NewProvider and constructs
