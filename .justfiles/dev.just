@@ -124,6 +124,14 @@ demo-add-voice:
     just _optimize-demo-gif demos/add-voice.gif
     just _optimize-demo-gif demos/add-voice-computer-sound.gif
 
+# Add a phone with the QR code in Use on another device: an invented computer and phone.
+[no-cd]
+demo-host-scan:
+    mkdir -p bin
+    go test -c -o bin/host-scan.test ./internal/tui
+    vhs demos/host-scan.tape
+    just _optimize-demo-gif demos/host-scan.gif
+
 # Install Drama 3 from Settings in a throwaway HOME; needs DRAMA3_MODEL, a complete model file.
 [no-cd]
 demo-install-drama-3: build
