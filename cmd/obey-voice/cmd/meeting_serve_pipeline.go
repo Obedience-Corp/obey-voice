@@ -131,29 +131,65 @@ func transcribeMeetingAudio(ctx context.Context, cfg *config.Config, job remote.
 	if err := config.EnsureRuntimeAssets(ctx, cfg, config.AssetRequest{NeedSTT: true, NeedVAD: true}, nil); err != nil {
 		return fmt.Errorf("prepare STT models: %w", err)
 	}
+	source, err := newReplaySource(job.AudioPath)
+	if err != nil {
+		return err
+	}
+	provider, cleanup, err := meetingSTT(cfg, source)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	return replayTranscribe(ctx, source, provider, meetingWriter(job))
+}
+
+func meetingWriter(job remote.Job) utteranceWriter {
+	if job.SaidToStop {
+		return withoutStopPhrases{job.Writer}
+	}
+	return job.Writer
+}
+
+// utteranceWriter is what replayTranscribe needs of a meetinglog.Writer.
+type utteranceWriter interface {
+	StartedAt() time.Time
+	OnUtterance(listen.Utterance) error
+}
+
+// withoutStopPhrases leaves out what somebody said to end the recording, as
+// recording on this computer does.
+type withoutStopPhrases struct{ utteranceWriter }
+
+func (w withoutStopPhrases) OnUtterance(u listen.Utterance) error {
+	if meeting.SaidToStop(meeting.StopPhraseSet(nil), u.Text) {
+		return nil
+	}
+	return w.utteranceWriter.OnUtterance(u)
+}
+
+// meetingSTT is the configured transcriber for a meeting's sound. Its models
+// have to be there.
+func meetingSTT(cfg *config.Config, source interface{ Read() []float32 }) (stt.Provider, func(), error) {
 	// Every shipped STT backend rejects a nil VAD; a serve config with VAD off
 	// must not silently disable meeting transcription.
 	sttCfg := *cfg
 	sttCfg.VADEnabled = true
 
-	source, err := newReplaySource(job.AudioPath)
-	if err != nil {
-		return err
-	}
 	vad, err := audio.NewVAD(&sttCfg)
 	if err != nil {
-		return fmt.Errorf("init VAD: %w", err)
+		return nil, nil, fmt.Errorf("init VAD: %w", err)
 	}
-	defer vad.Delete()
-
 	provider, cleanup, err := stt.NewProvider(&sttCfg, source, vad)
 	if err != nil {
-		return fmt.Errorf("init STT: %w", err)
+		vad.Delete()
+		return nil, nil, fmt.Errorf("init STT: %w", err)
 	}
-	if cleanup != nil {
-		defer cleanup()
-	}
-	return replayTranscribe(ctx, source, provider, job.Writer)
+	return provider, func() {
+		if cleanup != nil {
+			cleanup()
+		}
+		vad.Delete()
+	}, nil
 }
 
 // diarizeMeetingAudio runs offline speaker analysis over the same WAV.
@@ -254,7 +290,7 @@ type progressSource interface {
 // It is deliberately not listen.Loop: that loop resets its capture between
 // sessions, which for a replay would rewind to the start of the meeting and
 // never terminate.
-func replayTranscribe(ctx context.Context, source progressSource, provider stt.Provider, writer *meetinglog.Writer) error {
+func replayTranscribe(ctx context.Context, source progressSource, provider stt.Provider, writer utteranceWriter) error {
 	startedAt := writer.StartedAt()
 	for !source.Exhausted() {
 		if err := ctx.Err(); err != nil {

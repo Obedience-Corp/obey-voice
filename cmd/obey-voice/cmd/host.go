@@ -103,7 +103,7 @@ Alone, "obey-voice host" is the same in this terminal, until Ctrl+C.`,
 	cmd.Flags().BoolVar(&flags.background, "background", false, "As the service runs it: print no codes, and restart after an update")
 	_ = cmd.Flags().MarkHidden("idle")
 	_ = cmd.Flags().MarkHidden("background")
-	cmd.AddCommand(newHostDevicesCmd(), newHostConversationCmd(), newHostMeetingCmd())
+	cmd.AddCommand(newHostDevicesCmd(), newHostConversationCmd(), newHostMeetingCmd(), newHostListenCmd())
 	cmd.AddCommand(newHostControlCmds()...)
 	return cmd
 }

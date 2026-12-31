@@ -35,14 +35,18 @@ func hostMeetings(program string) *host.Meetings {
 		cfg, err := config.Load()
 		return config.MeetingsDirFrom(cfg), err
 	}
-	return &host.Meetings{
-		Dir: filepath.Join(hostDir(), "recordings"),
-		Write: func(dir string) *exec.Cmd {
-			cmd := exec.Command(program, "host", "meeting", "--dir", dir)
+	about := func(what string) func(dir string) *exec.Cmd {
+		return func(dir string) *exec.Cmd {
+			cmd := exec.Command(program, "host", what, "--dir", dir)
 			// Ctrl+C here is for the host, which has it end in order.
 			service.Detach(cmd)
 			return cmd
-		},
+		}
+	}
+	return &host.Meetings{
+		Dir:    filepath.Join(hostDir(), "recordings"),
+		Write:  about("meeting"),
+		Listen: about("listen"),
 		List: func(ctx context.Context) ([]host.Meeting, error) {
 			dir, err := root()
 			if err != nil {
@@ -80,9 +84,17 @@ func meetingOnHost(e meeting.BundleEntry) host.Meeting {
 // newHostMeetingCmd makes a meeting of a recording that a device sent. The host
 // starts it, and nobody types it.
 func newHostMeetingCmd() *cobra.Command {
+	return newRecordingCmd("meeting", func(ctx context.Context, cfg *config.Config, dir string, say func(string)) error {
+		return writeDeviceMeeting(ctx, cfg, dir, devicePipeline(), say)
+	})
+}
+
+// newRecordingCmd does something with the recording in a folder until its
+// standard input closes. The host gets each line it says.
+func newRecordingCmd(use string, do func(ctx context.Context, cfg *config.Config, dir string, say func(string)) error) *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
-		Use: "meeting", Hidden: true, Args: cobra.NoArgs,
+		Use: use, Hidden: true, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, stop := signalContext()
 			defer stop()
@@ -94,7 +106,7 @@ func newHostMeetingCmd() *cobra.Command {
 			}()
 			cfg, err := config.Load()
 			if err == nil {
-				err = writeDeviceMeeting(ctx, cfg, dir, devicePipeline(), func(step string) { fmt.Fprintln(cmd.OutOrStdout(), step) })
+				err = do(ctx, cfg, dir, func(line string) { fmt.Fprintln(cmd.OutOrStdout(), line) })
 			}
 			if err != nil {
 				// The host shows the last line of this to the device, so it is
@@ -192,7 +204,7 @@ func writeDeviceMeeting(ctx context.Context, cfg *config.Config, dir string, do 
 			return err
 		}
 	}
-	job := remote.Job{MeetingID: id, BundlePath: bundle, AudioPath: sound, Writer: writer, Title: title}
+	job := remote.Job{MeetingID: id, BundlePath: bundle, AudioPath: sound, Writer: writer, Title: title, SaidToStop: host.SaidToStop(dir)}
 	step(host.StepTranscript)
 	if err := do.transcribe(ctx, cfg, job); err != nil {
 		return err
@@ -268,13 +280,10 @@ func wavOf(sound, path string) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	raw, samples, count := make([]byte, 64<<10), make([]float32, 32<<10), 0
+	raw, count := make([]byte, 64<<10), 0
 	for {
 		n, readErr := io.ReadFull(in, raw)
-		for i := range n / 2 {
-			samples[i] = float32(int16(binary.LittleEndian.Uint16(raw[2*i:]))) / 32768
-		}
-		if err := out.Write(samples[:n/2]); err != nil {
+		if err := out.Write(samplesOf(raw[:n])); err != nil {
 			_ = out.Close()
 			return 0, err
 		}
@@ -287,4 +296,12 @@ func wavOf(sound, path string) (time.Duration, error) {
 			return 0, readErr
 		}
 	}
+}
+
+func samplesOf(pcm []byte) []float32 {
+	samples := make([]float32, len(pcm)/2)
+	for i := range samples {
+		samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
+	}
+	return samples
 }

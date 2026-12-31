@@ -65,7 +65,7 @@ func StartDesktopController(ctx context.Context, rt *DesktopConversation, publis
 	return appTUI.StartDesktopController(ctx, rt, publish)
 }
 
-// DesktopMeetingStopPhrase shares the launcher's exact normalized stop commands.
+// DesktopMeetingStopPhrase shares the launcher's stop commands.
 func DesktopMeetingStopPhrase(text string) bool {
-	return meeting.StopPhraseSet(nil)[meeting.NormalizeStopPhrase(text)]
+	return meeting.SaidToStop(meeting.StopPhraseSet(nil), text)
 }

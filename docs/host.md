@@ -300,6 +300,15 @@ is cut, and one that leaves a gap is not taken. `marks` are `{kind, at_ms, text?
 with the kind `note`, `bookmark`, `pause` or `resume`. An address gets 30 requests in
 ten seconds, so a device sends larger pieces rather than more of them.
 
+A recording can be ended by saying "stop recording", "end meeting" or "stop
+listening". A device that ends it when told so describes it with
+`"stoppable": true`. While it is recorded the computer then listens to what
+comes in (`obey-voice host listen`, a process of its own), and the recording has
+`"listening": true`. When somebody said it, `stop_at_ms` is the moment in the
+recording. The device sends sound every second then, and not at longer
+intervals, and does not act on a moment that is long past, as after the network
+was away. The words are left out of the meeting.
+
 A device can also be told to record by a conversation. It says `"records": true` in
 `watch`, and is sent the event `record` `{title?}` when the person asks for it. It then
 leaves the conversation, which waits as after any other loss of the connection, and

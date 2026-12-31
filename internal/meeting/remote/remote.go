@@ -222,6 +222,9 @@ type Job struct {
 	Writer *meetinglog.Writer
 	// Title is the meeting description, for summary prompts.
 	Title string
+	// SaidToStop is a recording that somebody ended by saying so. That is no
+	// part of the meeting.
+	SaidToStop bool
 	// Step reports the current pipeline stage for status polls. Optional;
 	// implementations call it as they move between stages.
 	Step func(string)
