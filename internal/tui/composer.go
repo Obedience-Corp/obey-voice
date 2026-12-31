@@ -313,11 +313,11 @@ func (m *conversationModel) cutSelection() {
 
 // Ctrl+R is redo in vim mode, so the vim footer does not offer recording.
 const (
-	footerGlobalHelp        = "^G mic  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll"
-	footerGlobalCompact     = "^G mic  ^O audio  ^T switch  ^K think  ^R rec"
-	footerGlobalMinimal     = "^G  ^O  ^T  ^K"
-	vimFooterGlobalHelp     = "^G mic  ^O audio  ^T switch  ^K think  wheel/PgUp/PgDn scroll"
-	vimFooterGlobalCompact  = "^G mic  ^O audio  ^T switch  ^K think"
+	footerGlobalHelp        = "^L listen  ^O audio  ^T switch  ^K think  ^R rec  wheel/PgUp/PgDn scroll"
+	footerGlobalCompact     = "^L listen  ^O audio  ^T switch  ^K think  ^R rec"
+	footerGlobalMinimal     = "^L  ^O  ^T  ^K"
+	vimFooterGlobalHelp     = "^L listen  ^O audio  ^T switch  ^K think  wheel/PgUp/PgDn scroll"
+	vimFooterGlobalCompact  = "^L listen  ^O audio  ^T switch  ^K think"
 	nonVimFooterEditingHelp = "enter send  ^J newline"
 )
 

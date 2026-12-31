@@ -279,7 +279,7 @@ func (m conversationModel) Update(msg tea.Msg) (next conversationModel, cmd tea.
 				m.cutSelection()
 				return m, nil
 			}
-		case "ctrl+g":
+		case "ctrl+l", "ctrl+g": // ctrl+g is the older key
 			return m, m.toggleInputMuted()
 		case "ctrl+o":
 			m.toggleOutputMuted()

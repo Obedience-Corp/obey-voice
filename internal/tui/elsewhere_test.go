@@ -47,7 +47,7 @@ func TestQuittingElsewhereEndsTheConversation(t *testing.T) {
 	r.until("a conversation on the screen", func() bool { return r.state.SessionID == "new-1" && !r.state.Busy && r.frames > 0 })
 	r.until("the screen says it is typing only", func() bool { return strings.Contains(r.lastView, "typing only") })
 	r.mu.Lock()
-	for _, wrong := range []string{"mic off", "audio n/a", "speakers", "^G", "^O"} {
+	for _, wrong := range []string{"mic off", "audio n/a", "speakers", "^L", "^O"} {
 		if strings.Contains(r.lastView, wrong) {
 			t.Errorf("a typed conversation shows %q:\n%s", wrong, r.lastView)
 		}

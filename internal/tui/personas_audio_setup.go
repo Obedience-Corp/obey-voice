@@ -45,7 +45,7 @@ func (m *personasModel) startAudioSetup() tea.Cmd {
 	m.audioSetupSeq++
 	seq := m.audioSetupSeq
 	m.preview.cancel()
-	m.message = "Checking native setup quietly · ctrl+g cancels"
+	m.message = "Checking native setup quietly · ctrl+l cancels"
 	return func() tea.Msg {
 		defer cancel()
 		client, err := nativeaudio.NewClient(effective.Endpoint, effective.Model)

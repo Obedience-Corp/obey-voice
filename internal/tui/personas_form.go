@@ -345,7 +345,7 @@ func isPersonaFormSaveKey(key string) bool {
 }
 
 func (m personasModel) updateForm(msg tea.KeyMsg) (personasModel, tea.Cmd) {
-	if msg.String() == "ctrl+g" {
+	if key := msg.String(); key == "ctrl+l" || key == "ctrl+g" {
 		return m, m.startAudioSetup()
 	}
 	m.cancelAudioSetup()

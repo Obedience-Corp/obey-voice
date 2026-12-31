@@ -34,7 +34,10 @@ impl eframe::App for VoiceApp {
             self.navigate(Screen::Chat);
         }
         if self.active && self.screen == Screen::Chat {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::G)) {
+            if ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::CTRL, egui::Key::L)
+                    || i.consume_key(egui::Modifiers::CTRL, egui::Key::G)
+            }) {
                 self.action("mic", "", !self.state.mic);
             }
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::O)) {

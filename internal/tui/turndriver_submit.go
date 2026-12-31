@@ -82,8 +82,31 @@ func (m *conversationModel) handleSubmit() tea.Cmd {
 		// Enter must cancel that turn too or barge-in only works once.
 		return m.beginTextBargeIn(text, true)
 	default:
+		// The microphone was just turned off and its turn is still ending:
+		// the message runs once it has.
+		if m.pendingText == "" && !m.pendingCompact && !m.pendingInputRetry && (m.talk == nil || !m.talk.pendingTurn) {
+			m.parkText(text)
+			return nil
+		}
 		// Already canceling a prior barge-in; leave the draft until drain.
 		return nil
+	}
+}
+
+// parkText takes a message out of the composer and shows it, to run when the
+// turn in flight has ended.
+func (m *conversationModel) parkText(text string) {
+	m.pendingText = text
+	previous := m.input.Value()
+	m.input.Reset()
+	m.editor.sync("", 0)
+	m.editor.resetUndo()
+	m.syncComposer(previous)
+	// Show the bubble immediately — cancel + text dispatch can take a
+	// full STT/TTS shutdown, and clearing the composer otherwise looks like
+	// the message was dropped.
+	if !isNonChatSubmit(text) {
+		m.echoUserTurn(text)
 	}
 }
 
@@ -102,18 +125,7 @@ func (m *conversationModel) beginTextBargeIn(text string, running bool) tea.Cmd 
 		offer, answered = m.offerMove(text)
 	}
 	m.pendingInputRetry = false
-	m.pendingText = text
-	previous := m.input.Value()
-	m.input.Reset()
-	m.editor.sync("", 0)
-	m.editor.resetUndo()
-	m.syncComposer(previous)
-	// Show the bubble immediately — cancel + text dispatch can take a
-	// full STT/TTS shutdown, and clearing the composer otherwise looks like
-	// the message was dropped.
-	if !isNonChatSubmit(text) {
-		m.echoUserTurn(text)
-	}
+	m.parkText(text)
 	m.turnState = turnVoiceCanceling
 	if m.canCancelVoice != nil {
 		m.canCancelVoice.Store(false)

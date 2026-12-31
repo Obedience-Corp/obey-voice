@@ -253,14 +253,21 @@ func TestRuntimeMuteControls(t *testing.T) {
 		ctx:            context.Background(),
 	})
 
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if m.voiceEnabled || m.voiceOn() {
-		t.Fatal("ctrl+g did not mute microphone input")
+		t.Fatal("ctrl+l did not mute microphone input")
 	}
 	m.turnState = turnIdle
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if !m.voiceEnabled || cmd == nil {
-		t.Fatal("second ctrl+g did not resume microphone input")
+		t.Fatal("second ctrl+l did not resume microphone input")
+	}
+	for _, want := range []bool{false, true} {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+		if m.voiceEnabled != want {
+			t.Fatalf("the older ctrl+g: listening = %t, want %t", m.voiceEnabled, want)
+		}
+		m.turnState = turnIdle
 	}
 
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
@@ -312,7 +319,7 @@ func TestAbsoluteMuteUnmuteCommands(t *testing.T) {
 		t.Fatal("unmuted → /unmute must not redispatch another listening turn")
 	}
 
-	// /mic remains a toggle (Ctrl+G alias).
+	// /mic remains a toggle (Ctrl+L alias).
 	m.turnState = turnIdle
 	m, _ = typeAndEnter(m, "/mic")
 	if m.voiceEnabled {
@@ -320,8 +327,39 @@ func TestAbsoluteMuteUnmuteCommands(t *testing.T) {
 	}
 }
 
+// A message sent right after the microphone is turned off comes while its turn
+// still ends. It runs once that has, and is not left behind.
+func TestAMessageRightAfterMutingIsAnswered(t *testing.T) {
+	runner := &fakeTurnRunner{voiceQueue: []voiceScript{{block: true}}}
+	m, _ := startedConversation(t, runner, true)
+	voiceCmd := m.dispatchVoiceTurn()
+	voiceDone := make(chan tea.Msg, 1)
+	go func() { voiceDone <- voiceCmd() }()
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+	m, _ = typeAndEnter(m, "name three fruits")
+	if m.pendingText != "name three fruits" || m.input.Value() != "" {
+		t.Fatalf("waiting = %q, draft = %q", m.pendingText, m.input.Value())
+	}
+	m, _ = typeAndEnter(m, "and a bird")
+	if m.input.Value() != "and a bird" {
+		t.Fatalf("a second message must stay a draft, got %q", m.input.Value())
+	}
+
+	var msg tea.Msg
+	select {
+	case msg = <-voiceDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("muting did not end the listening turn")
+	}
+	m, cmd := m.Update(msg)
+	if cmd == nil || m.turnState != turnTextRunning || m.voiceEnabled {
+		t.Fatalf("turnState = %d, listening = %t: the message was not sent", m.turnState, m.voiceEnabled)
+	}
+}
+
 // Muting while STT is still listening cancels the in-flight turn and does not
-// redispatch voice listening while input stays paused. Ctrl+G mutes immediately;
+// redispatch voice listening while input stays paused. Ctrl+L mutes immediately;
 // a typed /mute is parked as pending text and applied after the cancel drains.
 func TestMuteWhileListeningCancelsWithoutRedispatch(t *testing.T) {
 	runner := &fakeTurnRunner{voiceQueue: []voiceScript{{block: true}}}
@@ -335,10 +373,10 @@ func TestMuteWhileListeningCancelsWithoutRedispatch(t *testing.T) {
 		t.Fatalf("turnState = %d, want listening", m.turnState)
 	}
 
-	// Immediate mute (Ctrl+G): cancel listening now; no redispatch while off.
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	// Immediate mute (Ctrl+L): cancel listening now; no redispatch while off.
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 	if m.voiceEnabled {
-		t.Fatal("ctrl+g did not pause voice input")
+		t.Fatal("ctrl+l did not pause voice input")
 	}
 	if m.turnState != turnVoiceCanceling {
 		t.Fatalf("turnState = %d, want canceling after mute while listening", m.turnState)

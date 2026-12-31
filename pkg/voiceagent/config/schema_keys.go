@@ -203,7 +203,7 @@ func voiceKeys() []KeySpec {
 		{
 			Key: "talk_hotkey_enabled", Type: TypeBool, Default: true,
 			Group: GroupVoice, Title: "Talk hotkey",
-			Help: "Lets a system-wide key start and end a spoken turn from any app. macOS and Windows register the combo themselves; elsewhere bind your shortcut tool to `obey-voice talk`. Ctrl+G stays the mute.",
+			Help: "Lets a system-wide key start and end a spoken turn from any app. macOS and Windows register the combo themselves; elsewhere bind your shortcut tool to `obey-voice talk`. Ctrl+L stays the mute.",
 		},
 		{
 			Key: "talk_hotkey_mode", Type: TypeEnum, Default: string(talkhotkey.DefaultMode), Enum: talkhotkey.Modes(),
