@@ -73,18 +73,19 @@ func TestMeetingBundleName(t *testing.T) {
 	}
 }
 
-func TestStopPhraseSetMatchesExactNormalizedOnly(t *testing.T) {
+func TestStopPhrasesTakeTheWholeUtterance(t *testing.T) {
 	set := stopPhraseSet([]string{"That's a wrap"})
 	for phrase, want := range map[string]bool{
 		"Stop recording.":              true, // default, case+punctuation normalized
 		"stop recording":               true,
 		"end meeting!":                 true,
 		"that's a wrap":                true,  // user-added
-		"please stop recording":        false, // never substring
+		"Alright, stop recording.":     true,  // said around it
+		"I told you to stop recording": false, // never substring
 		"we should stop recording now": false,
 		"keep going":                   false,
 	} {
-		if got := set[meeting.NormalizeStopPhrase(phrase)]; got != want {
+		if got := meeting.SaidToStop(set, phrase); got != want {
 			t.Fatalf("match(%q) = %v, want %v", phrase, got, want)
 		}
 	}

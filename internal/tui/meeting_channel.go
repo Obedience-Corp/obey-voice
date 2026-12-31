@@ -52,7 +52,7 @@ type meetingUISink struct {
 }
 
 func (s *meetingUISink) OnUtterance(u listen.Utterance) error {
-	if s.phrases != nil && s.phrases[meeting.NormalizeStopPhrase(u.Text)] {
+	if meeting.SaidToStop(s.phrases, u.Text) {
 		// Durable UI signal first so the session clock freezes even if the
 		// listen loop takes a while to drain after Cancel.
 		sendMeeting(s.ch, meetingStopRequestedMsg{})

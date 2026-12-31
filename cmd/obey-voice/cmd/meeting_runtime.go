@@ -695,7 +695,7 @@ type stopPhraseSink struct {
 }
 
 func (s *stopPhraseSink) OnUtterance(u listen.Utterance) error {
-	if s.phrases[meeting.NormalizeStopPhrase(u.Text)] {
+	if meeting.SaidToStop(s.phrases, u.Text) {
 		s.stop()
 		return nil
 	}

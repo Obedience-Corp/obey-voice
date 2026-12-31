@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,6 +33,11 @@ type Meetings struct {
 	// starts over when it is run again without one. It must end when its
 	// standard input closes.
 	Write func(dir string) *exec.Cmd
+	// Listen is the process that listens to the recording in a folder while it
+	// is still recorded. It prints HeardStop and a moment in milliseconds each
+	// time somebody says that it is to stop. It must end when its standard
+	// input closes. Nil where nothing can listen.
+	Listen func(dir string) *exec.Cmd
 	// List is the newest meetings first, and Show one of them.
 	List func(context.Context) ([]Meeting, error)
 	Show func(ctx context.Context, id string) (Meeting, []meeting.Line, error)
@@ -58,6 +64,9 @@ type About struct {
 	// Source is the kind of device, such as ios.
 	Source string `json:"source,omitempty"`
 	Marks  []Mark `json:"marks,omitempty"`
+	// Stoppable is a device that ends the recording when it is told that
+	// somebody said so.
+	Stoppable bool `json:"stoppable,omitempty"`
 	// Bytes is how much sound there is in all, once the recording is over:
 	// 16 kHz, one channel, signed 16 bits, the low byte first.
 	Bytes int64 `json:"bytes,omitempty"`
@@ -81,8 +90,15 @@ type Recording struct {
 	// Received is how many bytes of its sound are here. The device goes on
 	// from there.
 	Received int64 `json:"received"`
+	// Listening is whether somebody can say that it is to stop, and StopAtMS
+	// the moment in the recording when somebody last did.
+	Listening bool  `json:"listening,omitempty"`
+	StopAtMS  int64 `json:"stop_at_ms,omitempty"`
 	Written
 }
+
+// HeardStop begins the line that says when somebody said to stop.
+const HeardStop = "stop "
 
 // What a Recording's State is.
 const (
@@ -118,6 +134,7 @@ const (
 	aboutName   = "about.json"
 	SoundName   = "sound.pcm"
 	writtenName = "written.json"
+	stoppedName = "stopped"
 )
 
 const (
@@ -130,14 +147,23 @@ const (
 	quietFor = 30 * time.Second
 	// writtenKept is how long a device can still ask what became of one.
 	writtenKept = 60 * 24 * time.Hour
+	// listensFor is how long nothing may come of a recording before nobody
+	// listens to it. The device may come back.
+	listensFor = 10 * time.Minute
 )
 
 var recordingID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{7,63}$`)
 
-// ReadAbout and WriteWritten are for the process that makes the meeting.
+// ReadAbout, SaidToStop and WriteWritten are for the process that makes the meeting.
 func ReadAbout(dir string) (about About, err error) {
 	err = readFile(filepath.Join(dir, aboutName), &about)
 	return about, err
+}
+
+// SaidToStop is whether somebody ended the recording in dir by saying so.
+func SaidToStop(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, stoppedName))
+	return err == nil
 }
 
 // WriteWritten says what became of the recording in dir.
@@ -186,10 +212,21 @@ type recorder struct {
 	last   time.Time // sound came in
 	at     string    // the recording being worked on
 	step   string
+	// ears are for the recordings that are still recorded. It is nil once the
+	// host ends.
+	ears map[string]*ear
+}
+
+// ear is a process that listens to a recording.
+type ear struct {
+	end    context.CancelFunc
+	idle   *time.Timer
+	ended  bool // by itself, and it is not begun again
+	stopAt int64
 }
 
 func newRecorder(m Meetings, logs string) *recorder {
-	return &recorder{Meetings: m, logs: logs, wake: make(chan struct{}, 1), taking: map[string]bool{}}
+	return &recorder{Meetings: m, logs: logs, wake: make(chan struct{}, 1), taking: map[string]bool{}, ears: map[string]*ear{}}
 }
 
 func (r *recorder) folder(device, id string) string { return filepath.Join(r.Dir, device, id) }
@@ -207,6 +244,9 @@ func (r *recorder) recordingOf(dir string) (Recording, error) {
 	}
 	r.mu.Lock()
 	working, step := r.at == dir, r.step
+	if e := r.ears[dir]; e != nil {
+		out.Listening, out.StopAtMS = !e.ended, e.stopAt
+	}
 	r.mu.Unlock()
 	if working {
 		out.State, out.Step = Working, step
@@ -232,6 +272,58 @@ func (r *recorder) busy() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.at != "" || len(r.taking) > 0 || time.Since(r.last) < quietFor
+}
+
+// listen begins to listen to a recording, once.
+func (r *recorder) listen(dir string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Listen == nil || r.ears == nil || r.ears[dir] != nil {
+		return
+	}
+	ctx, end := context.WithCancel(context.Background())
+	e := &ear{end: end, idle: time.AfterFunc(listensFor, func() { r.unlisten(dir) })}
+	r.ears[dir] = e
+	go func() {
+		defer end()
+		log := filepath.Join(r.logs, "listen-"+filepath.Base(dir)+".log")
+		_ = r.process(ctx, r.Listen(dir), log, func(line string) {
+			at, ok := strings.CutPrefix(line, HeardStop)
+			ms, err := strconv.ParseInt(at, 10, 64)
+			if !ok || err != nil {
+				return
+			}
+			_ = os.WriteFile(filepath.Join(dir, stoppedName), nil, 0o600)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			e.stopAt = ms
+		})
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		e.ended = true
+	}()
+}
+
+// unlisten ends listening to a recording.
+func (r *recorder) unlisten(dir string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.ears[dir]; e != nil {
+		e.idle.Stop()
+		e.end()
+		delete(r.ears, dir)
+	}
+}
+
+// deafen ends all listening, for good.
+func (r *recorder) deafen() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.ears {
+		e.idle.Stop()
+		e.end()
+	}
+	r.ears = nil
 }
 
 func (r *recorder) look() {
@@ -280,6 +372,7 @@ func (r *recorder) forget() {
 // next host.
 func (r *recorder) run(ctx context.Context) {
 	r.forget()
+	context.AfterFunc(ctx, r.deafen)
 	for ctx.Err() == nil {
 		dir := r.waiting()
 		if dir == "" {
@@ -325,26 +418,39 @@ func (r *recorder) logOf(dir string) string {
 }
 
 func (r *recorder) write(ctx context.Context, dir string) error {
+	err := r.process(ctx, r.Write(dir), r.logOf(dir), func(line string) {
+		if slices.Contains(Steps, line) {
+			r.set(dir, line)
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("make the meeting: %w", err)
+	}
+	return nil
+}
+
+// process runs cmd until it ends, or tells it to end when ctx does. say gets
+// each line it prints, and the file at logPath what it complains about.
+func (r *recorder) process(ctx context.Context, cmd *exec.Cmd, logPath string, say func(string)) error {
 	if err := os.MkdirAll(r.logs, 0o700); err != nil {
 		return err
 	}
-	log, err := os.OpenFile(r.logOf(dir), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	defer log.Close()
-	cmd := r.Write(dir)
 	cmd.Stderr = log
 	lifeline, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
-	steps, err := cmd.StdoutPipe()
+	lines, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start making the meeting: %w", err)
+		return fmt.Errorf("start: %w", err)
 	}
 	ended := make(chan struct{})
 	defer close(ended)
@@ -361,10 +467,8 @@ func (r *recorder) write(ctx context.Context, dir string) error {
 			_ = cmd.Process.Kill()
 		}
 	}()
-	for lines := bufio.NewScanner(steps); lines.Scan(); {
-		if slices.Contains(Steps, lines.Text()) {
-			r.set(dir, lines.Text())
-		}
+	for scan := bufio.NewScanner(lines); scan.Scan(); {
+		say(scan.Text())
 	}
 	return cmd.Wait()
 }
@@ -447,6 +551,11 @@ func (s *Server) describe(w http.ResponseWriter, r *http.Request, dir string) er
 	if err := writeFile(filepath.Join(dir, aboutName), about); err != nil {
 		return err
 	}
+	if about.Stoppable && about.Bytes == 0 {
+		s.recorder.listen(dir)
+	} else {
+		s.recorder.unlisten(dir)
+	}
 	s.recorder.look()
 	return nil
 }
@@ -475,6 +584,9 @@ func (s *Server) takeSound(w http.ResponseWriter, r *http.Request, dir string) e
 		rec.mu.Lock()
 		delete(rec.taking, dir)
 		rec.last = time.Now()
+		if e := rec.ears[dir]; e != nil {
+			e.idle.Reset(listensFor)
+		}
 		rec.mu.Unlock()
 		rec.look()
 	}()
@@ -536,6 +648,7 @@ func (s *Server) drop(_ http.ResponseWriter, _ *http.Request, dir string) error 
 	if now.State == Working {
 		return &Refusal{Status: http.StatusConflict, Message: s.opts.Name + " is writing that meeting"}
 	}
+	s.recorder.unlisten(dir)
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}

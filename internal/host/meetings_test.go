@@ -52,11 +52,34 @@ func standInMeeting(dir string) int {
 	return 0
 }
 
+// standInListener hears "stop" in the bytes of a recording, and leaves "over"
+// when it was told to end.
+func standInListener(dir string) int {
+	about, err := ReadAbout(dir)
+	if err != nil || about.Title == "nobody can listen" {
+		return 1
+	}
+	go func() {
+		for ; ; time.Sleep(10 * time.Millisecond) {
+			sound, _ := os.ReadFile(filepath.Join(dir, SoundName))
+			if at := bytes.Index(sound, []byte("stop")); at >= 0 {
+				fmt.Println("noise of a library")
+				fmt.Printf("%s%d\n", HeardStop, at)
+				return
+			}
+		}
+	}()
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	_ = os.WriteFile(dir+"-over", nil, 0o600)
+	return 0
+}
+
 func standInMeetings(dir string) *Meetings {
 	return &Meetings{
-		Dir:   dir,
-		Write: func(dir string) *exec.Cmd { return exec.Command(os.Args[0], "meeting", dir) },
-		List:  func(context.Context) ([]Meeting, error) { return []Meeting{{ID: "one.meeting", Title: "One"}}, nil },
+		Dir:    dir,
+		Write:  func(dir string) *exec.Cmd { return exec.Command(os.Args[0], "meeting", dir) },
+		Listen: func(dir string) *exec.Cmd { return exec.Command(os.Args[0], "listen", dir) },
+		List:   func(context.Context) ([]Meeting, error) { return []Meeting{{ID: "one.meeting", Title: "One"}}, nil },
 		Show: func(_ context.Context, id string) (Meeting, []meeting.Line, error) {
 			if id != "one.meeting" {
 				return Meeting{}, nil, os.ErrNotExist
@@ -155,6 +178,58 @@ func TestARecordingArrivesInPiecesAndBecomesAMeeting(t *testing.T) {
 	if got, err := tablet.recording(t, http.MethodPut, aRecording, about("talk", 10)); err != nil || got.State != Done {
 		t.Errorf("%+v, %v", got, err)
 	}
+}
+
+func TestARecordingIsToldToStop(t *testing.T) {
+	r := start(t)
+	tablet, _ := r.granted(t, "tablet")
+	dir := r.recorder.folder(tablet.host.DeviceID, aRecording)
+	eventually := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(350 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("never: " + what)
+			}
+		}
+	}
+	talk := about("talk", 0)
+	// A device that would not end it has nobody listening.
+	if got, err := tablet.recording(t, http.MethodPut, aRecording, talk); err != nil || got.Listening {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	talk.Stoppable = true
+	if got, err := tablet.recording(t, http.MethodPut, aRecording, talk); err != nil || !got.Listening || got.StopAtMS != 0 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if _, err := tablet.sound(t, aRecording, 0, []byte("0123stop")); err != nil {
+		t.Fatal(err)
+	}
+	eventually("it is told to stop", func() bool {
+		got, err := tablet.recording(t, http.MethodGet, aRecording, nil)
+		return err == nil && got.StopAtMS == 4
+	})
+	if !SaidToStop(dir) {
+		t.Error("the meeting is not told how it ended")
+	}
+	talk.Bytes = 8
+	if got, err := tablet.recording(t, http.MethodPut, aRecording, talk); err != nil || got.Listening {
+		t.Errorf("%+v, %v", got, err)
+	}
+	eventually("the listener ends", func() bool {
+		_, err := os.Stat(dir + "-over")
+		return err == nil
+	})
+
+	// One that cannot listen is not begun again and again.
+	deaf := about("nobody can listen", 0)
+	deaf.Stoppable = true
+	if _, err := tablet.recording(t, http.MethodPut, "recording-2", deaf); err != nil {
+		t.Fatal(err)
+	}
+	eventually("it says that nobody listens", func() bool {
+		got, err := tablet.recording(t, http.MethodPut, "recording-2", deaf)
+		return err == nil && !got.Listening
+	})
 }
 
 func TestARecordingIsItsDevicesOwn(t *testing.T) {

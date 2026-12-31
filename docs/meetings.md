@@ -56,7 +56,7 @@ recording, and `obey-voice meeting route` refiles on demand.
 | Type + **Enter** | Save a note at the current timestamp |
 | **Ctrl+B** | Mark this moment ★ important (optional caption from the note field) |
 | **Ctrl+C** / **Ctrl+Q** | Stop recording |
-| Spoken stop phrase | "stop recording" / "end meeting" / "stop listening" (exact utterance; not written to the meeting) |
+| Spoken stop phrase | "stop recording" / "end meeting" / "stop listening", said on its own, or with words like "alright" and "please" around it (not written to the meeting) |
 
 ### Recording a meeting from a conversation
 
