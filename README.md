@@ -27,6 +27,11 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
+<p align="center">
+  <a href="https://youtu.be/_Qxz4yVSBkc"><img src="docs/images/full-tutorial.jpg" alt="Watch the full Obey Voice tutorial on YouTube (5:41)" width="900"></a><br>
+  <em>Watch the full tutorial (5:41).</em>
+</p>
+
 ## What you can do
 
 | Use it for | What you get |
