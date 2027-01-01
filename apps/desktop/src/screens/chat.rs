@@ -58,7 +58,6 @@ impl VoiceApp {
             ui.selectable_value(&mut self.activity, false, "Chat");
             ui.selectable_value(&mut self.activity, true, "Activity");
             ui.checkbox(&mut self.show_think, "Show thinking");
-            self.members_button(ui);
         });
         // The recording is kept where the conversation is.
         let record = if self.away.is_some() {
@@ -130,6 +129,7 @@ impl VoiceApp {
             if ui.button("Compact").clicked() {
                 self.action("text", "/compact", false);
             }
+            self.members_button(ui);
         });
         ui.horizontal(|ui| {
             let levels = [
@@ -147,11 +147,12 @@ impl VoiceApp {
                 "Listening" if !sound => "Ready".into(),
                 status => told(status),
             };
-            ui.label(RichText::new(status).color(if self.state.error {
+            let color = if self.state.error {
                 Color32::from_rgb(177, 57, 73)
             } else {
                 muted(ui)
-            }));
+            };
+            ui.add(egui::Label::new(RichText::new(status).color(color)).truncate());
         });
         self.audio_output_controls(ui);
         self.media_paste(ui);

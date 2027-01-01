@@ -1,5 +1,4 @@
 //! Who is in the conversation that is open, and choosing that.
-use super::one_line;
 use crate::app::VoiceApp;
 use crate::model::{Members, Persona};
 use crate::theme::{accent, muted};
@@ -9,6 +8,9 @@ use std::time::{Duration, Instant};
 
 /// How long a choice is shown before the engine has to have confirmed it.
 const SETTLES: Duration = Duration::from_secs(2);
+const NOTE: &str =
+    "Uncheck who should stay out. They do not answer then, also when somebody says their name.";
+const ALWAYS_IN: &str = "Always in. Let somebody else answer first to take this one out.";
 
 #[derive(Clone)]
 struct Chosen(Instant, Members);
@@ -65,6 +67,42 @@ pub(super) fn told(notice: &str) -> String {
     }
 }
 
+/// The boxes and buttons have their frames in this menu, in a colour that shows on it.
+fn outlined(style: &mut egui::Style) {
+    let widgets = &mut style.visuals.widgets;
+    for w in [&mut widgets.inactive, &mut widgets.hovered] {
+        w.bg_stroke = egui::Stroke::new(1., egui::Color32::from_gray(128).gamma_multiply(0.6));
+    }
+}
+
+enum Tap {
+    InOrOut,
+    Answer,
+}
+
+fn row(ui: &mut egui::Ui, persona: &Persona, mut within: bool, answers: bool) -> Option<Tap> {
+    let mut tap = None;
+    ui.horizontal(|ui| {
+        ui.scope(|ui| {
+            ui.set_width(190.);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            let check = egui::Checkbox::new(&mut within, persona.display_name.as_str());
+            if ui.add_enabled(!answers, check).changed() {
+                tap = Some(Tap::InOrOut);
+            }
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if answers {
+                ui.colored_label(accent(ui), "Answers now")
+                    .on_hover_text(ALWAYS_IN);
+            } else if ui.small_button("Let answer").clicked() {
+                tap = Some(Tap::Answer);
+            }
+        });
+    });
+    tap
+}
+
 impl VoiceApp {
     /// Nothing with an engine on another computer that cannot choose it (0.8.1 and before).
     pub(super) fn members_button(&mut self, ui: &mut egui::Ui) {
@@ -86,17 +124,14 @@ impl VoiceApp {
             .filter(|c| c.0.elapsed() < SETTLES)
             .map_or(there, |c| c.1);
         let (mut next, mut answer) = (None, None);
-        let config =
-            MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        let config = MenuConfig::new()
+            .style(outlined)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
         MenuButton::new(format!("Who is here: {}", words(&members, &all, &who)))
             .config(config)
             .ui(ui, |ui| {
                 ui.set_width(330.);
-                if !self.reachable() {
-                    ui.disable();
-                }
-                let note = "Uncheck who should stay out. They do not answer then, also when somebody says their name.";
-                ui.label(RichText::new(note).small().color(muted(ui)));
+                ui.label(RichText::new(NOTE).small().color(muted(ui)));
                 let mut whole = (0..all.len()).all(|n| is_in(&members, &all[n], &who));
                 if ui
                     .checkbox(&mut whole, "Everyone")
@@ -114,41 +149,20 @@ impl VoiceApp {
                     });
                 }
                 ui.separator();
-                egui::ScrollArea::vertical().max_height(360.).show(ui, |ui| {
-                    for (n, persona) in all.iter().enumerate() {
-                        let answers = persona.display_name == who;
-                        ui.horizontal(|ui| {
-                            let mut within = is_in(&members, persona, &who);
-                            let name = RichText::new(&persona.display_name);
-                            let check = egui::Checkbox::without_text(&mut within);
-                            let check = ui.add_enabled(!answers, check);
-                            check.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::Role::CheckBox,
-                                    !answers,
-                                    is_in(&members, persona, &who),
-                                    &persona.display_name,
-                                )
-                            });
-                            one_line(ui, name, 170.);
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if answers {
-                                        ui.colored_label(accent(ui), "Answers now").on_hover_text(
-                                            "Always in. Let somebody else answer first to take this one out.",
-                                        );
-                                    } else if ui.small_button("Let answer").clicked() {
-                                        answer = Some(persona.id.clone());
-                                    }
-                                },
-                            );
-                            if check.changed() {
-                                next = Some(turned(&members, &all, &who, n));
+                egui::ScrollArea::vertical()
+                    .max_height(360.)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width() - 14.);
+                        ui.spacing_mut().item_spacing.y = 4.;
+                        for (n, persona) in all.iter().enumerate() {
+                            let within = is_in(&members, persona, &who);
+                            match row(ui, persona, within, persona.display_name == who) {
+                                Some(Tap::InOrOut) => next = Some(turned(&members, &all, &who, n)),
+                                Some(Tap::Answer) => answer = Some(persona.id.clone()),
+                                None => {}
                             }
-                        });
-                    }
-                });
+                        }
+                    });
             });
         if let Some(next) = next {
             let ids = match next.everyone {
