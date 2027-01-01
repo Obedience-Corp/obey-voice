@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26.1%2B-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.26.1+"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-555" alt="Platforms: macOS and Linux"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20(preview)-555" alt="Platforms: macOS, Linux and Windows (preview)"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 
