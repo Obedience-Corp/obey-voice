@@ -48,7 +48,7 @@ impl VoiceApp {
             updated_at: "Demo session".into(),
             ..Default::default()
         }];
-        self.state=State{name:"Obey".into(),session_id:"demo-session".into(),recording:"off".into(),turns:vec![Turn{role:"user".into(),content:"Let’s plan the desktop voice workflow.".into(),name:"You".into(),..Default::default()},Turn{role:"assistant".into(),content:"We can start with a conversation, then open personas or settings and return to the same chat. Your microphone pauses while you browse.".into(),name:"Obey".into(),..Default::default()}],timers:demo_timers(),..Default::default()};
+        self.state=State{name:"Obey".into(),session_id:"demo-session".into(),recording:"off".into(),turns:vec![Turn{role:"user".into(),content:"Let’s plan the desktop voice workflow.".into(),name:"You".into(),..Default::default()},Turn{role:"assistant".into(),content:"We can start with a conversation, then open personas or settings and return to the same chat. Your microphone pauses while you browse.".into(),name:"Obey".into(),..Default::default()}],timers:demo_timers(),members:Some(crate::model::Members{everyone:true,..Default::default()}),..Default::default()};
     }
 }
 

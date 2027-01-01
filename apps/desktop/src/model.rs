@@ -125,6 +125,7 @@ pub struct State {
     pub attachment_busy: bool,
     pub attachment_error: String,
     pub participation: Option<ParticipationSettings>,
+    pub members: Option<Members>,
     pub work_dir: String,
     pub work_dir_source: String,
     #[serde(deserialize_with = "nullable_vec")]
@@ -428,5 +429,13 @@ mod tests {
 #[serde(default)]
 pub struct ParticipationSettings {
     pub mode: String,
-    pub members: Option<Vec<String>>,
+}
+
+/// Who is in the conversation, besides the persona that answers it.
+#[derive(Clone, Default, Deserialize, Debug, PartialEq)]
+#[serde(default)]
+pub struct Members {
+    pub everyone: bool,
+    #[serde(deserialize_with = "nullable_vec")]
+    pub ids: Vec<String>,
 }

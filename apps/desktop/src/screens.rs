@@ -146,4 +146,5 @@ impl VoiceApp {
     }
 }
 
+mod members;
 mod participation;

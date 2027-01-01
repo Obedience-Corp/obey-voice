@@ -1,5 +1,6 @@
 use super::card;
 use super::chat_content::{show_content, split_content};
+use super::members::told;
 use crate::app::VoiceApp;
 use crate::model::Purpose;
 use crate::theme::{accent, card as card_color, muted, selected};
@@ -57,6 +58,7 @@ impl VoiceApp {
             ui.selectable_value(&mut self.activity, false, "Chat");
             ui.selectable_value(&mut self.activity, true, "Activity");
             ui.checkbox(&mut self.show_think, "Show thinking");
+            self.members_button(ui);
         });
         // The recording is kept where the conversation is.
         let record = if self.away.is_some() {
@@ -142,8 +144,8 @@ impl VoiceApp {
                 );
             }
             let status = match self.state.status.as_str() {
-                "Listening" if !sound => "Ready",
-                status => status,
+                "Listening" if !sound => "Ready".into(),
+                status => told(status),
             };
             ui.label(RichText::new(status).color(if self.state.error {
                 Color32::from_rgb(177, 57, 73)
@@ -276,7 +278,7 @@ impl VoiceApp {
                         ui.push_id(("notice", i), |ui| {
                             card(ui, |ui| {
                                 ui.add(
-                                    egui::Label::new(RichText::new(notice).color(muted(ui)))
+                                    egui::Label::new(RichText::new(told(notice)).color(muted(ui)))
                                         .wrap()
                                         .selectable(true),
                                 );

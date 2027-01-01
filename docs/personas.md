@@ -939,6 +939,9 @@ you talk about. `@name` and "switch to name" tell you it is out instead of
 switching. The persona that is answering stays in; switch first to take it out. A
 timer set by one that is out goes off with whoever is answering.
 
+In the desktop app, **Who is here** above the chat has the same list: uncheck who
+should stay out, or click **Let answer** to have that persona answer next.
+
 The choice is saved with the conversation. To choose who is in new ones, use the
 same keys in **Personas** on the main menu; that is the
 [`conversation_members`](configuration.md#who-is-in-a-conversation) setting. A
