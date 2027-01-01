@@ -939,8 +939,9 @@ you talk about. `@name` and "switch to name" tell you it is out instead of
 switching. The persona that is answering stays in; switch first to take it out. A
 timer set by one that is out goes off with whoever is answering.
 
-In the desktop app, **Who is here** above the chat has the same list: uncheck who
-should stay out, or click **Let answer** to have that persona answer next.
+In the desktop app, the button with initials above the chat opens the same list,
+**Who is here**: turn off who should stay out, or click **Let answer** to have that
+persona answer next.
 
 ![The list of who is in the conversation, in the desktop app](images/who-is-here.png)
 
