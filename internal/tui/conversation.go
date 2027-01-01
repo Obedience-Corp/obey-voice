@@ -49,6 +49,7 @@ type conversationModel struct {
 	selection         events.PersonaSelection
 	selectionRevision uint64
 	selectionRuntime  *ConversationRuntime
+	members           *conversationMembers
 	selectionConfig   func() *config.Config
 	selectionCtx      context.Context
 	selectionCancel   context.CancelFunc

@@ -171,6 +171,7 @@ func (a App) onRuntimeReady(msg runtimeReadyMsg) (tea.Model, tea.Cmd) {
 			a.screen = screenPersonas
 			a.personas = newPersonas(a.cfg)
 			a.personas.returnScreen = screenLauncher
+			a.personas.memberIDs, a.personas.chooseMembers = nil, nil
 			a.personas.message = bindingErr.Error()
 			sessionID := a.startingSessionID
 			if bindingErr.SessionID != "" {

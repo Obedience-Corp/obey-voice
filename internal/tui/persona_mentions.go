@@ -136,7 +136,7 @@ func (m *conversationModel) syncMentions() {
 	m.mentions.start, m.mentions.query = start, query
 	m.mentions.matches = nil
 	if atStart && !pathToken {
-		m.mentions.matches = personaMatches(query, m.mentions.profiles)
+		m.mentions.matches = personaMatches(query, m.inConversation(m.mentions.profiles))
 	}
 	m.mentions.personas = len(m.mentions.matches)
 	if m.composerTakesText() {

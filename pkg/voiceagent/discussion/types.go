@@ -29,6 +29,13 @@ type Settings struct {
 
 func DefaultSettings() Settings    { return Settings{Version: Version, Mode: "invited"} }
 func (s Settings) Clone() Settings { s.Members = slices.Clone(s.Members); return s }
+
+// Includes reports whether a persona is in the conversation. No list means
+// every enabled persona is.
+func (s Settings) Includes(id string) bool {
+	return s.Members == nil || slices.Contains(s.Members, id)
+}
+
 func (s Settings) Validate() error {
 	if s.Version != Version {
 		return fmt.Errorf("unsupported participation version %d", s.Version)
@@ -36,8 +43,8 @@ func (s Settings) Validate() error {
 	if s.Mode != "off" && s.Mode != "invited" && s.Mode != "open" {
 		return fmt.Errorf("invalid participation mode %q", s.Mode)
 	}
-	if s.Members != nil && (len(s.Members) == 0 || len(s.Members) > MaxMembers) {
-		return fmt.Errorf("participation requires 1–%d members", MaxMembers)
+	if s.Members != nil && len(s.Members) == 0 {
+		return errors.New("a conversation needs at least one member")
 	}
 	seen := map[string]bool{}
 	for _, id := range s.Members {

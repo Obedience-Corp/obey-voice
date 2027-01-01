@@ -136,10 +136,7 @@ func NewSelector(opts SelectionOptions) (*Selector, error) {
 			return config.EnsureRuntimeAssets(ctx, cfg, config.AssetRequest{NeedTTS: true}, nil)
 		}
 	}
-	settings := discussion.DefaultSettings()
-	if opts.Base.GroupParticipationMode != "" {
-		settings.Mode = opts.Base.GroupParticipationMode
-	}
+	settings := newParticipation(opts.Base, opts.Initial.PersonaID)
 	if opts.Participation != nil {
 		settings = opts.Participation.Clone()
 	}

@@ -109,6 +109,7 @@ type DesktopState struct {
 	Attachments          []desktopMedia                 `json:"attachments,omitempty"`
 	AttachmentBusy       bool                           `json:"attachment_busy"`
 	Participation        *discussion.Settings           `json:"participation,omitempty"`
+	Members              *DesktopMembers                `json:"members,omitempty"`
 	WorkDir              string                         `json:"work_dir"`
 	WorkDirSource        string                         `json:"work_dir_source"`
 	Notices              []string                       `json:"notices"`
@@ -303,6 +304,8 @@ func (m desktopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				c.turnCancel()
 			}
 			rt.Pipeline.StopPlaybackFrom(pipeline.StopSource{Name: "desktop"})
+		case "members":
+			cmd = c.chooseMembers(desktopMemberIDs(action.Text))
 		case "participation":
 			cmd = c.runParticipationCommand(strings.Fields(action.Text))
 		case "persona":
@@ -478,6 +481,10 @@ func (m desktopModel) state() DesktopState {
 	if rt.SessionCfg != nil && rt.SessionCfg.GroupParticipationEnabled && rt.Participation != nil {
 		settings := rt.Participation()
 		state.Participation = &settings
+	}
+	if c.members != nil {
+		ids := c.members.ids()
+		state.Members = &DesktopMembers{Everyone: ids == nil, IDs: ids}
 	}
 	state.Timers, state.TimerDone = c.timerStrip.desktop(time.Now())
 	state.Stopwatches, state.Context, state.Todo = c.timerStrip.desktopStopwatches(), c.desktopContext(), c.desktopTodo()

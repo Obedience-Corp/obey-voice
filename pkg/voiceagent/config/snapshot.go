@@ -11,6 +11,7 @@ func (cfg *Config) Clone() *Config {
 	c.PersonaWorkerTiers = cfg.PersonaWorkerTiers.Clone()
 	c.STTCustomWords = append([]string(nil), cfg.STTCustomWords...)
 	c.NameSummonAliases = append([]string(nil), cfg.NameSummonAliases...)
+	c.ConversationMembers = append([]string(nil), cfg.ConversationMembers...)
 	c.PersonaDisplayNames = append([]string(nil), cfg.PersonaDisplayNames...)
 	c.SkillsDisabled = append([]string(nil), cfg.SkillsDisabled...)
 	c.Meeting.Route.Destinations = append([]MeetingDestinationConfig(nil), cfg.Meeting.Route.Destinations...)

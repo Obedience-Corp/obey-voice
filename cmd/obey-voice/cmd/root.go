@@ -666,11 +666,12 @@ func conversationRuntimeBuilderWithDirectory(resumeSession *session.Session, tex
 		}
 		if selector != nil {
 			rt.SelectPersona = func(ctx context.Context, id string) (events.PersonaSelection, *config.Config, error) {
-				selected, err := selector.Select(ctx, id, "ui")
+				selected, err := selector.Choose(ctx, id)
 				return selected, selector.Config(), err
 			}
 			rt.Participation = selector.Participation
 			rt.SetParticipation = selector.SetParticipation
+			rt.SetMembers = selector.SetMembers
 			rt.SelectionSnapshot = selector.Snapshot
 			rt.SelectionConfig = selector.Config
 		}

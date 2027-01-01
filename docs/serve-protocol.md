@@ -1052,8 +1052,9 @@ A server configured with experimental group participation advertises
 `group_participation_v1` and `open_interjections_v1`. Older/default servers omit
 these capabilities and do not expose the controls. `session_snapshot` optionally
 includes `participation` (`version: 1`, `mode`, `members`) and `discussion`.
-`members: null` means all enabled personas; an explicit subset contains one to
-eight unique persona IDs.
+`members: null` means all enabled personas; an explicit subset contains at least
+one persona ID, each once. The persona that is answering can always be addressed,
+listed or not.
 
 Send `{"type":"set_participation","request_id":"unique-id","mode":"invited","members":["jarvis","samantha"]}`.
 `request_id`, `mode`, and `members` are required; use explicit JSON `null` to reset

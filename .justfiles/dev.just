@@ -61,6 +61,16 @@ demo-voice-stays-loaded: build
     just _optimize-demo-gif demos/voice-stays-loaded.gif
     ls -lh demos/voice-stays-loaded.gif
 
+# Take a persona out of a conversation, so its name is only a name.
+demo-conversation-members: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/conversation-members.tape
+    python3 demos/fixtures/conversation-members.py --verify
+    just _optimize-demo-gif demos/conversation-members.gif
+    ls -lh demos/conversation-members.gif
+
 # Ctrl+L stops and starts listening in the real TUI, with a microphone that is a script.
 demo-mic-key: build
     #!/usr/bin/env bash

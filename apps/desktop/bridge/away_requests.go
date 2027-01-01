@@ -95,7 +95,7 @@ func (h *host) awayRequest(ctx context.Context, r request, o *output) (handled b
 			break
 		}
 		h.jobs.run(ctx, o, r, func(ctx context.Context) (any, error) { return personasThere(ctx, to.dial) })
-	case "text", "mic", "audio", "talk_down", "talk_up", "interrupt", "persona", "participation", "manager", "return",
+	case "text", "mic", "audio", "talk_down", "talk_up", "interrupt", "persona", "participation", "members", "manager", "return",
 		"attachment_add", "attachment_paste", "attachment_remove", "recording_replay", "recording_transcribe",
 		"audio_reset", "audio_capture_start", "audio_capture_stop", "settings_refresh", "clear", "quit",
 		"enroll", "enroll_cancel", "enroll_remove", "preview", "preview_stop", "worker_reload",

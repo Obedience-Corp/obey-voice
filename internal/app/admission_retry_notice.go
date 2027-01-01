@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/admission"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
 
 // AdmissionRetryNotice describes manual retry guidance for an admission failure.
@@ -46,6 +48,11 @@ func BuildAdmissionRetryNotice(err error, originalInput string) (notice Admissio
 				quotedInput,
 		}, true
 	case admission.FailureIdentityRefusal:
+		var absent *summon.AbsentTargetError
+		if errors.As(err, &absent) {
+			// The error itself says what to do.
+			return AdmissionRetryNotice{Category: category, Message: "Nobody was asked." + quotedInput}, true
+		}
 		return AdmissionRetryNotice{
 			Category: category,
 			Message: "Persona routing refused that identity selection (identity refusal). " +

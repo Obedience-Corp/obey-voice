@@ -268,7 +268,9 @@ same chat and restores its previous microphone state. In a supported shared
 conversation, selecting another persona changes the responder for the next turn
 and keeps the current session, history and running work. Opening or cancelling
 the manager does not change the responder. Selection from the launcher sets the
-default for a new conversation instead.
+default for a new conversation instead. `Space` in the same list puts a persona
+in the conversation or takes it out; see
+[Who is in a conversation](personas.md#who-is-in-a-conversation).
 
 Say or type "record this meeting" to record the meeting you are in. The
 conversation waits behind the recorder and comes back when you stop it; see

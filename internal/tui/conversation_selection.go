@@ -30,6 +30,7 @@ func (m *conversationModel) configureSelection(rt *ConversationRuntime) {
 		m.selectionCancel()
 	}
 	m.selectionRuntime = rt
+	m.members = newConversationMembers(rt)
 	m.selection = events.PersonaSelection{}
 	m.selectionRevision = 0
 	m.selectionConfig = nil
@@ -53,6 +54,7 @@ func (m *conversationModel) cancelSelection() {
 		m.selectionCancel = nil
 	}
 	m.selectionRuntime = nil
+	m.members = nil
 	m.selectionBusy = false
 	m.selectionQueue = nil
 	m.selectionEpoch++
