@@ -57,7 +57,7 @@ func TestNewSegmentDecoderSelection(t *testing.T) {
 			wantProvider:  config.STTProviderParakeet,
 			wantMode:      config.STTModeOffline,
 			wantModelID:   config.DefaultParakeetModel,
-			wantRevision:  "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714",
+			wantRevision:  "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775",
 			wantLanguages: []string{"en"},
 		},
 		{
@@ -67,7 +67,7 @@ func TestNewSegmentDecoderSelection(t *testing.T) {
 			wantProvider:  config.STTProviderParakeet,
 			wantMode:      config.STTModeOffline,
 			wantModelID:   "tdt-0.6b-v3",
-			wantRevision:  "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+			wantRevision:  "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
 			wantLanguages: []string{"fr"},
 		},
 		{

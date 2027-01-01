@@ -94,3 +94,42 @@ func TestDoctorWarnsWhenParakeetIsEnglishOnlyForAnotherLanguage(t *testing.T) {
 	}
 	t.Fatal("no stt-language diagnostic for de-DE + English-only Parakeet")
 }
+
+// An earlier v2 archive whose contents were compared with the current one's
+// stays in use: an update must not download the model again.
+func TestParakeetInstallsFromTheEarlierArchiveStayInUse(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &Config{ParakeetModel: "tdt-0.6b-v2"}
+	asset, err := sttAsset(cfg, NormalizedSTT{Provider: STTProviderParakeet, Mode: STTModeOffline})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := AssetManifest{Schema: AssetSchema, Assets: []Asset{*asset}}
+	target := filepath.Join(dir, asset.TargetDir)
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range asset.CheckFiles {
+		if err := os.WriteFile(filepath.Join(target, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for sum, want := range map[string]bool{
+		asset.Archive.SHA256: true,
+		"6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714": true,
+		"157c157bc51155e03e37d2466522a3a737dd9c72bb25f36eb18912964161e1ad": false,
+	} {
+		if err := writeArchiveInstallMarker(target, asset.ID, asset.Archive.URL, sum, asset.CheckFiles); err != nil {
+			t.Fatal(err)
+		}
+		if got := manifest.Status(dir)[0].Installed; got != want {
+			t.Errorf("an install from %s is reported as installed: %v, want %v", sum, got, want)
+		}
+		// What decides whether to download.
+		archive := manifest.ModelArchives(dir)[0]
+		source := archiveSource{ID: archive.ID, URL: archive.URL, SHA256: archive.SHA256, PriorSHA256: archive.PriorSHA256}
+		if got := source.installedIn(target, archive.CheckFiles); got != want {
+			t.Errorf("an install from %s is kept: %v, want %v", sum, got, want)
+		}
+	}
+}

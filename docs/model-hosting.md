@@ -5,7 +5,7 @@ against a SHA-256 pinned in `pkg/voiceagent/config`. A pin only helps while the
 URL keeps serving the same bytes. Several upstream projects replace a release
 file under the same name: the Kokoro archive changed three times in 2026, and
 each time fresh installs failed with "checksum mismatch" until the pin was
-updated.
+updated. The Parakeet archives were replaced on 2026-11-07 and 2026-12-25.
 
 ## The rule
 
