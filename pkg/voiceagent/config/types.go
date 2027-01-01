@@ -221,6 +221,9 @@ type Config struct {
 	PersonaRoutingTimeout     int    `mapstructure:"persona_routing_timeout"`
 	GroupParticipationEnabled bool   `mapstructure:"group_participation_enabled"`
 	GroupParticipationMode    string `mapstructure:"group_participation_mode"`
+	// ConversationMembers are the persona IDs in a new conversation besides the
+	// one that answers it. Empty is every enabled persona.
+	ConversationMembers []string `mapstructure:"conversation_members"`
 	// HostedPersonaSharing is what a persona on a hosted backend receives of a
 	// shared conversation: "from_invite" (default) or "whole_conversation".
 	HostedPersonaSharing string `mapstructure:"hosted_persona_sharing"`

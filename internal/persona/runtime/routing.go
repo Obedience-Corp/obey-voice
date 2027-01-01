@@ -104,7 +104,7 @@ func (s *Selector) Route(ctx context.Context, input string, background bool) (pi
 // is running, when it can take it and hand it back. Otherwise the selected
 // persona answers: a timer never makes a one-way switch.
 func (s *Selector) selectScheduled(ctx context.Context, id string) {
-	if id == s.Snapshot().PersonaID {
+	if id == s.Snapshot().PersonaID || !s.inConversation(id) {
 		return
 	}
 	profile, err := s.opts.Catalog.Load(id)
@@ -172,7 +172,7 @@ func (s *Selector) fixedResponder() bool {
 	}
 	live := s.Snapshot().PersonaID
 	for _, p := range profiles {
-		if p.Inactive || p.ID == live {
+		if p.Inactive || p.ID == live || !s.inConversation(p.ID) {
 			continue
 		}
 		if provider, _ := s.canTakeOver(p); slices.Contains(sharedHistoryProviders, provider) {
@@ -205,6 +205,10 @@ func (s *Selector) routeExplicitHandover(ctx context.Context, input string, back
 		return admitted, false, nil
 	}
 	exact := roster.ResolveForegroundControl(input)
+	var absent *summon.AbsentTargetError
+	if errors.As(exact.Err, &absent) {
+		return admitted, true, wrapIdentityRefusalFailure(ctx, "route", absent)
+	}
 	if exact.Kind != summon.ExactControlValid || !explicitHandover(exact.Address) {
 		return admitted, false, nil
 	}

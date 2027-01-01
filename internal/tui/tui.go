@@ -442,6 +442,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.onPersonaSelectionRequest(msg)
 	case personaSelectionResultMsg:
 		return a.onPersonaSelectionResult(msg)
+	case membersSavedMsg:
+		return a.onMembersSaved(msg)
 	case talkHotkeyEventMsg:
 		return a.onTalkHotkeyEvent(msg)
 	case workProjectionPollMsg, tea.FocusMsg:

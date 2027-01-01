@@ -126,6 +126,10 @@
       "value": 0.8,
       "source": "default"
     },
+    "conversation_members": {
+      "value": [],
+      "source": "default"
+    },
     "cursor_model": {
       "value": "",
       "source": "default"

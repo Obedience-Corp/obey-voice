@@ -62,6 +62,9 @@ type ConversationRuntime struct {
 	SelectPersona    func(context.Context, string) (events.PersonaSelection, *config.Config, error)
 	Participation    func() discussion.Settings
 	SetParticipation func(context.Context, discussion.Settings) error
+	// SetMembers chooses which personas are in this conversation; nil is every
+	// enabled one. Nil where the host has no such choice.
+	SetMembers func(context.Context, []string) error
 	// SelectionSnapshot supplies the current session binding to the TUI when a
 	// manager is opened or a runtime is restored.
 	SelectionSnapshot func() events.PersonaSelection

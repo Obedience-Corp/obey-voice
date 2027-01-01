@@ -45,7 +45,7 @@ type away struct {
 // awayActions are the desktop actions a conversation elsewhere takes. The
 // rest are about this computer's settings, files and devices.
 var awayActions = []string{
-	"text", "mic", "audio", "talk_down", "talk_up", "interrupt", "persona", "participation",
+	"text", "mic", "audio", "talk_down", "talk_up", "interrupt", "persona", "participation", "members",
 	"attachment_add", "attachment_paste", "attachment_remove", "recording_replay", "recording_transcribe",
 	"timer_cancel", "worker_stop", "workers_stop", "workers_enabled",
 }

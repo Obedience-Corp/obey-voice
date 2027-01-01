@@ -9,6 +9,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/admission"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/events"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/pipeline"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/summon"
 )
 
 func TestClassifyVoiceTurnFailureShutsDownOnParentAdmissionCancellationCategory(t *testing.T) {
@@ -131,5 +132,13 @@ func TestRunTextModeAdmissionFailureEmitsRetryNoticeAndKeepsOriginalInput(t *tes
 	}
 	if !found {
 		t.Fatalf("manual retry notice missing from info events: %v", infos)
+	}
+}
+
+func TestAbsentPersonaNoticeLeavesOutTheSwitchHint(t *testing.T) {
+	err := &pipeline.AdmissionError{Err: admission.WrapFailure(admission.FailureIdentityRefusal, "route", &summon.AbsentTargetError{DisplayName: "Milo"})}
+	notice, ok := BuildAdmissionRetryNotice(err, "@milo hello")
+	if !ok || strings.Contains(notice.Message, "switch to") || !strings.Contains(notice.Message, "@milo hello") {
+		t.Fatalf("notice = %+v, %v", notice, ok)
 	}
 }

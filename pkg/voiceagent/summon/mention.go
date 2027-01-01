@@ -19,6 +19,9 @@ func (r *Roster) ResolveAgentMention(text string) ExactControl {
 		id, ok := r.byID[strings.ToLower(mention.Target)]
 		if !ok {
 			address, err := r.Lookup(mention.Target)
+			if _, absent := r.AbsentName(mention.Target); absent {
+				continue // only the user decides who is in the conversation
+			}
 			if err != nil {
 				return ExactControl{Kind: ExactControlInvalid, Err: err}
 			}
@@ -50,6 +53,9 @@ func (r *Roster) resolveMention(input string) ExactControl {
 	}
 	id, ok := r.byID[strings.ToLower(target)]
 	if !ok {
+		if name, absent := r.AbsentName(target); absent {
+			return ExactControl{Kind: ExactControlInvalid, Err: &AbsentTargetError{DisplayName: name}}
+		}
 		return ExactControl{Kind: ExactControlInvalid, Err: &UnknownTargetError{Target: "@" + target}}
 	}
 	return ExactControl{Kind: ExactControlValid, Address: Address{

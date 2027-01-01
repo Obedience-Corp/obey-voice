@@ -1426,6 +1426,14 @@ tier limits a backend enforces is in
 [Who does the work](delegation.md#who-does-the-work). `obey-voice doctor`
 lists who does each persona's work.
 
+### Who is in a conversation
+
+`conversation_members` lists the persona IDs in a new conversation, besides the
+one that answers it. Empty, the default, is every enabled persona. Choose them
+with `Space` in **Personas** on the main menu. Config file only: it has no
+environment variable. See
+[Who is in a conversation](personas.md#who-is-in-a-conversation).
+
 ### Experimental group participation
 
 `group_participation_enabled` defaults to `false` and takes effect in a new

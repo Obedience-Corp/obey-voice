@@ -963,6 +963,19 @@
       "editable": true
     },
     {
+      "key": "conversation_members",
+      "type": "list\u003cstring\u003e",
+      "default": [],
+      "allows_empty": false,
+      "group": "brain",
+      "title": "Personas in a conversation",
+      "help": "The persona IDs that are in a new conversation, besides the one that answers it. Nobody else can be addressed, handed to or invited there. Empty is every enabled persona. Chosen with space in Personas.",
+      "restart_required": true,
+      "restart_verified": false,
+      "persona_overridable": false,
+      "editable": true
+    },
+    {
       "key": "cursor_model",
       "type": "string",
       "default": "",

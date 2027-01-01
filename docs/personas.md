@@ -921,6 +921,30 @@ These previews use the saved persona's speech provider, voice, and tier,
 including inherited Settings defaults. They do not activate, edit, or save the
 persona, and inactive personas can be previewed too.
 
+## Who is in a conversation
+
+Every enabled persona is in a conversation until you choose. Open `/personas`
+(or `/members`) in the conversation:
+
+| Key | What it does |
+| --- | --- |
+| `Space` | Put the highlighted persona in the conversation, or take it out |
+| `a` | Everyone, or only the persona that is answering |
+| `Enter` | Make the highlighted persona answer. It joins if it was out |
+
+`✓` marks who answers, `●` who is in and `○` who is out. A persona that is out
+cannot be addressed by you, handed the conversation, or invited by another
+persona. Its name is ordinary text, so a persona can share the name of someone
+you talk about. `@name` and "switch to name" tell you it is out instead of
+switching. The persona that is answering stays in; switch first to take it out. A
+timer set by one that is out goes off with whoever is answering.
+
+The choice is saved with the conversation. To choose who is in new ones, use the
+same keys in **Personas** on the main menu; that is the
+[`conversation_members`](configuration.md#who-is-in-a-conversation) setting. A
+persona created later is in only while everyone is. To keep a persona out of
+every conversation, disable it with `x`.
+
 ## Group participation (experimental)
 
 With a local Ollama brain, enable `group_participation_enabled: true` in your
@@ -931,9 +955,10 @@ chance to contribute. An agent can pass. Later replies can answer or challenge a
 specific earlier contribution, including returning to an earlier speaker.
 
 Use `/participation` in the conversation to inspect settings, or
-`/participation invited jarvis,samantha` to choose a subset. `all` includes enabled
-personas. Modes are `off`, `invited`, and `open`; open permits at most one useful
-addition after an ordinary completed reply. The desktop conversation and native
+`/participation invited jarvis,samantha` to choose
+[who is in the conversation](#who-is-in-a-conversation) at the same time. `all`
+includes enabled personas. Modes are `off`, `invited`, and `open`; open permits
+at most one useful addition after an ordinary completed reply. The desktop conversation and native
 Mac Talk view expose the same controls. Settings belong to the current saved
 conversation; resuming it does not resume autonomous speech.
 

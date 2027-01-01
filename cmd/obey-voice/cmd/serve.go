@@ -681,7 +681,7 @@ func (s *servePersonaSwitcher) applyContext(ctx context.Context, id string) (net
 	if err := s.initialize(); err != nil {
 		return netapi.PersonaAck{}, err
 	}
-	selected, err := s.selector.Select(ctx, id, "ui")
+	selected, err := s.selector.Choose(ctx, id)
 	if err != nil {
 		return netapi.PersonaAck{}, err
 	}
@@ -792,7 +792,7 @@ func (s *servePersonaSwitcher) resume(ctx context.Context, id string) error {
 	if s.selector == nil {
 		return nil
 	}
-	if err := s.selector.RestoreParticipation(restored.Participation); err != nil {
+	if err := s.selector.RestoreParticipation(restored.Participation, restored.SelectedPersonaID); err != nil {
 		return err
 	}
 	s.selector.RestoreSession(restored.ID, restored.SelectedPersonaID, restored.SelectedPersonaDisplayName, restored.SelectedPersonaPromptHash, cfg.ConversationDirectories)

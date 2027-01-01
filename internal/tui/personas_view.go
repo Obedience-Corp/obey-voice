@@ -19,7 +19,11 @@ func (m personasModel) View() string {
 	var b strings.Builder
 	b.WriteString(headerStyle.Render("  Personas"))
 	b.WriteString("\n")
-	b.WriteString(dimStyle.Render(ansi.Truncate("  Choose who responds · compare models and voices", width, "…")))
+	subtitle := "  Choose who responds · compare models and voices"
+	if m.choosesMembers() && m.formMode == "" {
+		subtitle = "  " + m.memberLegend()
+	}
+	b.WriteString(dimStyle.Render(ansi.Truncate(subtitle, width, "…")))
 	b.WriteString("\n")
 	if m.height == 0 || m.height >= 10 {
 		b.WriteString(dimStyle.Render(strings.Repeat("─", max(width, 1))))
@@ -60,6 +64,9 @@ func (m personasModel) View() string {
 		b.WriteString("\n")
 	}
 	help := "  ↑/↓ • enter switch • p preview/stop • x enable/disable • e edit • n create • m model • d delete • esc back"
+	if m.choosesMembers() {
+		help = "  ↑/↓ • enter switch • space in/out • a everyone • p preview/stop • x enable/disable • e edit • n create • m model • d delete • esc back"
+	}
 	switch {
 	case m.addVoice.active():
 		help = m.addVoice.help()
@@ -75,9 +82,14 @@ func (m personasModel) View() string {
 		help = "  y delete permanently • any other key cancels"
 	}
 	if m.formMode == "" && m.confirmDeleteID == "" && m.screenHeight() >= 16 {
-		b.WriteString(dimStyle.Render(ansi.Truncate("  ↑/↓ navigate · enter switch · p preview/stop · m model · e edit", width, "…")))
-		b.WriteString("\n")
+		first := "  ↑/↓ navigate · enter switch · p preview/stop · m model · e edit"
 		help = "  n create · x enable/disable · d delete · esc back"
+		if m.choosesMembers() {
+			first = "  ↑/↓ navigate · enter switch · space in/out · a everyone · p preview/stop"
+			help = "  m model · e edit · n create · x enable/disable · d delete · esc back"
+		}
+		b.WriteString(dimStyle.Render(ansi.Truncate(first, width, "…")))
+		b.WriteString("\n")
 	}
 	b.WriteString(dimStyle.Render(ansi.Truncate(help, width, "…")))
 	return b.String()

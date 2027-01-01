@@ -57,6 +57,10 @@ func isIdentityRefusal(err error) bool {
 	if errors.As(err, &unknown) {
 		return true
 	}
+	var absent *summon.AbsentTargetError
+	if errors.As(err, &absent) {
+		return true
+	}
 	var ambiguous *summon.AmbiguousTargetError
 	if errors.As(err, &ambiguous) {
 		return true

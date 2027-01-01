@@ -341,7 +341,7 @@ func TestGroupAudienceCannotApplyAfterParticipationChanges(t *testing.T) {
 	if saved.Participation == nil || !slices.Equal(saved.Participation.Members, []string{"samantha"}) {
 		t.Fatalf("settings not persisted: %+v", saved.Participation)
 	}
-	if err := f.selector.RestoreParticipation(saved.Participation); err != nil {
+	if err := f.selector.RestoreParticipation(saved.Participation, "samantha"); err != nil {
 		t.Fatal(err)
 	}
 	if f.selector.DiscussionSnapshot() != nil {

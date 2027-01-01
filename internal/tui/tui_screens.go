@@ -315,6 +315,10 @@ func (a App) switchScreen(msg switchScreenMsg) (tea.Model, tea.Cmd) {
 				id := a.runtime.PersonaID
 				a.personas.selectedPersona = func() string { return id }
 			}
+			a.personas.memberIDs, a.personas.chooseMembers = nil, nil
+			if members := a.conversation.members; members != nil {
+				a.personas.memberIDs, a.personas.chooseMembers = members.ids, a.conversation.chooseMembers
+			}
 			a.personas.requestSelection = func(id string) tea.Cmd {
 				return func() tea.Msg { return personaSelectionRequestMsg{id: id} }
 			}

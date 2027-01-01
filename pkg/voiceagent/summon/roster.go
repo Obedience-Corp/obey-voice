@@ -16,6 +16,9 @@ type Identity struct {
 	ID          string
 	DisplayName string
 	Aliases     []string
+	// Absent is a persona outside the conversation. Its names address nobody;
+	// an explicit switch or @mention is refused with an AbsentTargetError.
+	Absent bool
 }
 
 // Address is the result of classifying one finalized transcript. A zero
@@ -55,6 +58,16 @@ func (e *UnknownTargetError) Error() string {
 	return fmt.Sprintf("unknown persona %q", e.Target)
 }
 
+// AbsentTargetError reports an explicit switch to or @mention of a persona that
+// exists but is not in this conversation.
+type AbsentTargetError struct {
+	DisplayName string
+}
+
+func (e *AbsentTargetError) Error() string {
+	return fmt.Sprintf("%s is not in this conversation; press space on that name in /personas to add it", e.DisplayName)
+}
+
 // AmbiguousTargetError refuses an addressed name shared by multiple personas.
 // The conflicting IDs are sorted, independent of catalog input order.
 type AmbiguousTargetError struct {
@@ -81,13 +94,16 @@ type Roster struct {
 	ambiguous map[string][]string
 	byID      map[string]string
 	display   map[string]string
+	// absent is the display name of each persona outside the conversation, by
+	// every lower-case ID and name it goes by.
+	absent map[string]string
 }
 
 // NewRoster validates and builds a deterministic address table. Shared names,
 // including generated first words, are recorded as ambiguous. Resolve refuses
 // only an address using that name, keeping unrelated conversation available.
 func NewRoster(identities []Identity) (*Roster, error) {
-	roster := &Roster{byName: make(map[string]rosterName), ambiguous: make(map[string][]string), byID: make(map[string]string), display: make(map[string]string)}
+	roster := &Roster{byName: make(map[string]rosterName), ambiguous: make(map[string][]string), byID: make(map[string]string), display: make(map[string]string), absent: make(map[string]string)}
 	ids := make(map[string]struct{}, len(identities))
 	for i, identity := range identities {
 		id := strings.TrimSpace(identity.ID)
@@ -98,6 +114,10 @@ func NewRoster(identities []Identity) (*Roster, error) {
 			return nil, fmt.Errorf("duplicate identity ID %q", id)
 		}
 		ids[id] = struct{}{}
+		if identity.Absent {
+			roster.addAbsent(id, identity)
+			continue
+		}
 		roster.byID[strings.ToLower(id)] = id
 
 		display := normalizeName(identity.DisplayName)
@@ -139,6 +159,37 @@ func NewRoster(identities []Identity) (*Roster, error) {
 		return cmp.Or(cmp.Compare(b.orderLength, a.orderLength), cmp.Compare(a.value, b.value))
 	})
 	return roster, nil
+}
+
+func (r *Roster) addAbsent(id string, identity Identity) {
+	display := strings.TrimSpace(identity.DisplayName)
+	if display == "" {
+		display = id
+	}
+	names := append([]string{id, display}, identity.Aliases...)
+	if words := strings.Fields(display); len(words) > 1 {
+		names = append(names, words[0])
+	}
+	for _, name := range names {
+		if key := normalizeName(name); key != "" && r.absent[key] == "" {
+			r.absent[key] = display
+		}
+	}
+}
+
+// AbsentName is the display name of the persona a name or ID belongs to when
+// that persona is not in the conversation. A name someone in the conversation
+// also goes by is theirs.
+func (r *Roster) AbsentName(name string) (string, bool) {
+	key := normalizeName(name)
+	if _, present := r.byName[key]; present {
+		return "", false
+	}
+	if _, present := r.byID[key]; present {
+		return "", false
+	}
+	display, ok := r.absent[key]
+	return display, ok
 }
 
 // DisplayName is the configured display name of a persona ID, or the ID itself
@@ -230,6 +281,9 @@ func (r *Roster) resolveSwitch(original, lead string) (Address, bool, error) {
 	target := switchTarget(targetText)
 	if target == "" {
 		return Address{}, false, nil
+	}
+	if name, ok := r.AbsentName(target); ok {
+		return Address{Remainder: original, Reason: ReasonUnknownTarget}, true, &AbsentTargetError{DisplayName: name}
 	}
 	return Address{Remainder: original, Reason: ReasonUnknownTarget}, true, &UnknownTargetError{Target: target}
 }

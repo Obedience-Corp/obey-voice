@@ -102,16 +102,20 @@ type personasModel struct {
 	preview  voicePreview
 	addVoice addVoiceModel
 
-	listPersonas         func() ([]*persona.Profile, error)
-	usePersona           func(*config.Config, string) error
-	createPersona        func(*config.Config, persona.CreateOpts) (*persona.Profile, error)
-	savePrompt           func(id, systemPrompt string) (*persona.Profile, error)
-	saveName             func(id, displayName string) (*persona.Profile, error)
-	saveStack            func(id string, b persona.Brain, t persona.TTS) (*persona.Profile, error)
-	saveDirectory        func(id, directory string) (*persona.Profile, error)
-	deletePersona        func(*config.Config, string) (*persona.DeleteResult, error)
-	setInactive          func(*config.Config, string, bool) (*persona.Profile, error)
-	selectedPersona      func() string
+	listPersonas    func() ([]*persona.Profile, error)
+	usePersona      func(*config.Config, string) error
+	createPersona   func(*config.Config, persona.CreateOpts) (*persona.Profile, error)
+	savePrompt      func(id, systemPrompt string) (*persona.Profile, error)
+	saveName        func(id, displayName string) (*persona.Profile, error)
+	saveStack       func(id string, b persona.Brain, t persona.TTS) (*persona.Profile, error)
+	saveDirectory   func(id, directory string) (*persona.Profile, error)
+	deletePersona   func(*config.Config, string) (*persona.DeleteResult, error)
+	setInactive     func(*config.Config, string, bool) (*persona.Profile, error)
+	selectedPersona func() string
+	// memberIDs is who is in the conversation, nil for every enabled persona,
+	// and chooseMembers changes it. Both are nil where there is no choice.
+	memberIDs            func() []string
+	chooseMembers        func([]string) tea.Cmd
 	loadPrompt           func(name string) (string, error)
 	loadPromptForProfile func(*persona.Profile) (string, error)
 	defaultPrompt        func() (string, error)
@@ -167,6 +171,7 @@ func newPersonas(cfg *config.Config) personasModel {
 	// finds route destinations: `camp list --json`, on form open, never here.
 	m.directory.discover = campdirs.DiscoverDefault
 	m.voices.load = liveVoiceCatalog
+	m.useDefaultMembers()
 	m.reload()
 	return m
 }
@@ -316,6 +321,10 @@ func (m personasModel) Update(msg tea.Msg) (personasModel, tea.Cmd) {
 			m.beginDelete()
 		case "x":
 			m.toggleInactive()
+		case " ":
+			return m, m.toggleMember()
+		case "a":
+			return m, m.toggleEveryone()
 		case "esc", "q":
 			return m, func() tea.Msg { return switchScreenMsg(m.returnScreen) }
 		}

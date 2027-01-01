@@ -79,7 +79,7 @@ var slashCommands = []slashCommand{
 	{id: commandModel, name: "/model", usage: "/model [name]", description: "Show the models you can use, or switch this conversation to one"},
 	{id: commandSettings, name: "/settings", usage: "/settings", description: "Open TUI settings"},
 	{id: commandParticipation, name: "/participation", usage: "/participation [off|invited|open] [all|id,id]", description: "Show or change agent participation and conversation members"},
-	{id: commandPersonas, name: "/personas", usage: "/personas", description: "Browse, select, create, or edit personas"},
+	{id: commandPersonas, name: "/personas", usage: "/personas", description: "Choose who answers and who is in, or edit", aliases: []string{"/members"}},
 	{id: commandWork, name: "/work", usage: workUsage, description: "Inspect work, correct or cancel a job, and control result delivery"},
 	{id: commandTimers, name: "/timers", usage: "/timers [cancel N|label]", description: "Show your timers, reminders and stopwatches, or cancel a timer"},
 	{id: commandStopwatch, name: "/stopwatch", usage: "/stopwatch [label] | stop [N|label]", description: "Start a stopwatch, or stop one and see how long it ran"},

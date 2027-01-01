@@ -32,9 +32,13 @@ func (s *Selector) conversationRoster() (*summon.Roster, []brain.GroupParticipan
 		if p.ID == s.opts.Initial.PersonaID {
 			aliases = append(aliases, s.opts.Base.NameSummonAliases...)
 		}
-		identities = append(identities, summon.Identity{ID: p.ID, DisplayName: p.DisplayName, Aliases: aliases})
+		absent := !s.inConversation(p.ID)
+		identities = append(identities, summon.Identity{ID: p.ID, DisplayName: p.DisplayName, Aliases: aliases, Absent: absent})
 		if words := strings.Fields(p.DisplayName); len(words) > 1 {
 			aliases = append(slices.Clone(aliases), words[0])
+		}
+		if absent {
+			continue
 		}
 		participants = append(participants, brain.GroupParticipant{Name: p.DisplayName, Aliases: aliases})
 	}
@@ -54,7 +58,7 @@ func agentMentionName(roster *summon.Roster) func(string) (string, bool) {
 	return func(target string) (string, bool) {
 		exact := roster.ResolveAgentMention("@" + target)
 		if exact.Kind != summon.ExactControlValid {
-			return "", false
+			return roster.AbsentName(target)
 		}
 		return roster.DisplayName(exact.Address.PersonaID), true
 	}
@@ -339,6 +343,10 @@ func (s *Selector) commitHandoff(expected events.PersonaSelection, personaID, in
 		defer s.transitionMu.Unlock()
 		if s.Snapshot() != expected {
 			return pipeline.ResponseAdmission{}, &pipeline.InviteRefusal{Reason: selectionMoved}
+		}
+		if !s.inConversation(personaID) {
+			// Only this persona is out; those invited after it are still asked.
+			return pipeline.ResponseAdmission{}, s.absentError(personaID)
 		}
 		// Resolve the roster before durable publication. No fallible Admit or
 		// profile reload may follow a successful selection and strand its target.

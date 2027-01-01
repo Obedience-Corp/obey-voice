@@ -36,6 +36,9 @@ func (r *Roster) ResolveForegroundControl(text string) ExactControl {
 		if address.Reason == ReasonAmbiguousTarget {
 			return ExactControl{Kind: ExactControlInvalid, Address: address, Err: err}
 		}
+		if _, absent := err.(*AbsentTargetError); absent {
+			return ExactControl{Kind: ExactControlInvalid, Address: address, Err: err}
+		}
 		return matched
 	}
 	if address.PersonaID != "" && address.Reason == ReasonVocative {
@@ -113,6 +116,13 @@ func (r *Roster) matchExactGreetingOrSwitch(original, core string) ExactControl 
 			}
 		}
 		return ExactControl{Kind: ExactControlValid, Address: address}
+	}
+	if name, ok := r.AbsentName(switchTarget); ok {
+		return ExactControl{
+			Kind:    ExactControlInvalid,
+			Address: Address{Remainder: original, Reason: ReasonUnknownTarget},
+			Err:     &AbsentTargetError{DisplayName: name},
+		}
 	}
 	// A tail after an unknown target is not a strict whole-input switch
 	// control; leave it to semantic routing instead of deterministic refusal.

@@ -163,7 +163,6 @@ func (m personasModel) listLines(bodyRows int) []string {
 	visible := m.visibleRows()
 	start := min(max(m.offset, 0), max(m.listLen()-1, 0))
 	end := min(start+visible, m.listLen())
-	active := m.listActiveID()
 	for i := start; i < end; i++ {
 		prefix, style := "  ", normalStyle
 		if i == m.cursor {
@@ -184,15 +183,14 @@ func (m personasModel) listLines(bodyRows int) []string {
 			}
 			continue
 		}
-		name := displayName(p)
-		if p.ID == active {
-			name = "✓ " + name
-		}
+		name := m.memberMark(p) + displayName(p)
 		if p.Inactive {
 			name += " [inactive]"
 			if i != m.cursor {
 				style = dimStyle
 			}
+		} else if m.choosesMembers() && !m.isMember(p) && i != m.cursor {
+			style = dimStyle
 		}
 		stack := m.stacks[p.ID]
 		llm := stack.provider + " / " + stack.model
@@ -231,6 +229,11 @@ func (m personasModel) personaDetailLines() []string {
 		}
 		if p.ID == m.listActiveID() {
 			state = "✓ active"
+		} else if m.choosesMembers() && !p.Inactive {
+			state = "● in " + m.membersWhere()
+			if !m.isMember(p) {
+				state = "○ out of " + m.membersWhere()
+			}
 		}
 		title = headerStyle.Render(displayName(p))
 		body = append(body, dimStyle.Render(p.ID+" · "+state))

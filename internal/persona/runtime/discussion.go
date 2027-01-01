@@ -82,28 +82,10 @@ func (s *Selector) SetParticipation(ctx context.Context, settings discussion.Set
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !s.opts.Base.GroupParticipationEnabled {
+	if settings.Mode != s.Participation().Mode && !s.opts.Base.GroupParticipationEnabled {
 		return errors.New("enable group_participation_enabled for a new conversation first")
 	}
-	for _, id := range settings.Members {
-		if _, err := s.opts.Catalog.ResolveBinding(s.opts.Base, id); err != nil {
-			return err
-		}
-	}
-	if s.opts.PersistParticipation == nil {
-		return errors.New("this host cannot persist participation settings")
-	}
-	if err := s.opts.PersistParticipation(settings); err != nil {
-		if !session.WriteCommitted(err) {
-			return err
-		}
-		s.warnPersistence(err)
-	}
-	s.EndDiscussion("superseded")
-	s.groupMu.Lock()
-	s.participation = settings.Clone()
-	s.groupMu.Unlock()
-	return nil
+	return s.applyParticipation(ctx, settings)
 }
 func (s *Selector) groupParticipants() ([]discussion.Participant, map[string]string, []persona.CatalogIssue, error) {
 	profiles, issues, err := s.opts.Catalog.ListWithIssues()
@@ -124,7 +106,7 @@ func (s *Selector) groupParticipants() ([]discussion.Participant, map[string]str
 	participants := []discussion.Participant{}
 	ids := map[string]string{}
 	for _, p := range profiles {
-		if p.Inactive || (settings.Members != nil && !slices.Contains(settings.Members, p.ID)) {
+		if p.Inactive || (!settings.Includes(p.ID) && p.ID != current) {
 			continue
 		}
 		key := fmt.Sprintf("p%d", len(participants))
@@ -373,12 +355,10 @@ func (s *Selector) groupFingerprint(g *groupRun) (string, error) {
 	return digest(hashes), nil
 }
 
-// RestoreParticipation loads stable session settings without restarting any discussion.
-func (s *Selector) RestoreParticipation(saved *discussion.Settings) error {
-	settings := discussion.DefaultSettings()
-	if s.opts.Base.GroupParticipationMode != "" {
-		settings.Mode = s.opts.Base.GroupParticipationMode
-	}
+// RestoreParticipation loads stable session settings without restarting any
+// discussion. personaID is who answers the restored conversation.
+func (s *Selector) RestoreParticipation(saved *discussion.Settings, personaID string) error {
+	settings := newParticipation(s.opts.Base, personaID)
 	if saved != nil {
 		settings = saved.Clone()
 	}
