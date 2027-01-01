@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## v0.9.0
+
+This list is the highlights. The [v0.9.0 release notes](https://github.com/Obedience-Corp/obey-voice/releases/tag/v0.9.0) list every pull request.
+
+**Conversations**
+
+- Choose which personas are in a conversation, and which are in new ones. `Space` puts one in or takes it out; one that is out is not addressed or handed to.
+- The key that turns the microphone on and off is now `Ctrl+L`, for listen. `Ctrl+G` still works where no other program takes it.
+- Say "record this meeting" and the recorder opens. Afterwards you are back in the same conversation, which can summarize the meeting.
+- A persona on an Ollama model can play you an audio file. It comes out of the device you are talking from. Formats other than 16-bit WAV need `ffmpeg`.
+- On speakers, a reply is less likely to stop itself when a persona sounds like an enrolled speaker.
+
+**Drama 3 and your own voices**
+
+- A conversation opens in seconds and answers as text while its voice loads. A reply that came first is spoken once the voice is ready.
+- The voice stays loaded for five minutes after a conversation ends, so the next one speaks at once. That holds about 25 GB of memory; `drama3_keep_minutes` changes the time, and `0` frees it right away.
+- **Add a voice…** can record what the computer plays, and takes steady background noise out of a recording.
+
+**Ollama**
+
+- Matching skills to a request now runs inside Obey Voice, with a 23 MB model it downloads itself. Ollama no longer unloads the chat model for it, and `ollama pull nomic-embed-text` is no longer needed.
+- A persona that gets stuck on one sentence is asked again in two more cases: after it used a tool, such as making a picture, and when it only puts a greeting like "Hey Lance," in front.
+
+**Other devices**
+
+- **Use on another device** can show a QR code beside the address and code.
+- Apps can manage personas and settings, hand over meetings they recorded, and show timers, the to-do list and where an answer's time went. [Requests and fields](docs/host.md).
+
 **Products built on Obey Voice**
 
 - A product can let your other devices connect, with its own `host` command. Devices see it by its name, beside Obey Voice on the same computer.
@@ -10,7 +38,9 @@
 **Fixed**
 
 - Installing the Parakeet speech recognisers works again. It failed with "checksum mismatch" since the files were replaced upstream on 25 December. An installed Parakeet v2 stays in use; Parakeet v3 is downloaded once more.
-- With an Ollama model, a persona that gets stuck on one sentence is asked again in two more cases: after it used a tool, such as making a picture, and when it only puts a greeting like "Hey Lance," in front.
+- Letting go of the talk button on another device no longer ends the program.
+- A message sent right after the microphone was turned off is no longer lost.
+- A hands-free conversation that everybody has left now ends after ten minutes, and its models are unloaded.
 
 ## v0.8.1
 
