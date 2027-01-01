@@ -2,6 +2,7 @@
 #[cfg(target_os = "macos")]
 mod native;
 mod painting;
+pub mod rows;
 #[cfg(test)]
 mod tests;
 

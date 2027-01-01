@@ -1,7 +1,9 @@
 use super::card;
 use super::chat_content::{show_content, split_content};
+use super::members::told;
 use crate::app::VoiceApp;
 use crate::model::Purpose;
+use crate::theme::rows::name_color;
 use crate::theme::{accent, card as card_color, muted, selected};
 use eframe::egui;
 use eframe::egui::{Color32, RichText};
@@ -128,6 +130,7 @@ impl VoiceApp {
             if ui.button("Compact").clicked() {
                 self.action("text", "/compact", false);
             }
+            self.members_button(ui);
         });
         ui.horizontal(|ui| {
             let levels = [
@@ -142,14 +145,15 @@ impl VoiceApp {
                 );
             }
             let status = match self.state.status.as_str() {
-                "Listening" if !sound => "Ready",
-                status => status,
+                "Listening" if !sound => "Ready".into(),
+                status => told(status),
             };
-            ui.label(RichText::new(status).color(if self.state.error {
+            let color = if self.state.error {
                 Color32::from_rgb(177, 57, 73)
             } else {
                 muted(ui)
-            }));
+            };
+            ui.add(egui::Label::new(RichText::new(status).color(color)).truncate());
         });
         self.audio_output_controls(ui);
         self.media_paste(ui);
@@ -216,7 +220,7 @@ impl VoiceApp {
                                 ui.label(RichText::new(name).small().strong().color(if user {
                                     muted(ui)
                                 } else {
-                                    accent(ui)
+                                    name_color(ui, name)
                                 }));
                                 if self.show_think && !turn.thinking.is_empty() {
                                     ui.label(
@@ -276,7 +280,7 @@ impl VoiceApp {
                         ui.push_id(("notice", i), |ui| {
                             card(ui, |ui| {
                                 ui.add(
-                                    egui::Label::new(RichText::new(notice).color(muted(ui)))
+                                    egui::Label::new(RichText::new(told(notice)).color(muted(ui)))
                                         .wrap()
                                         .selectable(true),
                                 );
@@ -299,7 +303,10 @@ impl VoiceApp {
                     }
                     if !self.state.response.is_empty() {
                         card(ui, |ui| {
-                            ui.label(RichText::new(&self.state.name).color(accent(ui)));
+                            ui.label(
+                                RichText::new(&self.state.name)
+                                    .color(name_color(ui, &self.state.name)),
+                            );
                             show_content(ui, &split_content(&self.state.response));
                         });
                     }
