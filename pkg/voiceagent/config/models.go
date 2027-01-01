@@ -18,8 +18,8 @@ type ModelArchive struct {
 	Name   string // display name for progress
 	URL    string // tar.bz2 URL
 	SHA256 string // expected hex checksum of compressed archive (empty = skip check)
-	// PriorSHA256 are earlier checksums of the same URL with identical
-	// contents; see AssetArchive.PriorSHA256.
+	// PriorSHA256 are earlier checksums of the same URL whose installs still
+	// count; see AssetArchive.PriorSHA256 and AssetArchive.CompatibleSHA256.
 	PriorSHA256 []string
 	// FallbackURLs are other sources of the same bytes; see
 	// AssetArchive.FallbackURLs.

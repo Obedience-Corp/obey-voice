@@ -9,6 +9,7 @@
 
 **Fixed**
 
+- Installing the Parakeet speech recognisers works again. It failed with "checksum mismatch" since the files were replaced upstream on 25 December. An installed Parakeet v2 stays in use; Parakeet v3 is downloaded once more.
 - With an Ollama model, a persona that gets stuck on one sentence is asked again in two more cases: after it used a tool, such as making a picture, and when it only puts a greeting like "Hey Lance," in front.
 
 ## v0.8.1

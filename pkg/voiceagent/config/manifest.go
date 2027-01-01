@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/decider"
@@ -88,6 +89,11 @@ type AssetArchive struct {
 	// again. List a digest only after comparing the contents; a prior archive
 	// with different contents must not appear here.
 	PriorSHA256 []string `json:"prior_sha256,omitempty"`
+	// CompatibleSHA256 lists digests this URL served before, whose contents
+	// differ from the current archive's but were measured to work as well. An
+	// install made from one of them stays in use, so an update does not download
+	// the model again. List a digest only after that measurement.
+	CompatibleSHA256 []string `json:"compatible_sha256,omitempty"`
 	// FallbackURLs are other places the same bytes can be downloaded from,
 	// tried in order when URL fails. Each download is held to SHA256, so a
 	// fallback that serves anything else is refused. An install made from a
@@ -97,7 +103,12 @@ type AssetArchive struct {
 
 // source is the archive's identity for recognising an existing install.
 func (a *AssetArchive) source(id string) archiveSource {
-	return archiveSource{ID: id, URL: a.URL, FallbackURLs: a.FallbackURLs, SHA256: a.SHA256, PriorSHA256: a.PriorSHA256}
+	return archiveSource{ID: id, URL: a.URL, FallbackURLs: a.FallbackURLs, SHA256: a.SHA256, PriorSHA256: a.earlier()}
+}
+
+// earlier lists every earlier digest whose installs still count.
+func (a *AssetArchive) earlier() []string {
+	return slices.Concat(a.PriorSHA256, a.CompatibleSHA256)
 }
 
 // Asset describes one model asset. It installs from either a set of individual
@@ -385,7 +396,7 @@ func sttAsset(cfg *Config, norm NormalizedSTT) (*Asset, error) {
 			Kind:       AssetKindSTT,
 			Name:       p.Name,
 			TargetDir:  p.DirName,
-			Archive:    &AssetArchive{URL: p.URL, SHA256: p.ArchiveSHA256},
+			Archive:    &AssetArchive{URL: p.URL, SHA256: p.ArchiveSHA256, CompatibleSHA256: p.CompatibleSHA256},
 			CheckFiles: p.RequiredFiles(),
 		}, nil
 	case norm.Provider == STTProviderWhisperCPP:
@@ -593,7 +604,7 @@ func (m AssetManifest) ModelArchives(base string) []ModelArchive {
 			Name:         a.Name,
 			URL:          a.Archive.URL,
 			SHA256:       a.Archive.SHA256,
-			PriorSHA256:  a.Archive.PriorSHA256,
+			PriorSHA256:  a.Archive.earlier(),
 			FallbackURLs: a.Archive.FallbackURLs,
 			TargetDir:    targetDir,
 			CheckFiles:   a.CheckFiles,
