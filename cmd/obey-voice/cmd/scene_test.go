@@ -69,7 +69,7 @@ func TestSceneCmdRejectsInvalidInvocations(t *testing.T) {
 		"bad mode":           {sceneFixture, "--out-dir", "out/scene", "--mode", "improvise"},
 		"bad pause":          {sceneFixture, "--out-dir", "out/scene", "--pause", "soon"},
 		"zero max-turns":     {sceneFixture, "--out-dir", "out/scene", "--max-turns", "0"},
-		"max-turns over cap": {sceneFixture, "--out-dir", "out/scene", "--max-turns", "49"},
+		"max-turns over cap": {sceneFixture, "--out-dir", "out/scene", "--max-turns", "201"},
 		"bad audio-format":   {sceneFixture, "--out-dir", "out/scene", "--audio-format", "flac"},
 		"missing script file": {
 			filepath.Join(t.TempDir(), "nope.yaml"), "--out-dir", "out/scene",

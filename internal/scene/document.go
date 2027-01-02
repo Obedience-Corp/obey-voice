@@ -39,9 +39,11 @@ const (
 	DefaultPause = 400 * time.Millisecond
 	// DefaultMaxTurns bounds a generated conversation by default.
 	DefaultMaxTurns = 24
-	// MaxTurns is the hard cap on turns in either mode: a scene is short-form,
-	// not an audiobook.
-	MaxTurns = 48
+	// MaxTurns is the hard cap on turns in either mode: a chapter of a podcast,
+	// not an audiobook. The mix is built in memory, and a generated scene sends
+	// all of it to a brain for every line, so a longer one is better recorded
+	// in chapters.
+	MaxTurns = 200
 	// minCast is how many speakers make a conversation.
 	minCast = 2
 )

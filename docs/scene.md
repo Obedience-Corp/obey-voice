@@ -192,7 +192,7 @@ scene:
   opener:                     # optional written first line, spoken as turn 0
     speaker: sam
     text: "You're late."
-  max_turns: 8                # default 24, at most 48
+  max_turns: 8                # default 24, at most 200
   stop_phrases: ["[END]"]     # a line containing one ends the scene and is kept
 ```
 
@@ -215,6 +215,21 @@ How the lines are produced:
   the opener included.
 - A line containing a stop phrase (case-sensitive, after trimming) ends the
   scene and is kept.
+- Every brain keeps the briefing and all lines so far, however long the scene
+  is. With Ollama they have to fit `ollama_num_ctx`; the default of 32768 holds
+  200 lines of ordinary talk.
+
+### Long scenes
+
+A scene holds up to 200 lines, written or generated. A hundred lines of a few
+sentences each are roughly ten to fifteen minutes. Record a longer show in
+chapters, each with its own script, and give the later ones an `opener` that
+picks up where the last one stopped.
+
+The personas do not know how many lines they have. Write enough beats to fill
+them, say in the last beat how the scene ends, and give it a stop phrase, or
+they may say goodbye early and go on politely from there. Read the lines with
+`--resolve-only` before you record them.
 
 Every generated line is written to `script.resolved.yaml` before the next one
 is asked for, and that file is a verbatim script: edit a line and run it again

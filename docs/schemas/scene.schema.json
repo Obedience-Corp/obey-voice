@@ -76,7 +76,7 @@
     },
     "turns": {
       "type": "array",
-      "maxItems": 48,
+      "maxItems": 200,
       "description": "The spoken lines. Required and non-empty in verbatim mode; in generate mode these are written by the renderer.",
       "items": {
         "type": "object",
@@ -131,7 +131,7 @@
         "max_turns": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 48,
+          "maximum": 200,
           "description": "Cap on generated turns. Empty inherits the default of 24. The CLI --max-turns flag overrides this only when it is passed."
         },
         "stop_phrases": {

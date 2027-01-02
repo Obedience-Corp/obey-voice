@@ -113,7 +113,7 @@ mode: generate
 cast: [{id: sam, persona: samantha}, {id: uncle, persona: uncle-fu}]
 scene:
   beats: ["they argue"]
-  max_turns: 49`,
+  max_turns: 201`,
 		"too many turns": manyTurns(MaxTurns + 1),
 	}
 	for name, doc := range cases {

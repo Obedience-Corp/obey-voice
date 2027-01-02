@@ -116,6 +116,12 @@ func applyPersonaCopy(cfg *config.Config, profile *persona.Profile) *config.Conf
 	applied.SkillsEnabled = false
 	applied.VoiceToolsEnabled = false
 	applied.EnvironmentContextEnabled = false
+	// A live conversation forgets its oldest turns to stay fast, and here the
+	// oldest turn is the briefing. Every line of a scene fits, so none is
+	// dropped: MaxHistory counts user turns or messages, depending on the
+	// provider, and the archive has Ollama count its own, smaller number.
+	applied.MaxHistory = MaxTurns + 1
+	applied.ContinuityArchiveEnabled = false
 	return &applied
 }
 

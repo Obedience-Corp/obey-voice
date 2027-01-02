@@ -6,6 +6,8 @@
 
 - Personas that speak with Drama 3 can record a scene together, each in its own registered voice. `--seed` records another take of the lines you deleted or changed.
 - A scene can have more than two speakers.
+- A scene can be 200 lines long instead of 48.
+- Personas on Ollama no longer forget the setting and the beats in a generated scene of more than 24 lines.
 
 ## v0.9.0
 

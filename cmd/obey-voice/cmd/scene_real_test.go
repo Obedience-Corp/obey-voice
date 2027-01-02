@@ -8,10 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/ollama/ollama/api"
 	"github.com/spf13/cobra"
 
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
@@ -337,6 +342,58 @@ func TestSceneCmdResolveOnlyGeneratesWithoutTTS(t *testing.T) {
 	for _, name := range []string{scene.TurnsDir, scene.ManifestFile, scene.ConversationFile} {
 		if _, statErr := os.Stat(filepath.Join(outDir, name)); !os.IsNotExist(statErr) {
 			t.Errorf("a resolve-only run wrote %s", name)
+		}
+	}
+}
+
+// The personas' real Ollama brains still have the briefing and every earlier
+// line in front of them at the end of the longest scene there can be. Only the
+// server is a fake.
+func TestSceneOllamaRemembersTheWholeScene(t *testing.T) {
+	calls, last := 0, []api.Message(nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/chat" {
+			_, _ = w.Write([]byte(`{"models":[{"name":"test:latest","model":"test:latest"}]}`))
+			return
+		}
+		var req api.ChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		calls, last = calls+1, req.Messages
+		_ = json.NewEncoder(w).Encode(api.ChatResponse{Done: true, DoneReason: "stop", Message: api.Message{
+			Role: "assistant", Content: fmt.Sprintf("This is line number %d, and it is about as long as people talk.", calls),
+		}})
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("OLLAMA_HOST", srv.URL)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.BrainProvider, cfg.OllamaHost, cfg.OllamaModel = "ollama", srv.URL, "test:latest"
+
+	cmd := newSceneCmd(func(cmd *cobra.Command, opts scene.Options) error {
+		return runSceneWith(cmd, opts, nil, distinctSceneProfiles(), func() (*config.Config, error) { return cfg, nil }, newSceneBrain)
+	})
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{sceneGenerateFixture, "--out-dir", filepath.Join(t.TempDir(), "scene"), "--resolve-only", "--max-turns", strconv.Itoa(scene.MaxTurns)})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("%v\n%s", err, errOut.String())
+	}
+	if calls != scene.MaxTurns-1 {
+		t.Fatalf("the brains wrote %d lines, want %d after the opener", calls, scene.MaxTurns-1)
+	}
+	var heard strings.Builder
+	for _, m := range last {
+		heard.WriteString(m.Content + "\n")
+	}
+	for _, want := range []string{"Uncle dodges why he is late.", "You're late.", "line number 1,", "line number 2,", "line number 100,"} {
+		if !strings.Contains(heard.String(), want) {
+			t.Errorf("the last speaker no longer has %q among its %d messages", want, len(last))
 		}
 	}
 }

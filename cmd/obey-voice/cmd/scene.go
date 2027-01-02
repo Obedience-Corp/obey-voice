@@ -79,7 +79,7 @@ func addSceneFlags(cmd *cobra.Command, opts *scene.Options) {
 	f.StringVar(&opts.OutDir, "out-dir", "", "Write turn WAVs, conversation.wav and a manifest to DIR (required)")
 	f.StringVar(&opts.Mode, "mode", "", "Override the script's mode: verbatim|generate (default: the script's, else verbatim)")
 	f.StringVar(&opts.Pause, "pause", "", "Override the silence between turns (Go duration, e.g. 250ms; default 400ms)")
-	f.IntVar(&opts.MaxTurns, "max-turns", 0, "Override the generated conversation length (1-48; default 24)")
+	f.IntVar(&opts.MaxTurns, "max-turns", 0, "Override the generated conversation length (1-200; default 24)")
 	f.Int64Var(&opts.Seed, "seed", 0, "Which take Drama 3 speakers record; the same seed repeats a take")
 	f.BoolVar(&opts.JSON, "json", false, "Print a machine-readable summary")
 	f.BoolVar(&opts.Resume, "resume", false, "Keep turns already rendered and unchanged, and lines already generated for this brief")

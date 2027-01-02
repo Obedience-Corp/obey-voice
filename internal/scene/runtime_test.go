@@ -88,6 +88,9 @@ func TestSceneBuildCastPinsBatchSettings(t *testing.T) {
 		if applied.SkillsEnabled || applied.VoiceToolsEnabled || applied.EnvironmentContextEnabled {
 			t.Errorf("%s still has skills/tools/environment enabled: %+v", member.ID, applied)
 		}
+		if applied.ContinuityArchiveEnabled || applied.MaxHistory <= MaxTurns {
+			t.Errorf("%s forgets the start of a long scene: max_history %d, archive %v", member.ID, applied.MaxHistory, applied.ContinuityArchiveEnabled)
+		}
 	}
 }
 
