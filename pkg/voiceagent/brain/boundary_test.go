@@ -376,7 +376,8 @@ func TestBoundaryOfFollowsTheWorker(t *testing.T) {
 	if b := boundaryOf(&config.Config{IsWorker: true}); !b.Enabled() || b.Root != "" {
 		t.Errorf("open worker = %+v", b)
 	}
-	if b := boundaryOf(&config.Config{IsWorker: true, WorkerBoundary: "/camp"}); b.Root != "/camp" || len(b.closed) == 0 {
+	root := t.TempDir()
+	if b := boundaryOf(&config.Config{IsWorker: true, WorkerBoundary: root}); b.Root != root || len(b.closed) == 0 {
 		t.Errorf("kept worker = %+v", b)
 	}
 }
