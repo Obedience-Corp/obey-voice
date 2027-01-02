@@ -628,7 +628,7 @@ func TestSceneResolveRefusesAnIncompleteRequest(t *testing.T) {
 		want   string
 	}{
 		"no brain factory": {func(_ *Request, res *Resolver) { res.NewBrain = nil }, "no brain factory"},
-		"one speaker":      {func(r *Request, _ *Resolver) { r.Cast = r.Cast[:1] }, "generate needs 2 speakers"},
+		"one speaker":      {func(r *Request, _ *Resolver) { r.Cast = r.Cast[:1] }, "generate needs at least 2 speakers"},
 		"no document":      {func(r *Request, _ *Resolver) { r.Doc = nil }, "no script document"},
 	} {
 		t.Run(name, func(t *testing.T) {

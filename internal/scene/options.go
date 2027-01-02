@@ -26,6 +26,8 @@ type Options struct {
 	MaxTurns    int
 	MaxTurnsSet bool
 
+	Seed int64 // which take Drama 3 speakers record; 0 is the first
+
 	JSON        bool   // print a machine-readable summary
 	Resume      bool   // keep turns whose audio is already rendered and unchanged
 	Overwrite   bool   // replace existing outputs
@@ -57,6 +59,9 @@ func (o Options) Validate() error {
 	}
 	if o.MaxTurnsSet && (o.MaxTurns < 1 || o.MaxTurns > MaxTurns) {
 		return fmt.Errorf("scene: --max-turns must be between 1 and %d, got %d", MaxTurns, o.MaxTurns)
+	}
+	if o.Seed < 0 {
+		return fmt.Errorf("scene: --seed must be 0 or higher, got %d", o.Seed)
 	}
 	if !encoder.Supported(o.AudioFormat) {
 		return fmt.Errorf("scene: unsupported --audio-format %q (try one of: mp3, m4a, m4b, aac, opus)", o.AudioFormat)

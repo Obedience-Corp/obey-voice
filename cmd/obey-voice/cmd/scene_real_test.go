@@ -18,6 +18,7 @@ import (
 	"github.com/Obedience-Corp/obey-voice/internal/scene"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/brain"
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/tts/drama3"
 )
 
 const sceneGenerateFixture = "../../../testdata/scenes/two-voices.generate.yaml"
@@ -207,6 +208,99 @@ func TestSceneCmdRejectsMixedQwenTiers(t *testing.T) {
 	}
 	if !contains(err.Error(), "one qwen tier") {
 		t.Errorf("error does not explain the tier rule: %v", err)
+	}
+}
+
+// saveSceneVoice stores a voice the way `voices register` would.
+func saveSceneVoice(t *testing.T, models, name, transcript string) {
+	t.Helper()
+	if _, err := drama3.SaveVoice(models, drama3.Voice{Name: name, Transcript: transcript}, make([]float32, 2*24000), 24000, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func drama3SceneCast(t *testing.T, models string, voices ...string) []scene.CastRuntime {
+	t.Helper()
+	cfg := sceneAppConfig()
+	cfg.ModelsDir = models
+	var members []scene.ResolvedCast
+	for i, voice := range voices {
+		id := fmt.Sprintf("host-%d", i)
+		members = append(members, scene.ResolvedCast{ID: id, PersonaID: id, DisplayName: id, Profile: &persona.Profile{
+			Schema: persona.Schema, ID: id, DisplayName: id, TTS: persona.TTS{Provider: "drama-3", Voice: voice},
+		}})
+	}
+	cast, err := scene.BuildCast(cfg, members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := scene.ValidatePool(cast); err != nil {
+		t.Fatal(err)
+	}
+	return cast
+}
+
+// The recording behind a name is part of a line's identity, so registering a
+// voice again is noticed.
+func TestSceneDrama3CastKnowsItsRecordings(t *testing.T) {
+	models := t.TempDir()
+	saveSceneVoice(t, models, "ana", "Hello.")
+	saveSceneVoice(t, models, "ben", "Hi there.")
+	revisions := func() []string {
+		cast := drama3SceneCast(t, models, "ana", "ben")
+		if err := prepareDrama3Cast(scene.Options{Seed: 2}, cast); err != nil {
+			t.Fatal(err)
+		}
+		return []string{cast[0].Template.VoiceRevision, cast[1].Template.VoiceRevision}
+	}
+	before := revisions()
+	if before[0] == "" || before[0] == before[1] {
+		t.Fatalf("revisions = %q, want one per recording", before)
+	}
+	saveSceneVoice(t, models, "ana", "Hello again.")
+	after := revisions()
+	if after[0] == before[0] || after[1] != before[1] {
+		t.Errorf("after registering ana again: %q -> %q", before, after)
+	}
+}
+
+// What a Drama 3 cast lacks is reported before a line is written or a model is
+// loaded, unless the run records nothing.
+func TestSceneDrama3CastIsCheckedFirst(t *testing.T) {
+	models := t.TempDir()
+	saveSceneVoice(t, models, "ana", "Hello.")
+	for name, tt := range map[string]struct {
+		voices []string
+		opts   scene.Options
+		want   string
+	}{
+		"no voice":               {[]string{"ana", ""}, scene.Options{}, `"host-1" has no Drama 3 voice`},
+		"voice not registered":   {[]string{"ana", "ben"}, scene.Options{}, `cast "host-1"`},
+		"nothing will be spoken": {[]string{"ana", "ben"}, scene.Options{ResolveOnly: true}, ""},
+		"everything is in place": {[]string{"ana", "ana"}, scene.Options{}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := prepareDrama3Cast(tt.opts, drama3SceneCast(t, models, tt.voices...))
+			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !contains(err.Error(), tt.want)) {
+				t.Errorf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSceneCmdSeedNeedsDrama3(t *testing.T) {
+	_, _, err := runSceneReal(t, distinctSceneProfiles(), sceneFixture, "--out-dir", filepath.Join(t.TempDir(), "scene"), "--seed", "2")
+	if err == nil || !contains(err.Error(), "only by drama-3") {
+		t.Fatalf("error = %v, want --seed refused for this cast", err)
+	}
+}
+
+// A line that is only an emoji is silence for every engine, including the one
+// that refuses to speak nothing.
+func TestSceneDrama3SilentLine(t *testing.T) {
+	samples, _, err := synthesizeSceneTurn(t.Context(), nil, scene.SynthTemplate{Provider: "drama-3", Voice: "ana"}, "\U0001F600")
+	if err != nil || len(samples) != 0 {
+		t.Errorf("got %d samples, err %v", len(samples), err)
 	}
 }
 

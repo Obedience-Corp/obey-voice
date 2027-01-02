@@ -284,8 +284,9 @@ func newRenderSynth(ctx context.Context, opts *render.Options) (render.Synthesiz
 	}, cleanup, nil
 }
 
-// newRenderProvider builds the engine for a batch render. Drama 3 is built here
-// rather than in the shared factory because only batch renders may use it.
+// newRenderProvider builds the engine for batch work: renders and scenes. The
+// shared factory's Drama 3 is the one for conversations, which goes ahead of
+// batch work and hands out a line before it is finished.
 func newRenderProvider(ctx context.Context, cfg *config.Config, seed int64) (tts.Provider, func(), error) {
 	if activeTTSProviderName(cfg.TTSProvider) == config.Drama3ProviderName {
 		return drama3.New(ctx, cfg, seed)

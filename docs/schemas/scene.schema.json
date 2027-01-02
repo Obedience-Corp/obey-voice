@@ -31,7 +31,7 @@
     "cast": {
       "type": "array",
       "minItems": 2,
-      "description": "The speakers. v1 records exactly two; the schema allows more so an N-cast script keeps validating once the renderer grows into it.",
+      "description": "The speakers, two or more. In generate mode they take turns in this order.",
       "items": {
         "type": "object",
         "required": ["id", "persona"],

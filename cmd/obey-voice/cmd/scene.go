@@ -26,16 +26,16 @@ func newSceneCmd(run sceneRunner) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "scene SCRIPT",
-		Short: "Record a scripted two-persona conversation to audio (batch, scriptable)",
-		Long: `Record a written conversation between two personas as audio files.
+		Short: "Record a scripted conversation between personas to audio (batch, scriptable)",
+		Long: `Record a written conversation between personas as audio files.
 
-A scene script is an obey-voice.scene.v1 YAML document: a cast of two personas
-and either the turns they speak (verbatim) or a brief they improvise from
+A scene script is an obey-voice.scene.v1 YAML document: a cast of two or more
+personas and either the turns they speak (verbatim) or a brief they improvise from
 (generate). Each persona brings its own voice, so the recording is a
-conversation rather than one narrator reading both parts. This is batch work —
+conversation rather than one narrator reading every part. This is batch work —
 no microphone, no live pipeline, no interaction.
 
-In generate mode the two personas' brains take turns writing the lines, tools
+In generate mode the personas' brains take turns writing the lines, tools
 and skills off, and every line is saved to script.resolved.yaml before the next
 is asked for. That file is a verbatim script: edit a line and record it again,
 or pass --resume to pick up where a stopped run left off.
@@ -80,6 +80,7 @@ func addSceneFlags(cmd *cobra.Command, opts *scene.Options) {
 	f.StringVar(&opts.Mode, "mode", "", "Override the script's mode: verbatim|generate (default: the script's, else verbatim)")
 	f.StringVar(&opts.Pause, "pause", "", "Override the silence between turns (Go duration, e.g. 250ms; default 400ms)")
 	f.IntVar(&opts.MaxTurns, "max-turns", 0, "Override the generated conversation length (1-48; default 24)")
+	f.Int64Var(&opts.Seed, "seed", 0, "Which take Drama 3 speakers record; the same seed repeats a take")
 	f.BoolVar(&opts.JSON, "json", false, "Print a machine-readable summary")
 	f.BoolVar(&opts.Resume, "resume", false, "Keep turns already rendered and unchanged, and lines already generated for this brief")
 	f.BoolVar(&opts.Overwrite, "overwrite", false, "Replace existing outputs")

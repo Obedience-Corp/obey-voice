@@ -31,8 +31,7 @@ func PoolKeyFor(t SynthTemplate) PoolKey {
 }
 
 // multiVoiceProviders are the TTS backends that honour a per-turn voice, which
-// is what lets two cast members share one worker. D8 locks a scene's mouths to
-// these two.
+// is what lets two cast members share one worker.
 //
 // Satisfying the typed-request interface is not the same as honouring the
 // request: audio8 accepts one and then ignores the voice entirely, answering in
@@ -41,6 +40,7 @@ func PoolKeyFor(t SynthTemplate) PoolKey {
 var multiVoiceProviders = map[string]bool{
 	providerKokoro: true,
 	providerQwen:   true,
+	providerDrama3: true,
 }
 
 // SpeaksOneVoice reports whether this worker ignores the per-turn voice, so

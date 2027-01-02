@@ -81,13 +81,6 @@ func TestSceneBuildPlanResolvesCast(t *testing.T) {
 }
 
 func TestSceneBuildPlanRejects(t *testing.T) {
-	threeCast := `schema: obey-voice.scene.v1
-id: a-scene
-cast:
-  - {id: sam, persona: samantha}
-  - {id: uncle, persona: uncle-fu}
-  - {id: barista, persona: samantha}
-turns: [{speaker: sam, text: hi}]`
 	generateOnly := `schema: obey-voice.scene.v1
 id: a-scene
 mode: generate
@@ -101,9 +94,8 @@ scene:
 		load PersonaLoader
 		want string
 	}{
-		"no document":         {nil, validOptions(), twoVoices(), "no script document"},
-		"no persona loader":   {mustParse(t, validScript), validOptions(), nil, "no persona loader"},
-		"cast v1 cannot cast": {mustParse(t, threeCast), validOptions(), twoVoices(), "v1 records exactly 2"},
+		"no document":       {nil, validOptions(), twoVoices(), "no script document"},
+		"no persona loader": {mustParse(t, validScript), validOptions(), nil, "no persona loader"},
 		"persona not installed": {
 			mustParse(t, validScript), validOptions(),
 			fakePersonas(profile("samantha", "Samantha", "kokoro", "af_heart", "")),

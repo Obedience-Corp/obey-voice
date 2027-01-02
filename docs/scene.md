@@ -1,10 +1,10 @@
-# Scenes: scripted two-persona conversations
+# Scenes: scripted conversations between personas
 
 [Back to README](../README.md)
 
-`obey-voice scene` records a written conversation between two personas as audio.
+`obey-voice scene` records a written conversation between personas as audio.
 Each persona brings its own voice, so the recording is a conversation rather
-than one narrator reading both parts.
+than one narrator reading every part.
 
 This is batch work: no microphone, no live pipeline, no interaction. It is not
 `obey-voice render` (one mouth, one document) and it is not the live TUI.
@@ -22,7 +22,7 @@ obey-voice scene beats.yaml  --out-dir out/improv --resolve-only   # write the l
 
 ## The script
 
-A scene script is an `obey-voice.scene.v1` YAML document — a cast of exactly two
+A scene script is an `obey-voice.scene.v1` YAML document — a cast of two or more
 personas and either the turns they speak (`verbatim`) or the brief they
 improvise from (`generate`). Unknown keys are a load error, so a typo surfaces
 instead of being ignored.
@@ -46,7 +46,7 @@ turns:
 ```
 
 Turns name **cast** ids, not persona ids, so recasting a part does not rewrite
-every line. Both personas must be installed. A committed example lives at
+every line. Every persona must be installed. A committed example lives at
 [`testdata/scenes/two-voices.verbatim.yaml`](../testdata/scenes/two-voices.verbatim.yaml).
 
 The full field list, including the `scene:` block generate mode reads, is in
@@ -104,15 +104,47 @@ voice. A cast mixing Kokoro and Qwen3-TTS loads both. Two **different** Qwen
 tiers in one scene is refused: that would be two multi-gigabyte workers resident
 at once.
 
-Both parts on one engine that cannot take a per-turn voice is refused too, before
+Two parts on one engine that cannot take a per-turn voice is refused too, before
 anything loads. Such an engine would read both parts in the same voice while the
 cast still looked like two speakers, which would make `--require-distinct-voices`
-pass on a one-voice recording. Kokoro and Qwen3-TTS both take a per-turn voice;
+pass on a one-voice recording. Kokoro, Qwen3-TTS and Drama 3 take a per-turn voice;
 give one persona a different provider if you hit this.
 
 WAV is always the source of truth. `--audio-format` encodes only
 `conversation.wav`, never the per-turn files, and a missing encoder fails before
 any model loads.
+
+### Drama 3
+
+[Drama 3](narration.md#expressive-speech-with-drama-3) sounds the most like
+people talking, and performs cues such as `[laughs]` and `[sighs]` written into
+a line. Register a recording for each speaker and give it to their persona:
+
+```bash
+obey-voice voices register ana-voice --provider drama-3 \
+  --wav ana.wav --text "exactly what the recording says" --consent
+obey-voice persona edit ana --tts-provider drama-3 --voice ana-voice
+```
+
+All Drama 3 speakers in a scene share one loaded engine, and each line is spoken
+in its own speaker's voice. A voice that is missing is reported before any line
+is written or the model is loaded. A conversation that needs the engine goes
+first; the line it interrupts is started again.
+
+The model can drop or change a word, so listen before you publish. To record
+one line again, delete its file in `turns/` and run with another take:
+
+```bash
+obey-voice scene script.yaml --out-dir out/coffee --resume --seed 2
+```
+
+`--seed` (default 0) chooses the take, and the same seed repeats it. With
+`--resume` only the lines that are missing or changed are recorded, so the
+others keep the take they have. Each Drama 3 turn in the manifest says which
+`seed` it was made with.
+
+What you make with Drama 3 must show "Built with Fish Audio"; see its
+[license](narration.md#expressive-speech-with-drama-3).
 
 ## Failure and resume
 
@@ -125,8 +157,8 @@ any model loads.
 | A brain fails while generating | The lines written so far stay in `script.resolved.yaml`, nothing is recorded, exit is non-zero, `--resume` continues from the last line |
 
 `--resume` keeps turns whose audio is already on disk and unchanged; a changed
-line, voice, or persona re-records that turn. `--overwrite` re-records
-everything. `conversation.wav` is always rebuilt from the turn WAVs, so a
+line, voice, or persona re-records that turn, and so does a Drama 3 voice that
+was registered again. `--overwrite` re-records everything. `conversation.wav` is always rebuilt from the turn WAVs, so a
 resumed run produces the same recording as a clean one.
 
 `--json` prints the counts a script can branch on:
@@ -137,7 +169,7 @@ obey-voice scene script.yaml --out-dir out/coffee --json | jq '.failed'
 
 ## Generated dialogue
 
-In `generate` mode you write the brief and the two personas write the lines.
+In `generate` mode you write the brief and the personas write the lines.
 Each persona's own brain — the provider and model its profile names — speaks
 for it, in character, with tools, skills and the environment block off. The
 recording path is then exactly the verbatim one.
@@ -171,14 +203,16 @@ may hold a written prefix the personas continue from.
 
 How the lines are produced:
 
-- Both brains first read the same briefing: the title, the setting, both
+- All brains first read the same briefing: the title, the setting, all
   characters' names, the beats, and an instruction to answer with spoken
   dialogue only.
 - The opener, if any, is turn 0 and is never asked for. The other speaker
   hears it as their first input. Without an opener, `cast[0]` speaks first and
   is told only `Speak your first line now.`
 - Speakers alternate; every later input is exactly the other character's last
-  line. `max_turns` counts every line, the opener included.
+  line. With three or more, they take turns in cast order, and each hears what
+  the others said since, with the names in front. `max_turns` counts every line,
+  the opener included.
 - A line containing a stop phrase (case-sensitive, after trimming) ends the
   scene and is kept.
 
@@ -189,7 +223,7 @@ as the input to re-record without regenerating. It also records a
 
 `--resume` on a generate script keeps the lines already written **for this
 same brief** — the personas, setting, beats, opener and any written prefix —
-replays them into both brains, and asks for the first missing line. Raising
+replays them into the brains, and asks for the first missing line. Raising
 `--max-turns` continues a finished scene rather than restarting it; changing a
 beat starts over. `--overwrite` starts over regardless.
 

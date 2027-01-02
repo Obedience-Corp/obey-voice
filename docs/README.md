@@ -13,7 +13,7 @@ Everything else lives here.
 | [Another computer](host.md) | `host` and `connect`: use Obey Voice on one computer from another |
 | [Chat images](chat-images.md) | Image/GIF paste, previews, model support, and review recording |
 | [Narration](narration.md) | `render`, audiobooks, Calibre, narrate pipeline |
-| [Scenes](scene.md) | `scene`, scripted two-persona conversation audio |
+| [Scenes](scene.md) | `scene`, scripted conversations between personas as audio |
 | [Meetings](meetings.md) | Meeting recorder, speaker labels, campaign routing |
 | [Audio8 voices](audio8-voices.md) | Registering reference voices for the audio8 provider, and the consent rules |
 | [OpenAI-compatible speech](openai-speech.md) | The `openai-speech` engine: Phonon through Ollama, or any `/v1/audio/speech` server |

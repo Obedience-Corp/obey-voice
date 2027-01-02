@@ -98,15 +98,15 @@ type Plan struct {
 	Warnings []string
 }
 
-// BuildPlan validates doc for v1, resolves its cast, and folds the CLI
-// overrides in. Cast members that would speak with the same mouth are a warning
+// BuildPlan validates doc, resolves its cast, and folds the CLI overrides in.
+// Cast members that would speak with the same mouth are a warning
 // (two voices are the point of a scene, but one persona reading both parts is a
 // legitimate thing to render); RequireDistinctVoices promotes it to an error.
 func BuildPlan(ctx context.Context, doc *Document, opts Options, load PersonaLoader) (*Plan, error) {
 	if doc == nil {
 		return nil, fmt.Errorf("scene: no script document")
 	}
-	if err := doc.ValidateV1(); err != nil {
+	if err := doc.Validate(); err != nil {
 		return nil, err
 	}
 	cast, err := doc.ResolveCast(ctx, load)

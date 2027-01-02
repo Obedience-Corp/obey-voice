@@ -166,46 +166,10 @@ turns: [{speaker: barista, text: "Next."}]`,
 	}
 }
 
-// v1 records two voices. The schema stays N-cast ready, so the cast-size rule
-// lives in ValidateV1 rather than in Validate.
-func TestSceneValidateV1CastSize(t *testing.T) {
-	cases := map[string]struct {
-		script  string
-		wantErr bool
-	}{
-		"two speakers": {validScript, false},
-		"three speakers": {`schema: obey-voice.scene.v1
-id: a-scene
-cast:
-  - {id: sam, persona: samantha}
-  - {id: uncle, persona: uncle-fu}
-  - {id: barista, persona: uncle-fu}
-turns: [{speaker: barista, text: "Next."}]`, true},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			doc, err := Parse([]byte(tc.script))
-			if err != nil {
-				t.Fatalf("Parse: %v", err)
-			}
-			err = doc.ValidateV1()
-			if tc.wantErr && err == nil {
-				t.Fatal("ValidateV1 accepted a cast v1 cannot record")
-			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("ValidateV1 = %v, want no error", err)
-			}
-		})
-	}
-}
-
 func TestSceneLoadFixture(t *testing.T) {
 	doc, err := Load(context.Background(), fixturePath)
 	if err != nil {
 		t.Fatalf("Load(%s) = %v", fixturePath, err)
-	}
-	if err := doc.ValidateV1(); err != nil {
-		t.Fatalf("the committed fixture must satisfy v1: %v", err)
 	}
 	if doc.ID != "coffee-counter" || doc.Title == "" {
 		t.Errorf("fixture id/title = %q/%q", doc.ID, doc.Title)

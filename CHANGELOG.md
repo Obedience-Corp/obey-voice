@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Scenes**
+
+- Personas that speak with Drama 3 can record a scene together, each in its own registered voice. `--seed` records another take of the lines you deleted or changed.
+- A scene can have more than two speakers.
+
 ## v0.9.0
 
 This list is the highlights. The [v0.9.0 release notes](https://github.com/Obedience-Corp/obey-voice/releases/tag/v0.9.0) list every pull request.

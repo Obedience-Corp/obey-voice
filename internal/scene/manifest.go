@@ -66,8 +66,10 @@ type RunTurn struct {
 	TTSProvider string `json:"tts_provider"`
 	TTSVoice    string `json:"tts_voice"`
 	SampleRate  int    `json:"sample_rate"`
-	Status      string `json:"status"`
-	ResumeKey   string `json:"resume_key,omitempty"`
+	// Seed is the take a Drama 3 turn was recorded as, 0 being the first.
+	Seed      int64  `json:"seed,omitempty"`
+	Status    string `json:"status"`
+	ResumeKey string `json:"resume_key,omitempty"`
 }
 
 // RunManifest is the inspectable record of one scene, written as manifest.json.
@@ -173,11 +175,11 @@ func writeFileAtomic(path string, data []byte) error {
 // that changes the audio: the renderer, who is speaking, the mouth they speak
 // with (including the Qwen fields that reshape a voice without renaming it),
 // the line itself, and where it lands. Fields are domain-separated so no two
-// field boundaries can collide.
+// field boundaries can collide. The seed is left out on purpose: --seed asks
+// for another take of the turns that are missing, not of the ones kept.
 func turnResumeKey(member CastRuntime, text, output string) string {
 	t := member.Template
-	h := sha256.New()
-	for _, field := range []string{
+	fields := []string{
 		"rv=" + RendererVersion,
 		"persona=" + member.PersonaID,
 		"provider=" + t.Provider,
@@ -190,7 +192,12 @@ func turnResumeKey(member CastRuntime, text, output string) string {
 		"ref-text=" + t.ReferenceTranscript,
 		"out=" + output,
 		"text=" + textHash(text),
-	} {
+	}
+	if t.VoiceRevision != "" {
+		fields = append(fields, "voice-revision="+t.VoiceRevision)
+	}
+	h := sha256.New()
+	for _, field := range fields {
 		h.Write([]byte(field))
 		h.Write([]byte{0})
 	}

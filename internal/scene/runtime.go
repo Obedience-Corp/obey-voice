@@ -11,10 +11,11 @@ import (
 
 // TTS provider names this renderer reasons about by name. Kokoro is the empty
 // default; qwen3-tts is the one whose model tier decides how many workers a
-// cast needs.
+// cast needs; drama-3 is the one whose voices are the user's own recordings.
 const (
 	providerKokoro = "kokoro"
 	providerQwen   = "qwen3-tts"
+	providerDrama3 = config.Drama3ProviderName
 )
 
 // defaultKokoroVoice is what an unset tts_voice speaks as. Substituting it
@@ -42,6 +43,10 @@ type SynthTemplate struct {
 	Instruction         string
 	ReferenceAudio      string
 	ReferenceTranscript string
+	// VoiceRevision identifies the recording behind a registered voice. The
+	// name alone does not: registering it again changes how it sounds. The
+	// command layer fills it in, and it is empty for built-in voices.
+	VoiceRevision string
 }
 
 // Mouth is the effective voice identity this template speaks with.

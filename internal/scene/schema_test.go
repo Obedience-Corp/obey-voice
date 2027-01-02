@@ -166,12 +166,11 @@ func TestSceneSchemaModeEnumMatchesLoader(t *testing.T) {
 	}
 }
 
-// The schema stays N-cast ready (minItems 2) while ValidateV1 records exactly
-// two. Dropping minItems would let a one-voice script reach the renderer.
+// A conversation needs two speakers. Dropping minItems would let a one-voice script reach the renderer.
 func TestSceneSchemaCastMinItems(t *testing.T) {
 	cast := loadSceneSchema(t).Properties["cast"]
-	if cast.MinItems == nil || *cast.MinItems != castSize {
-		t.Fatalf("cast minItems = %v, want %d", cast.MinItems, castSize)
+	if cast.MinItems == nil || *cast.MinItems != minCast {
+		t.Fatalf("cast minItems = %v, want %d", cast.MinItems, minCast)
 	}
 }
 

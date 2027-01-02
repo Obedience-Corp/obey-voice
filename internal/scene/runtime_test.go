@@ -224,6 +224,7 @@ func TestSceneValidatePool(t *testing.T) {
 		"two qwen tiers":           {[2]*persona.Profile{profile("a", "A", "qwen3-tts", "Vivian", "0.6b"), profile("b", "B", "qwen3-tts", "Uncle_Fu", "1.7b")}, true},
 		// A provider that ignores the per-turn voice would read both parts in
 		// one voice while the cast still looked like two mouths.
+		"two drama 3 voices":      {[2]*persona.Profile{profile("a", "A", "drama-3", "ana", ""), profile("b", "B", "drama-3", "ben", "")}, false},
 		"two single-voice mouths": {[2]*persona.Profile{profile("a", "A", "audio8", "", ""), profile("b", "B", "audio8", "", "")}, true},
 		"one single-voice mouth":  {[2]*persona.Profile{profile("a", "A", "audio8", "", ""), profile("b", "B", "kokoro", "af_sky", "")}, false},
 	}
@@ -250,6 +251,7 @@ func TestScenePoolPlanDeduplicates(t *testing.T) {
 	}{
 		"two kokoro voices":        {[2]*persona.Profile{profile("a", "A", "kokoro", "af_sky", ""), profile("b", "B", "kokoro", "am_michael", "")}, 1},
 		"two qwen voices one tier": {[2]*persona.Profile{profile("a", "A", "qwen3-tts", "Vivian", "0.6b"), profile("b", "B", "qwen3-tts", "Uncle_Fu", "0.6b")}, 1},
+		"two drama 3 voices":       {[2]*persona.Profile{profile("a", "A", "drama-3", "ana", ""), profile("b", "B", "drama-3", "ben", "")}, 1},
 		"kokoro and qwen":          {[2]*persona.Profile{profile("a", "A", "kokoro", "af_sky", ""), profile("b", "B", "qwen3-tts", "Vivian", "0.6b")}, 2},
 	}
 	for name, tc := range cases {
@@ -349,6 +351,7 @@ func TestScenePoolKeySpeaksOneVoice(t *testing.T) {
 	}{
 		"kokoro":         {PoolKey{Provider: "kokoro"}, false},
 		"qwen3-tts":      {PoolKey{Provider: "qwen3-tts", Tier: "0.6b"}, false},
+		"drama-3":        {PoolKey{Provider: "drama-3"}, false},
 		"audio8":         {PoolKey{Provider: "audio8"}, true},
 		"something else": {PoolKey{Provider: "future-tts"}, true},
 	}

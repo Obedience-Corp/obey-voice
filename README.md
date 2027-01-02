@@ -40,7 +40,7 @@
 | **[Ebook → audiobook](#audiobooks-and-narration)** | EPUB and digital PDF narration, chapter/page audio, resumable renders, and optional Calibre library browsing. |
 | **[Articles and documents → audio](#audiobooks-and-narration)** | Read text, Markdown, HTML, and web articles aloud into audio files, or pipe text in from another program. |
 | **[Meeting notes](#meeting-notes)** | Live transcripts, timestamped notes and bookmarks, speaker labels, and saved Markdown you can route into your workspace. |
-| **[Scripted dialogue](#scriptable-voice)** | Record two personas reading a script in their own voices, or have them generate dialogue from a scene brief. |
+| **[Scripted dialogue](#scriptable-voice)** | Record personas reading a script in their own voices, or have them generate dialogue from a scene brief. |
 | **[Speech in your own tools](#scriptable-voice)** | Batch commands, JSON results, a timed transcription protocol, and a Go library for embedding the voice agent. |
 | **[Voice agents in Python](#python-sdk)** | Give an agent your own instructions, Python functions as tools, and any model. Obey Voice does the listening and speaking. |
 
@@ -211,7 +211,7 @@ printf 'The build is ready for review.\n' | obey-voice render --stdin --out out/
 obey-voice render report.md --out-dir out/report --resume --json > render-result.json
 ```
 
-**Produce dialogue.** `obey-voice scene script.yaml --out-dir out/scene` records a YAML script with exactly two installed personas, each using its own voice. It writes individual turns, a combined recording, and a manifest with timings. You can also supply a scene brief and let the personas generate their lines. [Scene format and examples](docs/scene.md).
+**Produce dialogue.** `obey-voice scene script.yaml --out-dir out/scene` records a YAML script with two or more installed personas, each using its own voice. It writes individual turns, a combined recording, and a manifest with timings. You can also supply a scene brief and let the personas generate their lines. [Scene format and examples](docs/scene.md).
 
 **Transcribe recordings from another tool.** `obey-voice transcribe --request /absolute/job/request.json --jsonl` accepts a request describing a finished 16 kHz mono WAV and streams timed transcript events. [Request format and client example](docs/transcribe-protocol.md).
 

@@ -1,6 +1,6 @@
 // Package scene is the batch scripted-conversation runtime: it turns an
-// obey-voice.scene.v1 script into a two-persona recording, separately from the
-// live voice pipeline. Everything here is cgo-free — synthesis, WAV writing and
+// obey-voice.scene.v1 script into a recorded conversation between personas,
+// separately from the live voice pipeline. Everything here is cgo-free — synthesis, WAV writing and
 // resampling are injected by the command layer — so the same command
 // definition compiles into the integration binary.
 package scene
@@ -42,9 +42,8 @@ const (
 	// MaxTurns is the hard cap on turns in either mode: a scene is short-form,
 	// not an audiobook.
 	MaxTurns = 48
-	// castSize is how many speakers v1 records. The schema allows more so an
-	// N-cast script keeps validating once the renderer grows into it.
-	castSize = 2
+	// minCast is how many speakers make a conversation.
+	minCast = 2
 )
 
 // idPattern is the kebab-case id shape shared with persona ids.
@@ -182,18 +181,6 @@ func (d *Document) Validate() error {
 	return d.validateSceneBlock(mode, speakers)
 }
 
-// ValidateV1 adds the rule this renderer cannot yet relax on top of Validate:
-// exactly two speakers.
-func (d *Document) ValidateV1() error {
-	if err := d.Validate(); err != nil {
-		return err
-	}
-	if len(d.Cast) != castSize {
-		return fmt.Errorf("scene: cast has %d members: v1 records exactly %d", len(d.Cast), castSize)
-	}
-	return nil
-}
-
 // ValidateFor re-checks the mode-dependent rules against the mode a run will
 // actually use, which the --mode flag can make differ from the document's own.
 // A verbatim script forced to generate still needs a brief; a generate script
@@ -211,8 +198,8 @@ func (d *Document) ValidateFor(mode Mode) error {
 
 // validateCast checks cast shape and returns the set of legal speaker ids.
 func (d *Document) validateCast() (map[string]bool, error) {
-	if len(d.Cast) < castSize {
-		return nil, fmt.Errorf("scene: cast has %d member(s): a scene needs at least %d", len(d.Cast), castSize)
+	if len(d.Cast) < minCast {
+		return nil, fmt.Errorf("scene: cast has %d member(s): a scene needs at least %d", len(d.Cast), minCast)
 	}
 	speakers := make(map[string]bool, len(d.Cast))
 	for i, member := range d.Cast {

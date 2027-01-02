@@ -164,12 +164,16 @@ func (r Renderer) synthesizeTurns(ctx context.Context, req Request) ([]RunTurn, 
 // finds identical audio already on disk.
 func (r Renderer) renderTurn(ctx context.Context, req Request, index int, line Turn, member CastRuntime, prior map[string]RunTurn) (RunTurn, error) {
 	turn := newRunTurn(index, line, member)
+	if member.Template.Provider == providerDrama3 {
+		turn.Seed = req.Options.Seed
+	}
 	wavPath := filepath.Join(req.Options.OutDir, filepath.FromSlash(turn.WAV))
 
 	if req.Options.Resume && !req.Options.Overwrite {
 		if p, ok := prior[turn.WAV]; ok && resumable(p, turn.ResumeKey, wavPath) {
 			turn.Status = StatusSkipped
 			turn.SampleRate = p.SampleRate
+			turn.Seed = p.Seed
 			return turn, nil
 		}
 	}
