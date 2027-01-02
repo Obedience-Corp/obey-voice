@@ -774,34 +774,51 @@ The JSONL transcript records `id`, `kind`, `job_id` and `elapsed_s` on
 
 ## Where a worker may go
 
-A worker stays under the directory it was launched in. When that directory
-sits inside a campaign, the boundary widens to the campaign root; when it
-does not, the working directory itself is the boundary, and nothing about
-campaigns or festival is needed (`voice_worker_boundary`, default on). Two
-layers hold it:
+A worker starts in the conversation's directory and can go wherever you can.
+Two things are kept from it:
+
+- **Private folders are always closed.** Keys and passwords (`~/.ssh`,
+  keychains, browser profiles, credential files), and the saved conversations
+  of Claude, Codex, Grok, Cursor, Gemini, pi and Obey Voice. Pictures and
+  sounds from a conversation stay readable, and so do skills and settings in
+  the same folders. A worker started inside a private folder may use that one.
+- **Other repositories are not committed to on its own account.** Its prompt
+  says never to `git commit` or `git push` outside the starting directory
+  unless the task asks for it. This is an instruction, not a check.
+
+To keep jobs in one place, turn on **Keep jobs in the project folder**
+(`voice_worker_boundary`, default off) in Settings → Workers. A job then stays
+under the directory it was launched in, or that directory's campaign root when
+it sits inside one; no campaign is needed. **Keep jobs in** on the persona form
+(`brain.worker_boundary`, or `obey-voice persona edit <id>
+--keep-jobs-in-folder on|off|""`) decides it for one persona, and a job follows
+the persona that started it. Changes apply to the next conversation.
+
+Two layers hold it:
 
 - **The prompt says so.** Every worker, whichever brain runs it, gets a
-  `Boundary:` block after the environment block: work only under this
-  directory, do not open other folders under home or any tool's session
-  store, never `git commit` or `git push` outside it. Only a campaign root
-  adds the line about other campaigns and `camp list`.
-- **The Ollama worker's tools refuse.** `read_file`, `write_file` and
-  `list_files` refuse any path outside the boundary, judged the way the
-  kernel would open it: each symlink followed where it stands, dangling or
-  not, `..` applied after the link rather than to the text, and a file that
-  does not exist yet judged by where it would land. `run_command` refuses a
-  command that names a path under your home directory but outside the
-  boundary (by the same rule), a relative path that climbs or links out, or
-  `camp list`; the rest of the machine (`/usr`, `/opt`, `/tmp`) stays open.
-  A refusal comes back to the model as the tool's error and reaches the bus
-  as `tool_call_finished` with `err`, so the attempt is visible in the
-  activity feed and the transcript. The shell check reads the command's
-  words; it is a fence, not a sandbox.
+  `Boundary:` block after the environment block. Only a campaign root adds the
+  line about other campaigns and `camp list`.
+- **The Ollama worker's tools refuse.** `read_file`, `write_file`,
+  `list_files`, `view_image` and `play_audio` refuse a closed path, judged the
+  way the kernel would open it: each symlink followed where it stands,
+  dangling or not, `..` applied after the link rather than to the text, and a
+  file that does not exist yet judged by where it would land. `run_command`
+  refuses a command that names a closed path by the same rule. With the
+  setting on, that includes any path under your home directory outside the
+  project folder, a relative path that climbs or links out, and `camp list`;
+  the rest of the machine (`/usr`, `/opt`, `/tmp`) stays open. A refusal says
+  why, and which setting would allow it. It comes back to the model as the
+  tool's error and reaches the bus as `tool_call_finished` with `err`, so the
+  attempt is visible in the activity feed and the transcript. The shell check
+  reads the command's words; it is a fence, not a sandbox.
 
-A Claude worker also has `Bash(camp list)` denied through the CLI, a rule
-that is inert where `camp` is not installed. Grok and Claude run their own
-file tools, so for them the boundary is the prompt; the Ollama worker, the
-local-first product, has both layers.
+With the setting on, a Claude worker also has `Bash(camp list)` denied through
+the CLI, a rule that is inert where `camp` is not installed. CLI workers run
+their own file tools, so for them the boundary is the prompt; the Ollama
+worker has both layers. Codex and Muse Spark also have a sandbox of their own,
+which this setting does not widen: a Codex job still cannot write outside the
+directory it starts in.
 
 ## Remaining WI-ebe14b scope
 

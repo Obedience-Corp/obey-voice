@@ -157,7 +157,7 @@ func (m personasModel) formLines() []string {
 	lines = append(lines, formBox(nameTitle, []string{m.nameInput.View()}, boxW, m.formRow == formRowName)...)
 	lines = append(lines, formBox(stackTitle, m.stackLines(), boxW, isStackRow(m.formRow))...)
 	lines = append(lines, formBox(headerStyle.Render("Per-persona audio"), m.audioLines(), boxW, isAudioRow(m.formRow))...)
-	lines = append(lines, formBox(directoryTitle, m.directoryLines(), boxW, m.formRow == formRowDirectory)...)
+	lines = append(lines, formBox(directoryTitle, append(m.directoryLines(), m.workerBoundaryLine()), boxW, isDirectoryRow(m.formRow))...)
 	lines = append(lines, formBox(promptTitle, m.promptSummaryLines(), boxW, m.formRow == formRowPrompt)...)
 	return lines
 }

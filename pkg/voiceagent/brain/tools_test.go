@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/ollama/ollama/api"
+
+	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
 // hookRecorder captures what a tool session reported to the UI hooks.
@@ -262,7 +264,7 @@ func TestToolSessionRefusesOutsideTheBoundaryAndReportsIt(t *testing.T) {
 	sess.boundary = Boundary{Root: root, home: home}
 
 	got := sess.execute(context.Background(), root, readCall("r1", outside))
-	if !strings.HasPrefix(got, "error:") || !strings.Contains(got, "outside the work boundary") || strings.Contains(got, "secret") {
+	if !strings.HasPrefix(got, "error:") || !strings.Contains(got, "kept in that folder") || strings.Contains(got, "secret") {
 		t.Fatalf("read outside = %q, want a refusal and no contents", got)
 	}
 	if len(rec.ends) != 1 || rec.ends[0].Err == "" || rec.ends[0].Outcome == nil || rec.ends[0].Outcome.Status != "failed" || rec.ends[0].Outcome.ExitCode != nil {
@@ -270,7 +272,7 @@ func TestToolSessionRefusesOutsideTheBoundaryAndReportsIt(t *testing.T) {
 	}
 
 	run := api.ToolCall{ID: "c1", Function: api.ToolCallFunction{Name: "run_command", Arguments: mustArgs(map[string]any{"command": "cat " + outside})}}
-	if got := sess.execute(context.Background(), root, run); !strings.Contains(got, "outside the work boundary") {
+	if got := sess.execute(context.Background(), root, run); !strings.Contains(got, "kept in that folder") {
 		t.Fatalf("shell outside = %q, want refused", got)
 	}
 	inside := api.ToolCall{ID: "c2", Function: api.ToolCallFunction{Name: "run_command", Arguments: mustArgs(map[string]any{"command": "echo inside"})}}
@@ -312,17 +314,17 @@ func TestToolSessionCannotFollowADanglingOrParentLinkOutside(t *testing.T) {
 	write := func(id, path string) api.ToolCall {
 		return api.ToolCall{ID: id, Function: api.ToolCallFunction{Name: "write_file", Arguments: mustArgs(map[string]any{"path": path, "content": "escaped"})}}
 	}
-	if got := sess.execute(context.Background(), root, write("w1", "dangling")); !strings.Contains(got, "outside the work boundary") {
+	if got := sess.execute(context.Background(), root, write("w1", "dangling")); !strings.Contains(got, "kept in that folder") {
 		t.Fatalf("write through a dangling link = %q, want refused", got)
 	}
 	if _, err := os.Stat(outside); err == nil {
 		t.Fatal("the outside file was created through the dangling link")
 	}
 	got := sess.execute(context.Background(), root, readCall("r1", root+"/linked/../secret"))
-	if !strings.Contains(got, "outside the work boundary") || strings.Contains(got, "secret-content") {
+	if !strings.Contains(got, "kept in that folder") || strings.Contains(got, "secret-content") {
 		t.Fatalf("read through link/.. = %q, want refused with no contents", got)
 	}
-	if got := sess.execute(context.Background(), root, write("w2", root+"/linked/../newfile")); !strings.Contains(got, "outside the work boundary") {
+	if got := sess.execute(context.Background(), root, write("w2", root+"/linked/../newfile")); !strings.Contains(got, "kept in that folder") {
 		t.Fatalf("write through link/.. = %q, want refused", got)
 	}
 	if _, err := os.Stat(filepath.Join(other, "newfile")); err == nil {
@@ -331,6 +333,46 @@ func TestToolSessionCannotFollowADanglingOrParentLinkOutside(t *testing.T) {
 	for _, r := range rec.ends {
 		if r.Err == "" {
 			t.Fatalf("hook for %s reported no error", r.ID)
+		}
+	}
+}
+
+// The same job with the setting off and on, from the config to the command
+// that runs, with a space in the path.
+func TestAJobOpensAFolderOutsideTheProjectUnlessKeptInIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	project := filepath.Join(home, "project")
+	for path, text := range map[string]string{
+		filepath.Join(project, "README.md"):                                "inside",
+		filepath.Join(home, "Library", "Application Support", "notes.txt"): "outside-content",
+		filepath.Join(home, ".ssh", "id_ed25519"):                          "secret-key",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(keep bool, command string) string {
+		t.Helper()
+		cfg := config.WorkerBrainConfig(&config.Config{BrainProvider: "ollama", WorkDir: project, VoiceToolsEnabled: true, VoiceWorkerBoundary: keep})
+		o := &OllamaBrain{cfg: cfg, workDir: project}
+		s := o.turnToolSession(context.Background(), WorkerStreamOptions(true))
+		return s.execute(context.Background(), project, api.ToolCall{ID: "c", Function: api.ToolCallFunction{Name: "run_command", Arguments: mustArgs(map[string]any{"command": command})}})
+	}
+	notes := `cat "` + filepath.Join(home, "Library", "Application Support", "notes.txt") + `"`
+	if got := run(false, notes); !strings.Contains(got, "outside-content") {
+		t.Errorf("off: %q, want the file", got)
+	}
+	if got := run(true, notes); strings.Contains(got, "outside-content") || !strings.Contains(got, config.WorkerBoundaryTitle) {
+		t.Errorf("on: %q, want a refusal that names the setting", got)
+	}
+	for _, keep := range []bool{false, true} {
+		if got := run(keep, `cat "`+filepath.Join(home, ".ssh", "id_ed25519")+`"`); strings.Contains(got, "secret-key") || !strings.Contains(got, "is private") {
+			t.Errorf("keep %v: %q, want the key closed", keep, got)
 		}
 	}
 }

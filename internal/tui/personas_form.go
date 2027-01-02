@@ -40,6 +40,7 @@ const (
 	formRowAudioTranscript
 	formRowAudioRetain
 	formRowDirectory
+	formRowWorkerBoundary
 	formRowPrompt
 	formRowCount
 )
@@ -52,7 +53,12 @@ func isStackRow(row int) bool {
 
 // isCycleRow reports the rows ←/→ cycles: the stack rows and the directory.
 func isCycleRow(row int) bool {
-	return isStackRow(row) || row == formRowDirectory || isAudioCycleRow(row)
+	return isStackRow(row) || isDirectoryRow(row) || isAudioCycleRow(row)
+}
+
+// isDirectoryRow reports the rows of the Starting directory box.
+func isDirectoryRow(row int) bool {
+	return row == formRowDirectory || row == formRowWorkerBoundary
 }
 
 // stackDefaultLabel is provider index 0: inherit the app-level default.
@@ -546,6 +552,8 @@ func (m *personasModel) cycleStackRow(delta int) {
 		m.cycleStackTier(delta)
 	case formRowDirectory:
 		m.cycleDirectory(delta)
+	case formRowWorkerBoundary:
+		m.cycleWorkerBoundary(delta)
 	}
 }
 
@@ -608,13 +616,14 @@ func (m *personasModel) setFormRow(row int) {
 // formBrain returns the stack step's brain selection ("" fields = inherit).
 func (m *personasModel) formBrain() persona.Brain {
 	b := persona.Brain{
-		WorkerTiers:   m.workerTiers.Clone(),
-		Provider:      providerAt(stackBrainProviders(), m.brainProviderIdx),
-		Model:         strings.TrimSpace(m.brainModelInput.Value()),
-		Work:          m.work,
-		Worker:        m.formWorker(),
-		ContextWindow: cloneIntPtr(m.contextWindow),
-		CompactModel:  m.compactModel,
+		WorkerTiers:    m.workerTiers.Clone(),
+		Provider:       providerAt(stackBrainProviders(), m.brainProviderIdx),
+		Model:          strings.TrimSpace(m.brainModelInput.Value()),
+		Work:           m.work,
+		Worker:         m.formWorker(),
+		WorkerBoundary: m.workerBoundary,
+		ContextWindow:  cloneIntPtr(m.contextWindow),
+		CompactModel:   m.compactModel,
 	}
 	if m.effectiveStackBrainProvider() == "obey" {
 		b.ObeyProvider, b.Model = m.obeyFormModel()

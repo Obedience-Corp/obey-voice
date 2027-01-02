@@ -6,6 +6,9 @@ import "os"
 
 var homeVariables = []string{"${HOME}", "$HOME"}
 
+// shellEscapes: a backslash takes the next character as it is.
+const shellEscapes = true
+
 func sameVariable(a, b string) bool { return a == b }
 
 func onDrive(_, path string) string { return path }

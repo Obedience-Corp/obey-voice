@@ -105,6 +105,7 @@ type CatalogIssue struct {
 //	  worker:                   # the model that runs spawned background jobs
 //	    provider: ollama        # or claude, grok; empty = app default
 //	    model: qwen3:8b         # empty = that provider's usual default
+//	  worker_boundary: true     # keep its jobs in the project folder; absent = app default
 //	  router: single_call       # a voice_router_tools value; empty = app default
 //
 // Profiles written before this field existed have the zero value and keep
@@ -121,6 +122,9 @@ type Brain struct {
 	// the persona does its tool work in the conversation.
 	Work   string `yaml:"work,omitempty" json:"work"`
 	Worker Worker `yaml:"worker,omitempty" json:"worker"`
+	// WorkerBoundary is this persona's voice_worker_boundary: whether its
+	// background jobs stay in the project folder. Nil inherits Settings.
+	WorkerBoundary *bool `yaml:"worker_boundary,omitempty" json:"worker_boundary,omitempty"`
 	// Router is this persona's voice_router_tools: how its live turns choose
 	// between answering and handing work off.
 	Router string `yaml:"router,omitempty" json:"router"`
@@ -490,6 +494,9 @@ func applyBrain(cfg *config.Config, b Brain) {
 	cfg.PersonaWork = strings.ToLower(strings.TrimSpace(b.Work))
 	cfg.PersonaNamesWorker = b.Worker.Named()
 	applyWorker(cfg, b.Worker)
+	if b.WorkerBoundary != nil {
+		cfg.VoiceWorkerBoundary = *b.WorkerBoundary
+	}
 	if model := strings.TrimSpace(b.Model); model != "" {
 		config.SetBrainModel(cfg, cfg.BrainProvider, model)
 	}

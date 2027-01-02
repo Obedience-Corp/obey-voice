@@ -1537,14 +1537,14 @@
     {
       "key": "voice_worker_boundary",
       "type": "bool",
-      "default": true,
+      "default": false,
       "allows_empty": false,
       "group": "brain",
-      "title": "Work boundary",
-      "help": "Keeps a spawned worker inside the directory it was launched in, or that directory's campaign when it is inside one: its file tools and shell refuse paths outside it, and its prompt says so.",
+      "title": "Keep jobs in the project folder",
+      "help": "On, a background job stays in the folder it was started in, or that folder's campaign when it is inside one. Off, it can go wherever you can. Folders with keys, passwords and saved conversations are closed to it either way.",
       "restart_required": true,
       "restart_verified": false,
-      "persona_overridable": false,
+      "persona_overridable": true,
       "editable": true
     },
     {

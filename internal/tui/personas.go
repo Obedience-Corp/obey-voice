@@ -78,6 +78,9 @@ type personasModel struct {
 	workerModel       string
 	workerTiers       *config.WorkerTierOverrides
 	workerOllamaHost  string
+	// workerBoundary is whether its jobs stay in the project folder; nil
+	// inherits Settings.
+	workerBoundary *bool
 	// contextWindow and compactModel are the Memory and Compaction rows;
 	// nil and "" inherit Settings.
 	contextWindow *int

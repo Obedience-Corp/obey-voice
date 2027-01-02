@@ -511,6 +511,10 @@
           "enum": ["", "own", "worker", "inline"],
           "description": "Who runs this persona's background work. own: the persona's own backend and model, in a background session of its own. worker: the configured worker below. inline: nobody; the persona does its tool work in the conversation and no background job starts from its turns. Empty takes the default: worker on Ollama or when worker below names a provider, model or host, own otherwise."
         },
+        "worker_boundary": {
+          "type": "boolean",
+          "description": "This persona's voice_worker_boundary. true keeps its background jobs in the folder they start in, or that folder's campaign; false lets them go wherever the user can. Folders with keys, passwords and saved conversations are closed either way. Absent takes the app-level voice_worker_boundary."
+        },
         "router": {
           "type": "string",
           "enum": ["", "direct", "route_only", "json_route", "single_call", "legacy"],

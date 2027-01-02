@@ -183,7 +183,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("voice_worker_ollama_host", "")
 	v.SetDefault("voice_worker_max_concurrent", DefaultVoiceWorkerMaxConcurrent)
 	v.SetDefault("voice_worker_job_budget", DefaultVoiceWorkerJobBudget)
-	v.SetDefault("voice_worker_boundary", true)
+	v.SetDefault("voice_worker_boundary", false)
 	v.SetDefault("grok_model", "")
 	v.SetDefault("claude_model", "")
 	v.SetDefault("cursor_model", "")

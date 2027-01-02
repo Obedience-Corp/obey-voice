@@ -50,6 +50,7 @@ with.`,
 	cmd.Flags().String("brain-provider", "", "Brain provider for this persona (empty clears to the app default)")
 	cmd.Flags().String("brain-model", "", "Brain model for this persona (empty clears to the app default)")
 	cmd.Flags().String("work", "", "Who runs this persona's background work: own (its own backend and model), worker (the configured worker) or inline (none: it does its work in the conversation and starts no background jobs); empty takes the default: worker on Ollama or when the persona names its own worker, own otherwise")
+	cmd.Flags().String("keep-jobs-in-folder", "", "Whether this persona's background jobs stay in the project folder: on or off (empty inherits voice_worker_boundary)")
 	cmd.Flags().String("tts-provider", "", "TTS provider for this persona (empty clears to the app default)")
 	cmd.Flags().String("voice", "", "Voice id for the effective TTS provider (empty clears to the app default)")
 	cmd.Flags().String("tier", "", "Qwen3-TTS model tier: 0.6b or 1.7b (empty inherits the app default)")
@@ -252,14 +253,15 @@ func mergePersonaStack(cmd *cobra.Command, cfg *config.Config, p *persona.Profil
 	// comparing a raw on-disk value against a trimmed one would report a field
 	// as changed for an edit that never touched it.
 	base := persona.Brain{
-		Provider:      strings.TrimSpace(p.Brain.Provider),
-		Model:         strings.TrimSpace(p.Brain.Model),
-		ObeyProvider:  strings.TrimSpace(p.Brain.ObeyProvider),
-		Work:          strings.TrimSpace(p.Brain.Work),
-		Worker:        p.Brain.Worker,
-		WorkerTiers:   p.Brain.WorkerTiers,
-		ContextWindow: p.Brain.ContextWindow,
-		CompactModel:  p.Brain.CompactModel,
+		Provider:       strings.TrimSpace(p.Brain.Provider),
+		Model:          strings.TrimSpace(p.Brain.Model),
+		ObeyProvider:   strings.TrimSpace(p.Brain.ObeyProvider),
+		Work:           strings.TrimSpace(p.Brain.Work),
+		Worker:         p.Brain.Worker,
+		WorkerTiers:    p.Brain.WorkerTiers,
+		WorkerBoundary: p.Brain.WorkerBoundary,
+		ContextWindow:  p.Brain.ContextWindow,
+		CompactModel:   p.Brain.CompactModel,
 	}
 	baseTTS := persona.TTS{
 		Provider: strings.TrimSpace(p.TTS.Provider),
@@ -287,6 +289,18 @@ func mergePersonaStack(cmd *cobra.Command, cfg *config.Config, p *persona.Profil
 			return brain, tts, nil, codedError(codeInvalidInput, "--work: %v", err)
 		}
 		brain.Work = strings.ToLower(v)
+	}
+	if v, ok := stringFlag("keep-jobs-in-folder"); ok {
+		switch strings.ToLower(v) {
+		case "":
+			brain.WorkerBoundary = nil
+		case "on":
+			brain.WorkerBoundary = new(true)
+		case "off":
+			brain.WorkerBoundary = new(false)
+		default:
+			return brain, tts, nil, codedError(codeInvalidInput, "--keep-jobs-in-folder %q: use on, off or an empty value", v)
+		}
 	}
 	if v, ok := stringFlag("tts-provider"); ok {
 		if err := validateTTSProvider(v); err != nil {
@@ -321,6 +335,9 @@ func mergePersonaStack(cmd *cobra.Command, cfg *config.Config, p *persona.Profil
 	}
 	if brain.Work != base.Work {
 		paths = append(paths, "brain.work")
+	}
+	if !samePointed(brain.WorkerBoundary, base.WorkerBoundary) {
+		paths = append(paths, "brain.worker_boundary")
 	}
 	if tts.Provider != baseTTS.Provider {
 		paths = append(paths, "tts.provider")
@@ -434,4 +451,11 @@ func printPersonaEdit(cmd *cobra.Command, r *personaResultJSON) {
 	fmt.Fprintf(out, "  tts             %s %s %s\n", r.Persona.TTS.Provider, r.Persona.TTS.Voice, r.Persona.TTS.Tier)
 	fmt.Fprintf(out, "  path            %s\n", r.Persona.Path)
 	fmt.Fprintf(out, "\n  %s\n\n", dimStyle.Render("Prompt edits apply on the next turn; brain and voice on the next conversation."))
+}
+
+func samePointed(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

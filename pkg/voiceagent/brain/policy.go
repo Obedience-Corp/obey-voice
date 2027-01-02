@@ -19,7 +19,7 @@ const (
 	// ElemEnvironment is grounding: user, working directory, host, OS, the
 	// brain's model, installed models and today's date.
 	ElemEnvironment PromptElement = "environment"
-	// ElemBoundary is a worker's fence: stay under this campaign root.
+	// ElemBoundary is where a worker may go: its folder, or all but what is private.
 	ElemBoundary PromptElement = "boundary"
 	// ElemSkills is the progressive-disclosure skills menu.
 	ElemSkills PromptElement = "skills"
@@ -67,7 +67,7 @@ func SystemPromptPolicy(provider string, cfg *config.Config) []PromptElement {
 	if environmentContextEnabled(cfg) {
 		elems = append(elems, ElemEnvironment)
 	}
-	if workerBoundary(cfg) != "" {
+	if workerBoundary(cfg) != "" || (cfg != nil && cfg.IsWorker) {
 		elems = append(elems, ElemBoundary)
 	}
 	if ToolSurfaceApplies(provider, cfg) {
@@ -222,7 +222,7 @@ func AssembleSystemPrompt(in SystemPromptInput) string {
 			b.WriteString(environmentContext(in.WorkDir, env, groundingFor(in, env)))
 		case ElemBoundary:
 			b.WriteString("\n")
-			b.WriteString(BoundaryContext(workerBoundary(in.Cfg)))
+			b.WriteString(BoundaryContext(workerBoundary(in.Cfg), in.WorkDir))
 		case ElemTools:
 			if surface := ToolSurfaceContext(in.Cfg, in.CustomTools...); surface != "" {
 				b.WriteString(surface)

@@ -63,7 +63,7 @@ func (o *OllamaBrain) choosePicture(ctx context.Context, input string, direct im
 	if direct == noImageContext || direct == owedImageFollowup || !o.answersLive(opts) || !requestsPictureDelivery(input) {
 		return nil
 	}
-	if NewBoundary(workerBoundary(o.cfg)).CheckPath(o.workDir, ".") != nil {
+	if boundaryOf(o.cfg).CheckPath(o.workDir, ".") != nil {
 		return nil
 	}
 	files := chatmedia.PictureNames(ctx, o.workDir)
@@ -127,7 +127,7 @@ func lineSentences(line string) []string {
 }
 
 func (o *OllamaBrain) replyCandidates(ctx context.Context) []string {
-	if NewBoundary(workerBoundary(o.cfg)).CheckPath(o.workDir, ".") != nil {
+	if boundaryOf(o.cfg).CheckPath(o.workDir, ".") != nil {
 		return nil
 	}
 	return chatmedia.DefaultStore().ReplyCandidates(ctx, o.workDir)

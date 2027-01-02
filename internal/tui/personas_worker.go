@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Obedience-Corp/obey-voice/internal/persona"
@@ -128,6 +129,7 @@ func (m *personasModel) prefillWorker(p *persona.Profile) {
 	if p == nil {
 		m.work = ""
 		m.workerTiers = nil
+		m.workerBoundary = nil
 		m.workerProviderIdx = 0
 		m.workerModel = ""
 		m.workerOllamaHost = ""
@@ -135,6 +137,7 @@ func (m *personasModel) prefillWorker(p *persona.Profile) {
 	}
 	m.work = strings.ToLower(strings.TrimSpace(p.Brain.Work))
 	m.workerTiers = p.Brain.WorkerTiers.Clone()
+	m.workerBoundary = p.Brain.WorkerBoundary
 	m.workerProviderIdx = providerIndex(stackWorkerProviders(), p.Brain.Worker.Provider)
 	m.workerModel = strings.TrimSpace(p.Brain.Worker.Model)
 	m.workerOllamaHost = strings.TrimSpace(p.Brain.Worker.OllamaHost)
@@ -170,15 +173,60 @@ func (m personasModel) effectiveWork() string {
 	return m.defaultWork()
 }
 
+// workerBoundaryOptions are the Keep jobs in row's choices: Settings', on
+// and off.
+func workerBoundaryOptions() []string { return []string{"", "on", "off"} }
+
+func (m personasModel) workerBoundaryChoice() string {
+	switch {
+	case m.workerBoundary == nil:
+		return ""
+	case *m.workerBoundary:
+		return "on"
+	}
+	return "off"
+}
+
+func (m *personasModel) cycleWorkerBoundary(delta int) {
+	options := workerBoundaryOptions()
+	switch options[(indexOf(options, m.workerBoundaryChoice())+delta+len(options))%len(options)] {
+	case "on":
+		m.workerBoundary = new(true)
+	case "off":
+		m.workerBoundary = new(false)
+	default:
+		m.workerBoundary = nil
+	}
+}
+
+func (m personasModel) workerBoundaryLine() string {
+	mark, labelStyle := "  ", dimStyle
+	if m.formRow == formRowWorkerBoundary {
+		mark, labelStyle = selectedStyle.Render("▸ "), selectedStyle
+	}
+	inherited := "off"
+	if m.cfg != nil && m.cfg.VoiceWorkerBoundary {
+		inherited = "on"
+	}
+	return mark + labelStyle.Render(fmt.Sprintf("%-*s", stackLabelWidth, "Keep jobs in")) + " " +
+		checkedChoices(workerBoundaryOptions(), m.workerBoundaryChoice(), inherited)
+}
+
 // workRowValue lists every choice inline and checks the current one.
 func (m personasModel) workRowValue() string {
-	parts := make([]string, 0, len(workOptions()))
-	for _, option := range workOptions() {
+	return checkedChoices(workOptions(), m.work, m.defaultWork())
+}
+
+// checkedChoices shows every option on one line with a check on the current
+// one. The empty option is the default, shown with what it comes to.
+func checkedChoices(options []string, current, inherited string) string {
+	parts := make([]string, 0, len(options))
+	for _, option := range options {
 		label := option
 		if option == "" {
-			label = stackDefaultLabel + " " + m.defaultWork()
+			label = stackDefaultLabel + " " + inherited
 		}
-		if option == m.work {
+		if option == current {
 			parts = append(parts, statusStyle.Render("✓ "+label))
 		} else {
 			parts = append(parts, dimStyle.Render("  "+label))

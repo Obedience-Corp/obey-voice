@@ -275,6 +275,11 @@ func TestBoundaryElementIsForFencedWorkersOnly(t *testing.T) {
 	if !strings.Contains(prompt, "Boundary:") || !strings.Contains(prompt, "stays under /camp/root") {
 		t.Fatalf("assembled worker prompt lacks the boundary:\n%s", prompt)
 	}
+	open := policyCfg()
+	open.IsWorker = true
+	if got := AssembleSystemPrompt(SystemPromptInput{Provider: providerClaude, Persona: "x", WorkDir: "/w", Cfg: open}); !strings.Contains(got, "anywhere the user can") {
+		t.Fatalf("an open worker is not told where it may go:\n%s", got)
+	}
 	if strings.Contains(AssembleSystemPrompt(SystemPromptInput{Provider: providerClaude, Persona: "x", Cfg: live}), "Boundary:") {
 		t.Fatal("live prompt carries a boundary")
 	}

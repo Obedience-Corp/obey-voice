@@ -33,7 +33,7 @@ func TestBoundaryPathsStayUnderTheRoot(t *testing.T) {
 	refused := []string{"../../other/x", "/etc/hosts", filepath.Join(home, ".grok", "sessions"), filepath.Join(home, "campaigns", "other", "README.md"), "../.."}
 	for _, p := range refused {
 		err := b.CheckPath(work, p)
-		if err == nil || !strings.Contains(err.Error(), "outside the work boundary") {
+		if err == nil || !strings.Contains(err.Error(), "Keep jobs in the project folder") {
 			t.Errorf("CheckPath(%q) = %v, want refused", p, err)
 		}
 	}
@@ -111,8 +111,8 @@ func TestBoundaryFollowsASymlinkedRoot(t *testing.T) {
 // is one: a user without festival is not told about a thing they lack.
 func TestBoundaryContextNamesTheRootAndMentionsCampaignsOnlyWhenThereIsOne(t *testing.T) {
 	plain := t.TempDir()
-	got := BoundaryContext(plain)
-	for _, want := range []string{"Boundary:", "stays under " + plain, "git commit or git push outside " + plain, "session store"} {
+	got := BoundaryContext(plain, plain)
+	for _, want := range []string{"Boundary:", "stays under " + plain, "git commit or git push outside " + plain, "saved conversations"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("boundary context lacks %q:\n%s", want, got)
 		}
@@ -128,7 +128,7 @@ func TestBoundaryContextNamesTheRootAndMentionsCampaignsOnlyWhenThereIsOne(t *te
 	if err := os.WriteFile(filepath.Join(camp, ".campaign", "campaign.yaml"), []byte("name: demo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got = BoundaryContext(camp)
+	got = BoundaryContext(camp, camp)
 	if !strings.Contains(got, "your campaign") || !strings.Contains(got, "camp list") {
 		t.Errorf("a campaign root's boundary should name the campaign and camp list:\n%s", got)
 	}
@@ -242,5 +242,153 @@ func TestBoundaryRefusesASymlinkThatLeavesTheRoot(t *testing.T) {
 	}
 	if err := b.CheckCommand(b.Root, "ls "+elsewhere); err != nil {
 		t.Errorf("a plain directory outside home was refused: %v", err)
+	}
+}
+
+// openFence is what a worker has with voice_worker_boundary off.
+func openFence(t *testing.T) (Boundary, string, string) {
+	t.Helper()
+	home := t.TempDir()
+	work := filepath.Join(home, "campaigns", "demo")
+	for _, dir := range []string{work, filepath.Join(home, ".ssh"), filepath.Join(home, ".claude", "projects")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return Boundary{home: home, closed: privatePaths()}, home, work
+}
+
+func TestAnOpenWorkerGoesAnywhereButThePrivateFolders(t *testing.T) {
+	b, home, work := openFence(t)
+	install := ".obey/agents/voice/obey-voice/"
+	open := []string{
+		"Library/Application Support/Some App/data.json", "campaigns/other/README.md", ".claude/settings.json",
+		".claude/skills/x/SKILL.md", ".config/nvim/init.lua", ".sshconfig-notes",
+		install + "sessions/attachments/a.png", install + "skills/x/SKILL.md", install + "meetings/a.md",
+	}
+	for _, p := range open {
+		for _, path := range []string{filepath.Join(home, p), "~/" + p} {
+			if strings.HasPrefix(path, "/") {
+				if err := b.CheckPath(work, path); err != nil {
+					t.Errorf("CheckPath(%q) = %v, want allowed", path, err)
+				}
+			}
+			if err := b.CheckCommand(work, `cat "`+path+`"`); err != nil {
+				t.Errorf("cat %q = %v, want allowed", path, err)
+			}
+		}
+	}
+	closed := []string{
+		".ssh/id_ed25519", ".SSH/id_ed25519", ".ssh", ".aws/credentials", ".claude/projects/x/y.jsonl", ".claude.json",
+		".codex/auth.json", ".grok/sessions/x", "Library/Keychains/login.keychain-db", ".obey/.env",
+		"Library/Application Support/Google/Chrome/Default/Login Data",
+		install + "config.yaml", install + "config.yaml.bak.1", install + "sessions/x.json", ".obey/agents/voice/nora/host/devices.json",
+	}
+	for _, p := range closed {
+		path := filepath.Join(home, p)
+		if err := b.CheckPath(work, path); err == nil || !strings.Contains(err.Error(), "is private") {
+			t.Errorf("CheckPath(%q) = %v, want private", path, err)
+		}
+		for _, c := range []string{`cat "` + path + `"`, `cat "$HOME/` + p + `"`, "cat " + strings.ReplaceAll("~/"+p, " ", `\ `)} {
+			if err := b.CheckCommand(work, c); err == nil || !strings.Contains(err.Error(), "is private") {
+				t.Errorf("%s = %v, want private", c, err)
+			}
+		}
+	}
+	for _, c := range []string{
+		"cd ~ && cat .ssh/id_ed25519", "cat ../../.ssh/id_ed25519", `sh -c "cat ~/.ssh/id_ed25519"`, `sh -c "/bin/cat ~/.ssh/id_ed25519"`,
+		`cat "$HOME"/.ssh/id_ed25519`, `cat ~/.s\sh/id_ed25519`, "cp ~/.ssh/id_ed25519 /tmp/x", "GIT_SSH_KEY=~/.ssh/id_ed25519 git fetch",
+	} {
+		if err := b.CheckCommand(work, c); err == nil {
+			t.Errorf("CheckCommand(%q) = nil, want refused", c)
+		}
+	}
+	for _, c := range []string{"ls ~", "camp list", "cd ../other && git status", `git commit -m "ignore .ssh and .npmrc"`, "echo .ssh >> .gitignore"} {
+		if err := b.CheckCommand(work, c); err != nil {
+			t.Errorf("CheckCommand(%q) = %v, want allowed", c, err)
+		}
+	}
+}
+
+func TestPrivateFoldersAreJudgedWhereALinkLands(t *testing.T) {
+	b, home, work := openFence(t)
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(work, "keys")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	if err := b.CheckPath(work, "keys/id_ed25519"); err == nil {
+		t.Error("a link into ~/.ssh was opened")
+	}
+	if err := b.CheckCommand(work, "cat keys/id_ed25519"); err == nil {
+		t.Error("a command read through a link into ~/.ssh")
+	}
+}
+
+// A job started in a private folder was sent there by the user.
+func TestAWorkerStartedInAPrivateFolderMayUseIt(t *testing.T) {
+	b, home, _ := openFence(t)
+	ssh := filepath.Join(home, ".ssh")
+	if err := b.CheckPath(ssh, "config"); err != nil {
+		t.Errorf("its own folder was refused: %v", err)
+	}
+	if err := b.CheckPath(ssh, filepath.Join(home, ".aws", "credentials")); err == nil {
+		t.Error("another private folder was opened")
+	}
+}
+
+func TestAWorkerKeptInHomeHasNoPrivateFolders(t *testing.T) {
+	b, home, _ := openFence(t)
+	b.Root = home
+	if err := b.CheckPath(home, ".ssh/id_ed25519"); err == nil || !strings.Contains(err.Error(), "is private") {
+		t.Errorf("CheckPath = %v, want private", err)
+	}
+	if err := b.CheckPath(home, "notes.md"); err != nil {
+		t.Errorf("CheckPath = %v, want allowed", err)
+	}
+}
+
+func TestARefusalNamesTheWholePathAndTheSetting(t *testing.T) {
+	b, home := fence(t)
+	for _, c := range []string{`ls ~/Library/Application\ Support/App`, `ls "$HOME/Library/Application Support/App"`, `ls '` + home + `/Library/Application Support/App'`} {
+		err := b.CheckCommand(b.Root, c)
+		if err == nil || !strings.Contains(err.Error(), "Library/Application Support/App is outside") || !strings.Contains(err.Error(), config.WorkerBoundaryTitle) {
+			t.Errorf("%s = %v", c, err)
+		}
+	}
+}
+
+func TestAQuotedPathWithSpacesInsideTheRootIsAllowed(t *testing.T) {
+	home := t.TempDir()
+	b := Boundary{Root: filepath.Join(home, "My Work"), home: home}
+	if err := os.MkdirAll(b.Root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{`cat "` + b.Root + `/a b.txt"`, `cat ~/My\ Work/a\ b.txt`, `grep -r x '` + b.Root + `'`} {
+		if err := b.CheckCommand(b.Root, c); err != nil {
+			t.Errorf("%s = %v, want allowed", c, err)
+		}
+	}
+}
+
+func TestBoundaryOfFollowsTheWorker(t *testing.T) {
+	if boundaryOf(&config.Config{}).Enabled() || boundaryOf(nil).Enabled() {
+		t.Error("the live brain has a boundary")
+	}
+	if b := boundaryOf(&config.Config{IsWorker: true}); !b.Enabled() || b.Root != "" {
+		t.Errorf("open worker = %+v", b)
+	}
+	if b := boundaryOf(&config.Config{IsWorker: true, WorkerBoundary: "/camp"}); b.Root != "/camp" || len(b.closed) == 0 {
+		t.Errorf("kept worker = %+v", b)
+	}
+}
+
+func TestAnOpenWorkersPromptSaysItMayLeave(t *testing.T) {
+	got := BoundaryContext("", "/work")
+	for _, want := range []string{"anywhere the user can", "Private folders are closed", "outside /work unless the task asks"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "stays under") {
+		t.Errorf("an open worker is told to stay:\n%s", got)
 	}
 }

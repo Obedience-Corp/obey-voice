@@ -5,39 +5,60 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/ollama/ollama/api"
 
 	"github.com/Obedience-Corp/obey-voice/pkg/voiceagent/config"
 )
 
-// Boundary is the directory a worker must stay under: the working directory
-// it was launched in, or that directory's campaign root when it sits inside
-// one. No campaign is needed; the fence is the same either way.
+// Boundary is what a worker may open. Every worker is kept out of the private
+// folders: keys, passwords and saved conversations. With voice_worker_boundary
+// on it also stays under Root, the directory it was launched in, or that
+// directory's campaign root when it sits inside one.
 //
-// A worker starts in the right place and nothing kept it there. On 2026-09-06
-// one listed the CLI's session store under home, read another thread, and
-// committed to a repository in a different campaign. The boundary is a fence
-// on the tools Obey Voice runs itself (the Ollama worker) and a rule in the
-// prompt for the tools a CLI runs on its own.
+// On 2026-09-06 a worker listed a CLI's session store under home, read another
+// thread, and committed to a repository in a different campaign. The boundary
+// is a fence on the tools Obey Voice runs itself (the Ollama worker) and a rule
+// in the prompt for the tools a CLI runs on its own.
 type Boundary struct {
 	Root string
 	home string
+	// closed are the private places, each a pattern under home or an absolute
+	// path.
+	closed []privatePath
 }
 
-// NewBoundary fences root. An empty root is no boundary at all.
+// NewBoundary fences root and closes the private folders. An empty root is no
+// boundary at all.
 func NewBoundary(root string) Boundary {
 	root = strings.TrimSpace(root)
 	if root == "" {
 		return Boundary{}
 	}
-	home, _ := os.UserHomeDir()
-	return Boundary{Root: filepath.Clean(root), home: filepath.Clean(home)}
+	b := openBoundary()
+	b.Root = filepath.Clean(root)
+	return b
 }
 
-// Enabled reports whether there is a fence.
-func (b Boundary) Enabled() bool { return b.Root != "" }
+// openBoundary closes the private folders and nothing else.
+func openBoundary() Boundary {
+	home, _ := os.UserHomeDir()
+	return Boundary{home: filepath.Clean(home), closed: privatePaths()}
+}
+
+// boundaryOf is the boundary cfg's tools run in: none on the live brain.
+func boundaryOf(cfg *config.Config) Boundary {
+	if root := workerBoundary(cfg); root != "" {
+		return NewBoundary(root)
+	}
+	if cfg != nil && cfg.IsWorker {
+		return openBoundary()
+	}
+	return Boundary{}
+}
+
+// Enabled reports whether there is anything to check.
+func (b Boundary) Enabled() bool { return b.Root != "" || len(b.closed) > 0 }
 
 // check applies the boundary to one tool call before it runs.
 func (b Boundary) check(workDir string, call api.ToolCall) error {
@@ -62,52 +83,81 @@ func (b Boundary) check(workDir string, call api.ToolCall) error {
 	return nil
 }
 
-// CheckPath refuses a file-tool path outside the boundary. It judges the
-// exact string the tool will open (resolvePath), walked the way the kernel
+// CheckPath refuses a file-tool path that is private or outside the boundary.
+// It judges the exact string the tool will open (resolvePath), walked the way the kernel
 // walks it, so the guard and the operation cannot disagree. File tools have
 // no reason to leave the boundary: a worker that needs /etc has the shell.
 func (b Boundary) CheckPath(workDir, path string) error {
 	if !b.Enabled() || strings.TrimSpace(path) == "" {
 		return nil
 	}
-	if b.inside(resolvePath(workDir, path)) {
+	opened := resolvePath(workDir, path)
+	if b.private(workDir, opened) {
+		return refusePrivate(path)
+	}
+	if b.Root == "" || b.inside(opened) {
 		return nil
 	}
 	return b.refuse(path)
 }
 
 // CheckCommand refuses a shell command that names a place a worker has no
-// business in: a path under the home directory but outside the boundary, a
-// relative path that climbs or links out, or the campaign registry. The rest
-// of the filesystem (/usr, /opt, /tmp) stays open. Other projects and every
-// CLI's session store live under home, and that is what the incident was.
+// business in: a private folder and, when there is a root, a path under the
+// home directory but outside it, a relative path that climbs or links out, or
+// the campaign registry. The rest of the filesystem (/usr, /opt, /tmp) stays
+// open.
 //
-// This reads the command's tokens; it is a fence, not a sandbox. A command
+// This reads the command's words; it is a fence, not a sandbox. A command
 // that hides a path from it still runs with the working directory as cwd.
 func (b Boundary) CheckCommand(workDir, command string) error {
 	if !b.Enabled() {
 		return nil
 	}
-	toks := commandTokens(command)
-	for i, tok := range toks {
-		if filepath.Base(tok) == "camp" && i+1 < len(toks) && toks[i+1] == "list" {
-			return fmt.Errorf("camp list is not available to a worker; work under %s", b.Root)
+	words := commandWords(command)
+	// from is where a cd in the command has gone, which is where the names
+	// after it are.
+	from := ""
+	for i, word := range words {
+		if b.Root != "" && filepath.Base(word.text) == "camp" && i+1 < len(words) && words[i+1].text == "list" {
+			return fmt.Errorf("camp list is not available to this job; work under %s", b.Root)
 		}
-		expanded := onDrive(workDir, b.expandHome(tok))
-		switch {
-		case filepath.IsAbs(expanded):
-			if b.leavesHome(expanded) {
-				return b.refuse(tok)
+		path := onDrive(workDir, b.expandHome(word.text))
+		if filepath.IsAbs(path) {
+			if i > 0 && (words[i-1].text == "cd" || words[i-1].text == "pushd") {
+				from = path
 			}
-		case climbs(expanded), b.firstSegmentExists(workDir, expanded):
-			// A plain word is a path only if its first segment is one under
-			// the working directory: a symlink there that points out must
-			// not be a shorter way to say ~/.grok, for a file that exists or
-			// one the command would create.
-			if !b.inside(joinRaw(workDir, expanded)) {
-				return b.refuse(tok)
-			}
+		} else if from != "" && b.private(workDir, joinRaw(from, path)) {
+			return refusePrivate(word.text)
 		}
+		if err := b.checkWord(workDir, word, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkWord judges one word of a command, whose path is the word with home
+// written out.
+func (b Boundary) checkWord(workDir string, word commandWord, path string) error {
+	absolute := filepath.IsAbs(path)
+	if !absolute {
+		// A plain word is a path only if its first segment is one under the
+		// working directory: a symlink there that points out must not be a
+		// shorter way to say ~/.grok, for a file that exists or one the
+		// command would create.
+		if !climbs(path) && !b.firstSegmentExists(workDir, path) {
+			return nil
+		}
+		path = joinRaw(workDir, path)
+	}
+	if b.private(workDir, path) {
+		return refusePrivate(word.text)
+	}
+	if b.Root == "" || word.partial {
+		return nil
+	}
+	if (absolute && b.leavesHome(path)) || (!absolute && !b.inside(path)) {
+		return b.refuse(word.text)
 	}
 	return nil
 }
@@ -130,7 +180,11 @@ func (b Boundary) leavesHome(abs string) bool {
 }
 
 func (b Boundary) refuse(path string) error {
-	return fmt.Errorf("%s is outside the work boundary %s", path, b.Root)
+	return fmt.Errorf("%s is outside %s, and this job is kept in that folder. The user can change that with %q, in Settings or for one persona", path, b.Root, config.WorkerBoundaryTitle)
+}
+
+func refusePrivate(path string) error {
+	return fmt.Errorf("%s is private: keys, passwords and saved conversations are closed to background jobs", path)
 }
 
 func (b Boundary) expandHome(tok string) string {
@@ -271,34 +325,29 @@ func climbs(tok string) bool {
 	return tok == ".." || strings.HasPrefix(tok, "../") || strings.Contains(tok, "/../") || strings.HasSuffix(tok, "/..")
 }
 
-// commandTokens splits a shell command on whitespace and the operators that
-// separate words, and strips quotes, so `cd "/x" && git -C=/y` yields /x and /y.
-func commandTokens(command string) []string {
-	split := func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(";|&()<>=`", r)
-	}
-	var toks []string
-	for _, t := range strings.FieldsFunc(command, split) {
-		if t = strings.Trim(t, `"'`); t != "" {
-			toks = append(toks, t)
-		}
-	}
-	return toks
-}
-
 // BoundaryContext is the prompt element every worker gets, whichever brain
 // runs it. The Ollama worker also has the fence; a CLI worker has only this.
+// An empty root is a worker that may go anywhere but the private folders.
 // The campaign line appears only when the root is one; a user without
 // campaigns is never told about them.
-func BoundaryContext(root string) string {
+func BoundaryContext(root, workDir string) string {
+	const private = "- Private folders are closed to you: keys and passwords (~/.ssh, keychains, browser profiles, credential files) and the saved conversations of any tool (such as those under ~/.claude, ~/.codex, ~/.grok and ~/.obey).\n"
 	var b strings.Builder
+	if root == "" {
+		b.WriteString("\nBoundary:\n- You are a background worker. You can read, write and run things anywhere the user can, not only in the directory you start in. Use the folders the task is about.\n")
+		b.WriteString(private)
+		fmt.Fprintf(&b, "- Never run git commit or git push in a repository outside %s unless the task asks for it.\n", workDir)
+		b.WriteString("- If something is refused, leave it, finish what you can, and say what was refused and why.")
+		return b.String()
+	}
 	fmt.Fprintf(&b, "\nBoundary:\n- You are a background worker. Everything you read, write, or run stays under %s.\n", root)
 	if config.CampaignFor(root).Found() {
 		b.WriteString("- That directory is your campaign. Do not open other campaigns, and do not run camp list.\n")
 	}
-	b.WriteString("- Do not open other folders under the home directory or any tool's session store (~/.grok, ~/.claude, ~/.obey).\n")
+	b.WriteString("- Do not open other folders under the home directory.\n")
+	b.WriteString(private)
 	fmt.Fprintf(&b, "- Never run git commit or git push outside %s.\n", root)
-	b.WriteString("- A task that needs anything past this boundary is refused: say what you could not do, and stop.")
+	fmt.Fprintf(&b, "- If the task needs something past this boundary, leave it, finish what you can, and say what you could not do and that the user can turn off %q to allow it.", config.WorkerBoundaryTitle)
 	return b.String()
 }
 
