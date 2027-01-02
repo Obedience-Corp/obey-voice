@@ -53,3 +53,34 @@ func TestWindowsBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsBoundaryClosesThePrivateFolders(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, `AppData\Roaming`))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, `AppData\Local`))
+	work := filepath.Join(home, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := openBoundary()
+	for _, path := range []string{filepath.Join(home, `.ssh\id_ed25519`), `..\.SSH\id_ed25519`, filepath.Join(home, `AppData\Local\Google\Chrome\User Data\Default`)} {
+		if b.CheckPath(work, path) == nil {
+			t.Errorf("path %s allowed", path)
+		}
+	}
+	for _, command := range []string{
+		`type ~\.ssh\id_ed25519`, `Get-Content "$HOME\.ssh\id_ed25519"`, `type %USERPROFILE%\.aws\credentials`,
+		`Get-Content "$env:APPDATA\GitHub CLI\hosts.yml"`, `dir "$env:LOCALAPPDATA\Google\Chrome\User Data"`,
+		`cmd /c "type ` + filepath.Join(home, `.ssh\id_ed25519`) + `"`,
+	} {
+		if b.CheckCommand(work, command) == nil {
+			t.Errorf("command %s allowed", command)
+		}
+	}
+	for _, command := range []string{`dir ..\other`, `type "$HOME\My Documents\a.txt"`, `dir $env:APPDATA`, "camp list"} {
+		if err := b.CheckCommand(work, command); err != nil {
+			t.Errorf("%s refused: %v", command, err)
+		}
+	}
+}

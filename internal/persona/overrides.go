@@ -76,6 +76,10 @@ var personaRoutes = []struct {
 		func(c *config.Config, v string) { c.QwenTTSModelTier = v }},
 }
 
+// workerBoundaryKey is on or off, which leaves no value to probe with, so it
+// is not in personaRoutes.
+const workerBoundaryKey = "voice_worker_boundary"
+
 // overrideProbeInt stands for overrideProbe in an int key: no window is
 // negative.
 const overrideProbeInt = -1
@@ -126,6 +130,9 @@ func OverriddenKeys(cfg *config.Config, p *Profile) []string {
 			out = append(out, route.key)
 		}
 	}
+	if p.Brain.WorkerBoundary != nil {
+		out = append(out, workerBoundaryKey)
+	}
 	if p.Brain.WorkerTiers.HasOverrides() && cfg.VoiceWorkers != nil && cfg.VoiceWorkers.Mode == config.WorkerModeTiered {
 		out = append(out, "brain.worker_tiers")
 	}
@@ -155,9 +162,9 @@ func probeWrites(cfg *config.Config, p *Profile, selected func(string) bool) map
 // OverridableKeys returns every key a persona could override, in routing-table
 // order. It is the universe the schema's persona_overridable flag describes.
 func OverridableKeys() []string {
-	out := make([]string, 0, len(personaRoutes))
+	out := make([]string, 0, len(personaRoutes)+1)
 	for _, route := range personaRoutes {
 		out = append(out, route.key)
 	}
-	return out
+	return append(out, workerBoundaryKey)
 }

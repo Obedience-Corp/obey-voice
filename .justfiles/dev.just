@@ -97,6 +97,15 @@ demo-persona-work-rows: build
     just _optimize-demo-gif demos/persona-work-rows.gif
     ls -lh demos/persona-work-rows.gif
 
+# Keep jobs in the project folder: the Settings switch and a persona's own choice.
+demo-jobs-folder: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env -u NO_COLOR -u CLICOLOR CLICOLOR_FORCE=1 FORCE_COLOR=1 \
+        TERM=xterm-256color COLORTERM=truecolor vhs demos/jobs-folder.tape
+    just _optimize-demo-gif demos/jobs-folder.gif
+    ls -lh demos/jobs-folder.gif
+
 # Color recording of the real persona model list, using disposable Settings.
 demo-persona-model-view: build
     #!/usr/bin/env bash

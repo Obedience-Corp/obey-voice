@@ -421,6 +421,8 @@ func (m personasModel) formRowHelp() string {
 		return "Tier · qwen3-tts only"
 	case formRowDirectory:
 		return m.directoryRowHelp()
+	case formRowWorkerBoundary:
+		return "Keep jobs in the project folder · on: background jobs stay in this directory or its camp · off: they can go wherever you can · (default) follows Settings"
 	default:
 		return "System prompt · enter opens the editor · Tab inserts {variables}"
 	}

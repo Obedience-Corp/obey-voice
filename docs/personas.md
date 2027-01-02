@@ -158,6 +158,15 @@ goes to the worker tiers, and the session and `obey-voice doctor` say so.
 `obey-voice doctor` lists who does each persona's work and why. See [Who does
 the work](delegation.md#who-does-the-work) for permissions, limits and tiers.
 
+### Where its jobs may go
+
+**Keep jobs in**, under Starting directory on the form, decides whether this
+persona's background jobs stay in the project folder: `(default)` follows
+**Keep jobs in the project folder** in Settings → Workers, and `on` or `off` is
+this persona's own choice. From the shell: `obey-voice persona edit <id>
+--keep-jobs-in-folder on`, `off`, or `""` for the default. See [Where a worker
+may go](delegation.md#where-a-worker-may-go).
+
 ### Shipped personas
 
 | Persona | Character | Speech provider | Voice |

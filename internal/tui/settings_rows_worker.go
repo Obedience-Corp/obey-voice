@@ -85,8 +85,33 @@ func (m settingsModel) legacyWorkerRows() []settingRow {
 		value:  fmt.Sprintf("legacy: %d concurrent · %s/job", max(1, m.cfg.VoiceWorkerMaxConcurrent), legacyWorkerBudgetLabel(m.cfg.VoiceWorkerJobBudget)),
 		detail: "legacy singleton controls; tier policy is not active",
 		help:   "These singleton settings control jobs until an explicit tiered worker policy is saved."})
-	rows = append(rows, permission)
+	rows = append(rows, permission, m.workerBoundaryRow())
 	return rows
+}
+
+// workerBoundaryRow is saved at once in both worker modes: it is not a part of
+// the tiered draft.
+func (m settingsModel) workerBoundaryRow() settingRow {
+	row := settingRow{
+		key: "voice_worker_boundary", name: config.WorkerBoundaryTitle, kind: rowToggle,
+		value: onOff(m.cfg.VoiceWorkerBoundary), applies: appliesNextConversation,
+		help: "Off: jobs go wherever you can. On: only their starting folder or its camp. Keys, passwords and saved chats stay closed.",
+		run: func(m *settingsModel) tea.Cmd {
+			next := !m.cfg.VoiceWorkerBoundary
+			if err := m.save("voice_worker_boundary", next); err != nil {
+				m.message = fmt.Sprintf("Failed to save: %v", err)
+				return nil
+			}
+			m.cfg.VoiceWorkerBoundary = next
+			if next {
+				m.message = "Jobs stay in the project folder · applies to the next conversation"
+			} else {
+				m.message = "Jobs can go wherever you can · applies to the next conversation"
+			}
+			return nil
+		},
+	}
+	return row
 }
 
 // tierWorkerRows deliberately has one assignment row per stable tier. The
@@ -187,6 +212,7 @@ func (m settingsModel) tierWorkerRows() []settingRow {
 			row.detail = "usage ledger bucket timezone"
 		}
 	}
+	rows = append(rows, m.workerBoundaryRow())
 	rows = append(rows, settingRow{key: "worker_allowance", name: "Worker allowance", kind: rowAction,
 		value: m.workerAllowanceValue(), detail: "Enter to inspect; unknown charges remain unknown",
 		run: func(m *settingsModel) tea.Cmd { return m.inspectWorkerAllowance() }})

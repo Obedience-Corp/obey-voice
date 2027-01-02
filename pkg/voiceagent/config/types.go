@@ -263,7 +263,7 @@ type Config struct {
 	// leaves the worker uncapped and a hosted persona's own job at
 	// DefaultHostedOwnJobBudget; UnlimitedJobBudget lifts both.
 	VoiceWorkerJobBudget int `mapstructure:"voice_worker_job_budget"`
-	// VoiceWorkerBoundary fences a spawned worker to the campaign it was launched in.
+	// VoiceWorkerBoundary keeps a spawned worker in the folder, or the campaign, it was launched in.
 	VoiceWorkerBoundary  bool   `mapstructure:"voice_worker_boundary"`
 	GrokModel            string `mapstructure:"grok_model"`
 	ClaudeModel          string `mapstructure:"claude_model"`

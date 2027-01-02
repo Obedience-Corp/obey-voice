@@ -60,7 +60,7 @@ func (o *OllamaBrain) turnToolSession(ctx context.Context, opts StreamOptions) *
 		delegation:     o.delegationForTurn(opts),
 		inline:         opts.InlineWork,
 		commandTimeout: time.Duration(config.ClampToolCommandTimeout(o.cfg.ToolCommandTimeout)) * time.Second,
-		boundary:       NewBoundary(o.cfg.WorkerBoundary),
+		boundary:       boundaryOf(o.cfg),
 		onStart:        opts.OnToolStart,
 		onEnd:          opts.OnToolEnd,
 	}

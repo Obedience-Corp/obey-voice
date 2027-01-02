@@ -308,9 +308,10 @@ func brainKeys() []KeySpec {
 			Help: "Optional limit on how long a spawned job may run before it is stopped and you are told. Zero, the default, means no limit for the worker and 15 minutes for a job a persona on a hosted backend does itself. -1 means no limit for either, apart from a tier's runtime in tiered mode.",
 		},
 		{
-			Key: "voice_worker_boundary", Type: TypeBool, Default: true,
-			Group: GroupBrain, Title: "Work boundary",
-			Help: "Keeps a spawned worker inside the directory it was launched in, or that directory's campaign when it is inside one: its file tools and shell refuse paths outside it, and its prompt says so.",
+			Key: "voice_worker_boundary", Type: TypeBool, Default: false,
+			Group: GroupBrain, Title: WorkerBoundaryTitle,
+			Help:               "On, a background job stays in the folder it was started in, or that folder's campaign when it is inside one. Off, it can go wherever you can. Folders with keys, passwords and saved conversations are closed to it either way.",
+			PersonaOverridable: true,
 		},
 		{
 			Key: "ollama_model", Type: TypeString, Default: "",

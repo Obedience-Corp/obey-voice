@@ -14,6 +14,9 @@ var homeVariables = []string{
 	"${env:HOME}", "$env:HOME", "%HOMEDRIVE%%HOMEPATH%",
 }
 
+// shellEscapes: a backslash separates folders here.
+const shellEscapes = false
+
 var sameVariable = strings.EqualFold
 
 // onDrive completes a path that names no drive (\Users\x) or no root (C:x).

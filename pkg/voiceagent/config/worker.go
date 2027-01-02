@@ -69,6 +69,10 @@ func WorkerBrainConfig(cfg *Config) *Config {
 	return &w
 }
 
+// WorkerBoundaryTitle is what every settings screen calls voice_worker_boundary,
+// and what a refused job tells the user to look for.
+const WorkerBoundaryTitle = "Keep jobs in the project folder"
+
 // WorkerBoundaryFor is the directory a spawned worker must stay under: the
 // campaign root the work directory sits in, or the work directory itself when
 // there is none. Empty when voice_worker_boundary is off.
